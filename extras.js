@@ -2,13 +2,13 @@
 import { SIGN } from './level.js';
 import { noise, clamp, smoothstep } from './math.js';
 
-const HELP = [['WALK', 'push the ground behind you'], ['FLY', 'arms out, sweep both down'], ['GLIDE', 'hold your arms out'], ['STEER', 'dip one wing'], ['GRAB', 'squeeze the grip'], ['TURN', 'flick the right stick']];
+const HELP = [['FIND', 'six golden pears'], ['HIDE', 'it can see and hear you'], ['WALK', 'push the ground behind you'], ['FLY', 'arms out, sweep both down'], ['GLIDE', 'hold your arms out'], ['STEER', 'dip one wing'], ['GRAB', 'squeeze the grip'], ['TURN', 'flick the right stick']];
 
 export function drawSign(canvas) {
   canvas.width = 1024; canvas.height = 640; const g = canvas.getContext('2d'); g.textBaseline = 'middle';
   HELP.forEach(([word, how], i) => {
-    const y = 72 + i * 99; g.fillStyle = '#d9ef8e'; g.font = '800 62px system-ui, sans-serif'; g.fillText(word, 34, y);
-    g.fillStyle = '#f6edcf'; g.font = '500 45px system-ui, sans-serif'; g.fillText(how, 318, y + 2);
+    const y = 50 + i * 77; g.fillStyle = '#d9ef8e'; g.font = '800 50px system-ui, sans-serif'; g.fillText(word, 34, y);
+    g.fillStyle = '#f6edcf'; g.font = '500 40px system-ui, sans-serif'; g.fillText(how, 280, y + 2);
   });
   return canvas;
 }

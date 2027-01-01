@@ -13,6 +13,7 @@ export const LANTERNS = [
   { p: [-4.1, 1.55, -3.6], power: 3 },    // near the climbing stones
 ];
 export const LANTERN_COLOR = [1.0, 0.52, 0.17];
+export const GOLD_SPOTS = [[-8.1, 4.2, 1], [-4.1, 0.1, 1.5], [5.9, -2.9, 4], [3.45, -7.6, 4], [-3.85, -5.6, 6], [-0.25, -3, 7]]; // x, z, height to drop in from
 export const SIGN = { p: [-1.5, 0, 4.25], width: 0.96, height: 0.66, depth: 0.03, yaw: 0.66 }; // height off the ground is filled in below
 export const PEAR_SPOTS = [[0.7, 4.6], [-0.6, 4.3], [1.3, 3.5], [-1.8, 4.9], [3.3, 1.6], [-2.6, -1], [-6.9, 3.4], [2.2, -5.2]];
 
@@ -84,6 +85,9 @@ addBoulder([-8.1, 0.1, -0.9], [1.1, 1, 1.2]); addBoulder([8.3, 0.1, 3.1], [1, 0.
 addBoulder([-0.9, 0.05, -8.6], [1.5, 0.95, 1]); addBoulder([8, 0.2, -5.6], [1.4, 1.3, 1.3]);
 addBoulder([-1.6, -0.08, 2.7], [0.42, 0.3, 0.36]); addBoulder([1.1, -0.1, 1.2], [0.36, 0.28, 0.4]);
 
+// The mirror is set into a solid outcrop of the cliff, so there is no way round the back.
+add('rock', 0.5, [-11.9, 1.3, 4.2], 4.6, (x, y, z) => roundBox(x, y, z, [-11.9, 1.3, 4.2], [2.55, 2.35, 2.55], 0, 0.5) + (noise(x * 1.1, y * 1.1, z * 1.1) - 0.5) * 0.4);
+
 // Lantern posts.
 fine = true;
 for (const [x, z, ax, az, lx, lz] of [[2.75, 3.1, -0.1, 0, 2.35, 3.2], [-7.6, 6.4, 0, 0, -7.95, 6.15], [-4.45, -3.45, 0, 0, -4.1, -3.6]]) {
@@ -149,7 +153,7 @@ export function worldDistance(x, y, z, skipFine = false) {
 export function solidDistance(x, y, z) {
   let d = worldDistance(x, y, z);
   if (x < -7) d = Math.min(d, roundBox(x, y, z, [M.x - 0.06, M.height / 2, M.z], [0.06, M.height / 2 + 0.1, M.width / 2 + 0.1], 0, 0.01));
-  return Math.min(d, ARENA_RADIUS + 1.7 - Math.hypot(x, z) + (x < -9 && Math.abs(z - M.z) < 2 && y < 3 ? 3 : 0));
+  return Math.min(d, ARENA_RADIUS + 1.7 - Math.hypot(x, z));
 }
 
 // ---- Colour ---------------------------------------------------------------

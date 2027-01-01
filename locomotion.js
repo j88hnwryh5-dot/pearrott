@@ -4,12 +4,13 @@
 import { gradient, clamp } from './math.js';
 
 export class Locomotion {
-  constructor(solid, settings) {
-    this.solid = solid; this.s = settings;
+  constructor(solid, settings, boost = 1) {
+    this.solid = solid; this.s = settings; this.boost = boost; // boost: how much further you go than your hands do
     this.rig = [0, 0, 0]; this.yaw = 0;
     this.velocity = [0, 0, 0]; this.grounded = false; this.airTime = 0;
     this.hands = [0, 1].map(() => ({ pos: [0, 0, 0], target: [0, 0, 0], touching: false, impact: 0, active: false, normal: [0, 1, 0] }));
     this.flight = null; // optional: see flight.js
+    this.carry = null; // speed along the surface while a hand is planted
     this.head = [0, 0, 0]; this.samples = []; this.n = [0, 0, 0];
   }
 
@@ -74,9 +75,8 @@ export class Locomotion {
           const y = head[1] - (part ? s.bodyDrop : 0), r = part ? s.bodyRadius : s.headRadius, d = this.solid(head[0], y, head[2]) - r;
           if (d >= 0) continue;
           clear = false; gradient(this.solid, head[0], y, head[2], 0.05, n);
-          const resting = n[1] > 0.7 && !held && this.velocity[1] <= 0 && Math.hypot(this.velocity[0], this.velocity[2]) < 0.3;
-          if (resting) { // settle straight down, so you do not creep along slopes
-            head[1] -= d / n[1]; this.velocity.fill(0); this.grounded = true; continue;
+          if (n[1] > 0.7 && !held && this.velocity[1] <= 0) { // walkable ground: ride over it without losing or gaining speed
+            head[1] -= d / n[1]; this.velocity[1] = 0; this.grounded = true; if (Math.hypot(this.velocity[0], this.velocity[2]) < 0.05) this.velocity.fill(0); continue;
           }
           for (let a = 0; a < 3; a++) head[a] -= n[a] * d;
           const into = this.velocity[0] * n[0] + this.velocity[1] * n[1] + this.velocity[2] * n[2];
@@ -96,11 +96,12 @@ export class Locomotion {
     const s = this.s, start = [...this.rig]; dt = clamp(dt, 0.001, 1 / 30);
     if (this.flight) this.flight.update(dt, tracked, this);
     this.velocity[1] -= s.gravity * (this.flight ? this.flight.weight : 1) * dt;
-    if (this.hands.some(h => h.touching)) this.rig[1] -= 2 * s.gravity * dt * dt; // hanging: just enough weight to keep hands pressed
+    const held = this.hands.some(h => h.touching), pre = held ? [0, 0, 0] : [...this.velocity]; // pre: speed already applied this frame
+    if (held) this.rig[1] -= 2 * s.gravity * dt * dt; // hanging: just enough weight to keep hands pressed
     else for (let a = 0; a < 3; a++) this.rig[a] += this.velocity[a] * dt;
 
     // 1. Where do the real hands want to be, and what stops them?
-    const head = this.toWorld(tracked.head), push = [0, 0, 0], tmp = [0, 0, 0]; let contacts = 0;
+    const head = this.toWorld(tracked.head), push = [0, 0, 0], tmp = [0, 0, 0], extra = [0, 0, 0]; let contacts = 0;
     this.hands.forEach((h, i) => {
       const t = tracked.hands[i], was = h.touching; h.impact = 0;
       if (!t) { h.active = h.touching = false; return; }
@@ -108,15 +109,25 @@ export class Locomotion {
       if (!h.active) { this.castHand(head, h.target, h.pos, h.normal); h.active = true; h.touching = false; return; }
       h.touching = this.castHand(h.pos, h.target, tmp, h.normal);
       if (h.touching) {
-        contacts++; for (let a = 0; a < 3; a++) push[a] += tmp[a] - h.target[a];
+        contacts++; const p = tmp.map((v, a) => v - h.target[a]), n = h.normal, out = p[0] * n[0] + p[1] * n[1] + p[2] * n[2];
+        // Only movement ALONG the surface is boosted, so hands stay firmly planted.
+        for (let a = 0; a < 3; a++) { push[a] += p[a]; extra[a] += (p[a] - n[a] * out) * (this.boost - 1); }
         if (!was) h.impact = Math.hypot(h.target[0] - h.pos[0], h.target[1] - h.pos[1], h.target[2] - h.pos[2]) / dt;
       }
     });
-    if (contacts === 2) for (let a = 0; a < 3; a++) push[a] /= 2;
+    if (contacts === 2) for (let a = 0; a < 3; a++) { push[a] /= 2; extra[a] /= 2; }
+
+    if (contacts) { // ease into the new speed over a few frames instead of stopping dead when a hand lands
+      const n = [0, 0, 0]; for (const h of this.hands) if (h.touching) for (let a = 0; a < 3; a++) n[a] += h.normal[a]; const l = Math.hypot(...n) || 1; for (let a = 0; a < 3; a++) n[a] /= l;
+      const along = v => { const d = v[0] * n[0] + v[1] * n[1] + v[2] * n[2]; return v.map((q, a) => q - n[a] * d); }, want = along(push.map((v, a) => (v + extra[a]) / dt + pre[a])), k = 1 - Math.exp(-s.planting * dt);
+      if (!this.carry) this.carry = along(this.velocity); this.carry = along(this.carry).map((v, a) => v + (want[a] - v) * k);
+      for (let a = 0; a < 3; a++) extra[a] += (this.carry[a] - want[a]) * dt;
+    } else { this.carry = null; if (held) for (let a = 0; a < 3; a++) extra[a] = this.velocity[a] * dt; } // just let go: carry straight on, with no frozen frame
+    for (const h of this.hands) if (h.touching) for (let a = 0; a < 3; a++) h.pos[a] += extra[a]; // the planted hand glides along with you
 
     // 2. Blocked hands push the body, and the body collides with the world.
     this.grounded = false;
-    const wanted = [...head], from = this.head, delta = head.map((v, a) => v + push[a] - from[a]), moved = [...from];
+    const wanted = [...head], from = this.head, delta = head.map((v, a) => v + push[a] + extra[a] - from[a]), moved = [...from];
     if (Math.hypot(...delta) > 1.5) { moved[0] = head[0]; moved[1] = head[1]; moved[2] = head[2]; delta.fill(0); }
     this.moveBody(delta[0], delta[1], delta[2], moved, dt, contacts > 0);
     for (let a = 0; a < 3; a++) this.rig[a] += moved[a] - wanted[a];
@@ -134,11 +145,11 @@ export class Locomotion {
     });
 
     // 4. Remember recent speed; that is what launches you when you let go.
-    this.samples.push(this.rig.map((v, a) => (v - start[a]) / dt));
+    this.samples.push(this.rig.map((v, a) => { const along = this.carry ? this.carry[a] * dt : 0; return (v - start[a] - along + along / this.boost) / dt; }));
     if (this.samples.length > s.velocitySamples) this.samples.shift();
     if (contacts) {
       const avg = [0, 1, 2].map(a => this.samples.reduce((t, v) => t + v[a], 0) / this.samples.length), speed = Math.hypot(...avg);
-      const k = speed > s.launchThreshold ? Math.min(s.jumpMultiplier, s.maxJumpSpeed / speed) : 0;
+      const k = speed > s.launchThreshold ? this.boost * Math.min(s.jumpMultiplier, s.maxJumpSpeed / speed) : 0;
       this.velocity = avg.map(v => v * k);
     }
     this.airTime = contacts || this.grounded ? 0 : this.airTime + dt;

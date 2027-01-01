@@ -1,6 +1,7 @@
 // PROJECT PEARROT - every number worth tuning lives here.
 // Distances are metres, times are seconds.
 export const SETTINGS = {
+  speed: 1.3,               // multiplies all player movement: walking, climbing, jumping, flying
   move: {
     gravity: 9.8,
     handRadius: 0.055,
@@ -8,29 +9,43 @@ export const SETTINGS = {
     slip: 0.03,             // 0 = hands stick to surfaces, 1 = ice
     jumpMultiplier: 1.15,   // launch speed compared with your hand speed
     maxJumpSpeed: 6.5,
-    launchThreshold: 0.4,   // slower than this and letting go does not launch you
+    launchThreshold: 0.12,     // slower than this and letting go does not launch you
     velocitySamples: 8,
-    bodyFriction: 7,        // how quickly your belly stops sliding
+    bodyFriction: 2.4,         // how quickly your belly stops sliding: low = smooth, high = stop-start
     headRadius: 0.19,
     // Your eyes rest (bodyDrop + bodyRadius) above the floor. Lower bodyDrop to make
     // the player shorter still, so even shorter arms can reach the ground.
     bodyRadius: 0.22,
     bodyDrop: 0.3,
+    planting: 24,           // how firmly a landing hand grabs: lower = softer, smoother
     snapTurnDegrees: 45,
   },
   fly: {
-    flapLift: 11.5,         // raise this if flapping feels too tiring
-    flapThreshold: 0.5,     // hands slower than this (m/s) do not count as a flap
+    flapLift: 14,              // raise this if flapping still feels too tiring
+    flapThreshold: 0.3,        // hands slower than this (m/s) do not count as a flap
     flapForward: 0.3,       // share of each flap that pushes you forwards
-    flapSpan: [0.45, 0.65], // distance between your hands where flapping starts / is at full power
+    flapSpan: [0.35, 0.55],    // distance between your hands where flapping starts / is at full power
     maxClimb: 3,          // fastest upward speed
-    glideSpan: [0.58, 0.78],// distance between your hands where gliding starts / is full
-    wingSupport: 0.62,      // share of your weight open wings carry
-    sinkSpeed: 0.9,         // how fast you drift down while gliding
+    glideSpan: [0.42, 0.62],   // distance between your hands where gliding starts / is full
+    wingSupport: 0.78,         // share of your weight open wings carry
+    sinkSpeed: 0.5,            // how fast you drift down while gliding
     glideSpeed: 3.2,
     glideGrip: 1.1,         // how quickly you pick up speed and turn
     steer: 2.2,             // how strongly dipping a wing turns you
     ceiling: 9,
+  },
+  hunter: {
+    enabled: true,          // false = explore in peace
+    firstWake: 25,          // seconds of calm at the start
+    wakeAfterCatch: 14,
+    stalkSpeed: 1.1, searchSpeed: 1.7, huntSpeed: 2.1,
+    angerSpeed: 0.7,        // extra hunting speed by the last pear
+    sightRange: 10, sightCone: 0.45, // lower cone = wider eyesight
+    hearingRange: 9,
+    loseTime: 3, searchTime: 8,
+    standHeight: 1.25, growSpeed: 0.6, maxStretch: 6, turnSpeed: 2.6,
+    jumpscare: true,        // false = a gentle fade instead of its face
+    catchDistance: 0.58, catchPause: 3.6,
   },
   hands: {
     // Roll of the wing when holding a controller. If your wings look
@@ -49,5 +64,6 @@ export const SETTINGS = {
     foveation: 0.7,         // 0 = sharp edges, 1 = fastest
     targetFrameRate: 72,
     fogDensity: 0.042,
+    autoQuality: true,      // trims detail by itself if the headset cannot keep up
   },
 };

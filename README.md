@@ -1,6 +1,6 @@
-# PROJECT PEARROT (Stage 2)
+# PROJECT PEARROT (Stage 3)
 
-VR movement and flight prototype for Meta Quest 3S. A-Frame 1.8.0, Three.js and WebXR. No build step: upload the files and open the page.
+VR horror game for Meta Quest 3S. A-Frame 1.8.0, Three.js and WebXR. No build step: upload the files and open the page.
 
 | File | Job |
 | --- | --- |
@@ -9,6 +9,9 @@ VR movement and flight prototype for Meta Quest 3S. A-Frame 1.8.0, Three.js and 
 | `settings.js` | Every number worth tuning |
 | `locomotion.js` | Arm movement and body collision |
 | `flight.js` | Flapping and gliding |
+| `game.js` | The rules: pears, being caught, winning |
+| `hunter.js` / `hunterbody.js` | The hunter's brain / its look |
+| `hud.js` | Floating messages and fade to black |
 | `sound.js` | Wind, flaps and touches, all synthesised |
 | `extras.js` | How-to sign, comfort tunnel, far horizon |
 | `pears.js` | Grab, throw and roll physics |

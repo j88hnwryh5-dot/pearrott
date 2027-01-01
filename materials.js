@@ -21,7 +21,10 @@ function inject(source, include, code) {
   return source.replace(tag, tag + '\n' + code);
 }
 
-export function worldMaterial({ grain = true, doubleSided = false } = {}) {
+/** Brightness of every lantern in the orchard, 0..1. They dim when the hunter is near. */
+export const lanternLight = { value: 1 };
+
+export function worldMaterial({ grain = true, doubleSided = false, light = lanternLight } = {}) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: doubleSided ? THREE.DoubleSide : THREE.FrontSide });
   let tex = null;
   if (grain) {
@@ -29,17 +32,17 @@ export function worldMaterial({ grain = true, doubleSided = false } = {}) {
     tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 2; tex.needsUpdate = true;
   }
   m.onBeforeCompile = s => {
-    s.uniforms.grainMap = { value: tex };
+    s.uniforms.grainMap = { value: tex }; s.uniforms.lanternLight = light;
     s.vertexShader = inject(s.vertexShader, 'common', 'attribute vec4 bake; varying vec4 vBake; varying vec3 vSpot; varying vec3 vFace;');
     s.vertexShader = inject(s.vertexShader, 'begin_vertex', 'vBake = bake; vSpot = position; vFace = normal;');
-    s.fragmentShader = inject(s.fragmentShader, 'common', 'varying vec4 vBake; varying vec3 vSpot; varying vec3 vFace; uniform sampler2D grainMap;');
+    s.fragmentShader = inject(s.fragmentShader, 'common', 'varying vec4 vBake; varying vec3 vSpot; varying vec3 vFace; uniform sampler2D grainMap; uniform float lanternLight;');
     if (grain) s.fragmentShader = inject(s.fragmentShader, 'color_fragment', `
       vec3 gw = pow(abs(vFace), vec3(4.0)); gw /= gw.x + gw.y + gw.z;
       float grain = texture2D(grainMap, vSpot.zy * 0.45).r * gw.x + texture2D(grainMap, vSpot.xz * 0.45).r * gw.y + texture2D(grainMap, vSpot.xy * 0.45).r * gw.z;
       diffuseColor.rgb *= 0.45 + grain * 1.1;`);
     s.fragmentShader = inject(s.fragmentShader, 'lights_fragment_end', `
       reflectedLight.directDiffuse *= vBake.a;
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * vBake.rgb;`);
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * vBake.rgb * lanternLight;`);
   };
   m.customProgramCacheKey = () => 'pearrot-world-' + grain;
   return m;
@@ -66,6 +69,6 @@ export class NearestLamp {
     let best = 0, bd = Infinity; LANTERNS.forEach((l, i) => { const d = Math.hypot(l.p[0] - p[0], l.p[1] - p[1], l.p[2] - p[2]) - (i === this.index ? 0.4 : 0); if (d < bd) { bd = d; best = i; } });
     const want = best === this.index ? LANTERNS[best].power : 0; this.level += (want - this.level) * (1 - Math.exp(-9 * dt));
     if (best !== this.index && this.level < 0.1) { this.index = best; this.position.value.set(...LANTERNS[best].p); }
-    this.color.value.set(...LANTERN_COLOR).multiplyScalar(this.level);
+    this.color.value.set(...LANTERN_COLOR).multiplyScalar(this.level * lanternLight.value);
   }
 }

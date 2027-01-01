@@ -4,7 +4,7 @@ import { makeRandom } from './math.js';
 
 export const FOG = new THREE.Color().setRGB(0.03, 0.062, 0.082); // linear light, matches the horizon
 
-function glowTexture(stops) {
+export function glowTexture(stops) {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
   stops.forEach(([at, col]) => r.addColorStop(at, col)); g.fillStyle = r; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c);
 }

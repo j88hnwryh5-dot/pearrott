@@ -3,7 +3,7 @@
 import { clamp, smoothstep } from './math.js';
 
 export class Flight {
-  constructor(settings) { this.s = settings; this.last = [null, null]; this.speed = [0, 0]; this.glide = 0; this.power = 0; this.weight = 1; this.bank = 0; }
+  constructor(settings, boost = 1) { this.s = { ...settings, glideSpeed: settings.glideSpeed * boost, maxClimb: settings.maxClimb * boost, flapLift: settings.flapLift * boost }; this.last = [null, null]; this.speed = [0, 0]; this.glide = 0; this.power = 0; this.weight = 1; this.bank = 0; }
 
   reset() { this.last = [null, null]; this.speed = [0, 0]; this.glide = this.power = this.bank = 0; this.weight = 1; }
 
@@ -23,11 +23,12 @@ export class Flight {
     // Wings push along whichever way your chest faces: at right angles to your arms.
     const c = Math.cos(body.yaw), q = Math.sin(body.yaw), fx = az / (span || 1), fz = -ax / (span || 1), forward = [fx * c + fz * q, -fx * q + fz * c];
 
-    // FLAP: both wings must sweep down together, with arms held out. Running uses
-    // one hand at a time, close to the body, so it never sets this off.
+    // FLAP: both wings sweep down, at roughly the same time. Small, lazy or uneven flaps
+    // count too. Running and jumping keep the hands low, so they never set this off.
     // The square root helps small arms: a modest flap still lifts well.
     const thin = 1 - smoothstep(s.ceiling - 1.5, s.ceiling, body.head[1]); // air gets thin near the ceiling
-    const sweep = Math.sqrt(Math.max(Math.min(this.speed[0], this.speed[1]) - s.flapThreshold, 0)) * smoothstep(s.flapSpan[0], s.flapSpan[1], span);
+    const slow = Math.min(...this.speed), fast = Math.max(...this.speed), height = (l[1] + r[1]) / 2 - tracked.head[1];
+    const sweep = (slow > 0.1 ? Math.sqrt(Math.max(slow * 0.6 + fast * 0.4 - s.flapThreshold, 0)) : 0) * smoothstep(-0.78, -0.5, height) * smoothstep(s.flapSpan[0], s.flapSpan[1], span);
     this.power = free ? sweep : 0;
     if (this.power > 0) {
       const push = s.flapLift * this.power * dt;
@@ -36,8 +37,8 @@ export class Flight {
     }
 
     // GLIDE: arms out to the sides, off the ground and not holding on to anything.
-    const height = (l[1] + r[1]) / 2 - tracked.head[1], airborne = free && !body.grounded && body.airTime > 0.05;
-    const open = airborne ? smoothstep(s.glideSpan[0], s.glideSpan[1], span) * smoothstep(-0.52, -0.32, height) : 0;
+    const airborne = free && !body.grounded && body.airTime > 0.1;
+    const open = airborne ? smoothstep(s.glideSpan[0], s.glideSpan[1], span) * smoothstep(-0.56, -0.44, height) : 0;
     this.glide += (open - this.glide) * (1 - Math.exp(-(open > this.glide ? 14 : 7) * dt));
     if (!free || body.grounded) this.glide = 0;
     this.weight = 1 - s.wingSupport * Math.max(this.glide, this.power > 0 ? 1 : 0);
@@ -49,6 +50,6 @@ export class Flight {
       const dx = forward[0] - forward[1] * this.bank * s.steer, dz = forward[1] + forward[0] * this.bank * s.steer, k = 1 - Math.exp(-s.glideGrip * g * dt), d = Math.hypot(dx, dz);
       v[0] += ((dx / d) * s.glideSpeed - v[0]) * k; v[2] += ((dz / d) * s.glideSpeed - v[2]) * k;
     }
-    if (body.head[1] > s.ceiling && v[1] > 0) v[1] *= Math.exp(-6 * dt);
+    if (body.head[1] > s.ceiling && v[1] > 0) v[1] *= Math.exp(-(6 + (body.head[1] - s.ceiling) * 30) * dt);
   }
 }
