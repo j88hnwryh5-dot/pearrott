@@ -12,7 +12,7 @@ export class Voice {
     this.want = mode; if (!mode) { this.mode = 0; this.close(); this.status = 'OFF'; this.tell(true); return true; }
     if (!this.stream) {
       if (!this.media || !this.media.getUserMedia) { this.status = 'THIS BROWSER HAS NO MICROPHONE ACCESS'; return false; } this.status = 'ASKING FOR THE MICROPHONE...';
-      try { const s = await this.media.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); if (!this.want) { s.getTracks().forEach(t => t.stop()); return true; } this.stream = s; } catch (e) { this.status = 'MICROPHONE BLOCKED. ALLOW IT IN THE BROWSER'; this.mode = 0; this.want = 0; return false; }
+      try { const s = await this.media.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); if (!this.want) { s.getTracks().forEach(t => t.stop()); return true; } this.stream = s; } catch (e) { this.status = 'LEAVE VR, THEN PULL THE TRIGGER TO ALLOW IT'; this.mode = 0; this.want = 0; return false; }
     }
     this.mode = this.want; this.status = 'ON'; this.tell(true); return true;
   }

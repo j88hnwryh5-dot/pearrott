@@ -2,7 +2,7 @@
 
 An online VR horror game for Meta Quest 3S. No legs, no mercy.
 
-**Play:** open the GitHub Pages address in the Quest browser and press **Enter VR**. You start in the lobby. Seven areas lead off it: Mansion, Caves, Forest, Pizzeria, Carnival, Orchard and Circus.
+**Play:** open the GitHub Pages address in the Quest browser and pull the trigger anywhere on the page. You are in the lobby straight away. (Web browsers do not let a page start VR without one press.) The first visit builds the areas; after that they are kept on the headset and load much faster, until the game is updated. Seven areas lead off it: Mansion, Caves, Forest, Pizzeria, Carnival, Orchard and Circus.
 
 ## Controls
 - **Move:** push off the ground and walls with your hands. Slam both down to jump.
@@ -30,7 +30,7 @@ Monsters (shop, MONSTER tab): The Monster leaps with A, The Blind One sees only 
 If the host leaves, the match ends. The host's headset is the referee, so a cheating host could cheat.
 
 ## Voice chat
-Off until you turn it on. NEARBY reaches about 20 metres; WHOLE ROOM reaches everyone. Two people only connect when both have it on, and they connect directly, like a video call. During a match it is always NEARBY, except in meetings. Ghosts are heard only by ghosts. Hiding a player on the PLAYERS page also silences them.
+Off until you turn it on. NEARBY reaches about 20 metres; WHOLE ROOM reaches everyone. The browser asks for the microphone once. If it cannot ask while you are in VR, leave VR and pull the trigger again. Two people only connect when both have it on, and they connect directly, like a video call. During a match it is always NEARBY, except in meetings. Ghosts are heard only by ghosts. Hiding a player on the PLAYERS page also silences them.
 
 Mouths move with how loud each person is talking. The Mimic moves its mouth too, but no voice comes out.
 

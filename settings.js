@@ -79,6 +79,7 @@ export const SETTINGS = {
     grabDistance: 0.17,
     throwBoost: 1.25,
   },
+  window: { at: [0, -0.35, 4.6] },  // where the web page looks into the lobby from before you enter VR
   sound: { volume: 0.8 },     // 0 = silent
   comfort: {
     tunnel: 0.75,           // darkens the edges of your view when flying fast. 0 = off

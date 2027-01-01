@@ -30,7 +30,8 @@ import { RemotePlayer, packPose } from './players.js';
 import { PuppetHunter, PuppetMimic, packHunter, packMimic } from './puppets.js';
 
 const $ = id => document.getElementById(id), DEBUG = new URLSearchParams(location.search).has('debug');
-const fail = e => { console.error(e); $('status').textContent = 'Something went wrong: ' + (e && e.message ? e.message : e); $('loader').classList.add('error'); $('loader').hidden = false; };
+const say = text => { $('status').textContent = text; }, PRESS = 'Pull the trigger to play';
+const fail = e => { console.error(e); say('Something went wrong: ' + (e && e.message ? e.message : e)); $('loader').className = 'error'; $('loader').hidden = false; };
 addEventListener('error', e => fail(e.error || e.message)); addEventListener('unhandledrejection', e => fail(e.reason));
 /** A line under each place's name as you walk in. */
 const PLACE = { orchard: 'IT WAS BEAUTIFUL ONCE', circus: 'THE SHOW NEVER ENDED', pizzeria: 'SOMEBODY IS STILL COOKING', mansion: 'NOBODY HAS LEFT SINCE 1911', forest: 'STAY NEAR THE LAMPS', carnival: 'THE RIDES STILL TURN AT NIGHT', caves: 'SOMETHING IS BREATHING DOWN HERE' };
@@ -42,18 +43,18 @@ AFRAME.registerComponent('pearrot-game', {
   /** VR only: without a headset there is nothing to play, so nothing is loaded. */
   async start() {
     const ok = navigator.xr && await navigator.xr.isSessionSupported('immersive-vr').catch(() => false);
-    if (!ok) { $('track').hidden = true; $('status').textContent = 'PEARROT is a VR game. Open this page in the browser on your Meta Quest.'; return; }
+    if (!ok) { $('track').hidden = true; say('PEARROT is a VR game. Open this page in the browser on your Meta Quest.'); return; }
     await this.build();
   },
 
   async build() {
-    $('status').textContent = 'Building the lobby'; this.soundFiles = fetchSounds(); this.save = new Save(); const save = this.save.data;
+    this.soundFiles = fetchSounds(); this.save = new Save(); const save = this.save.data;
     const scene = (this.scene = this.el.object3D), g = SETTINGS.graphics, renderer = this.el.renderer; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
     const world = (this.world = new World()); for (const z of world.zones) z.open = false; // each tunnel opens once its area has been built
     this.lamp = new NearestLamp(world.lanterns); this.ground = worldMaterial({ lamp: this.lamp }); this.blades = worldMaterial({ grain: false, doubleSided: true }); this.sky = makeSky(scene, g, renderer); this.grasses = []; this.flows = [];
     this.horizon = makeHorizon(); scene.add(this.horizon); this.hubGroup = new THREE.Group(); scene.add(this.hubGroup); this.groups = world.zones.map(z => { const q = new THREE.Group(); q.position.set(z.at[0], 0, z.at[1]); q.rotation.set(0, z.yaw, 0); q.visible = false; scene.add(q); return q; });
     loadPhotos().then(usePhotos).catch(e => console.warn('Keeping the drawn surfaces:', e.message));
-    await this.grow(); // waits for the lobby only
+    const lobby = this.grow(); // works in the background while everything else is made
 
     // Mirrors: one in the lobby, one in the orchard.
     const [mx, mz] = from(SPOTS.mirror, HUB - 0.06), face = from(SPOTS.mirror, -1), orchard = world.zones.find(z => z.id === 'orchard'), M = orchard.map.mirror, w = world.turnWorld(orchard, [1, 0, 0]), mirrors = [{ at: [mx, 0, mz], facing: face, width: 1.7, height: 2.05 }, { at: world.toWorld(orchard, [M.x, 0, M.z]), facing: [w[0], w[2]], width: M.width, height: M.height }]; mirrors.forEach(m => addGlass(scene, m));
@@ -70,16 +71,32 @@ AFRAME.registerComponent('pearrot-game', {
     this.hunterBody = new HunterBody(scene); this.mimicBody = new MimicBody(scene, this.lamp); this.scare = -1; this.zone = null; this.game = null;
     this.xr = new XRInput(SETTINGS); this.rig = $('rig').object3D; this.camera = $('camera').object3D; this.tunnel = new ComfortTunnel(this.camera, SETTINGS.comfort); this.fade = new Fade(this.camera); this.mode = 'menu'; this.pose = { head: [0, 0.6, 0], headQuat: new THREE.Quaternion(), velocity: [0, 0, 0], hands: [0, 1].map(() => ({ pos: [0, 0, 0], quat: new THREE.Quaternion(), grip: 0, visible: false })) };
     this.q = new THREE.Quaternion(); this.axis = new THREE.Vector3(); this.q2 = new THREE.Quaternion(); this.changed('turn'); this.changed('comfort'); this.setQuality(); this.tips = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.009, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd070, fog: false })); m.visible = false; scene.add(m); return m; });
-    this.el.addEventListener('exit-vr', () => { this.mode = 'menu'; this.save.write(); this.net.leave(); this.voice.set(0); $('talk').textContent = 'Turn on voice chat'; $('loader').hidden = false; if (this.sound) this.sound.context.suspend(); }); addEventListener('pagehide', () => { this.save.write(); this.net.leave(); });
-    this.voice = this.computer.voice = new Voice(this.net); this.modes = this.computer.modes = new Modes(this); this.mods.owner = new Owner(this); const talk = $('talk'), label = () => { talk.textContent = this.voice.mode ? 'Voice chat is on. Tap to turn it off' : this.voice.status === 'OFF' ? 'Turn on voice chat' : this.voice.status; }; talk.hidden = false; talk.onclick = async () => { const on = this.voice.mode ? 0 : 1, ok = await this.voice.set(on); this.save.set('voice', ok ? on : 0); label(); }; if (save.settings.voice) talk.textContent = 'Voice chat will turn on when you enter VR';
-    this.ready = true; $('track').hidden = true; $('status').textContent = 'Stand up and clear some space around you.';
-    const b = $('vr'); b.hidden = false; b.onclick = () => { this.startSound(); if (save.settings.voice && !this.voice.mode) this.voice.set(save.settings.voice).then(ok => { if (!ok) this.save.set('voice', 0); }); const r = this.el.renderer.xr; if (r.setFramebufferScaleFactor) r.setFramebufferScaleFactor(this.level().sharp); /* must happen before VR starts */ const p = this.el.enterVR(); if (p && p.catch) p.catch(e => { $('status').textContent = 'VR did not start: ' + e.message; }); };
+    this.el.addEventListener('exit-vr', () => { this.mode = 'menu'; this.save.write(); this.net.leave(); this.voice.set(0); if (this.sound) this.sound.context.suspend(); this.wait(); }); addEventListener('pagehide', () => { this.save.write(); this.net.leave(); });
+    this.voice = this.computer.voice = new Voice(this.net); this.modes = this.computer.modes = new Modes(this); this.mods.owner = new Owner(this);
+    await lobby; this.ready = true; for (const e of ['click', 'keydown']) addEventListener(e, () => this.go());
+    const now = navigator.userActivation && navigator.userActivation.isActive, app = 'getDigitalGoodsService' in window; this.wait(); if (now || app) this.go(); // pressed while loading, or opened as an installed app: straight in
+  },
+
+  /** Outside VR the page is just a window into the lobby. */
+  wait() {
+    $('loader').className = 'live'; $('loader').hidden = false; $('track').hidden = true; say(PRESS); this.rig.position.set(...SETTINGS.window.at); this.rig.rotation.set(0, 0, 0); this.avatar.conceal(); this.fade.dark = this.fade.want = 0; this.fade.update(0);
+    this.mic = null; if (navigator.permissions) navigator.permissions.query({ name: 'microphone' }).then(p => { this.mic = p; }, () => {});
+  },
+  /** Any press, anywhere. Browsers refuse to start VR, sound or the microphone without one. */
+  async go() {
+    if (!this.ready || this.going || this.el.is('vr-mode') || $('loader').className === 'error') return; this.going = true;
+    try {
+      this.startSound(); const o = this.save.data.settings;
+      if (o.voice && !this.voice.mode) { const on = this.voice.set(o.voice).then(ok => { if (!ok) this.save.set('voice', 0); }); if (this.mic && this.mic.state === 'prompt') { say('Allow the microphone for voice chat'); await on; } } // the question is only visible outside VR
+      const r = this.el.renderer.xr; if (r.setFramebufferScaleFactor) r.setFramebufferScaleFactor(this.level().sharp); // must happen before VR starts
+      await this.el.enterVR();
+    } catch (e) { console.warn('VR did not start:', e.message); say(PRESS); } finally { this.going = false; }
   },
 
   /** Builds the lobby, then every area, in the background while you play. Resolves when the lobby is ready. */
   grow() {
     const world = this.world, order = ['hub', 'mansion', 'orchard', 'pizzeria', 'circus', 'carnival', 'caves', 'forest']; let next = 0;
-    return new Promise((done, bad) => { const start = () => { const k = new Worker('./worker.js', { type: 'module' }), go = () => { if (next < order.length) k.postMessage({ id: order[next++], cell: SETTINGS.graphics.worldCell }); else k.terminate(); };
+    return new Promise((done, bad) => { const start = () => { const k = new Worker('./worker.js', { type: 'module' }), go = () => { if (next < order.length) k.postMessage({ id: order[next++], cell: SETTINGS.graphics.worldCell, version: window.PEARROT_VERSION }); else k.postMessage({ done: true }); };
       k.onerror = e => { const err = new Error(e.message || 'The world could not be built'); this.ready ? console.error(err) : bad(err); }; k.onmessage = ({ data: d }) => { if (d.error) { const e = new Error(d.error); this.ready ? console.error(e) : bad(e); return go(); } if (d.progress !== undefined) { if (d.id === 'hub') $('bar').style.width = Math.round(d.progress * 100) + '%'; return; } this.place(d); if (d.id === 'hub') { done(); start(); } go(); }; go(); }; start(); }); // a second worker joins in once the lobby is done
   },
   /** An area has been built: put it in the world and open its tunnel. */
@@ -119,7 +136,7 @@ AFRAME.registerComponent('pearrot-game', {
 
   enterVR() {
     const session = this.el.renderer.xr.getSession && this.el.renderer.xr.getSession(); if (!session) return;
-    this.mode = 'waiting'; this.xr.trackedOnce = false; $('loader').hidden = true;
+    this.startSound(); this.mode = 'waiting'; this.xr.trackedOnce = false; $('loader').hidden = true;
     this.setQuality();
     const want = SETTINGS.graphics.targetFrameRate, rates = session.supportedFrameRates;
     if (rates && Array.from(rates).includes(want) && session.updateTargetFrameRate) session.updateTargetFrameRate(want).catch(() => {});

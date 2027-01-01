@@ -30,6 +30,9 @@ export class Avatar {
     this.v = Array.from({ length: 8 }, () => new THREE.Vector3()); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.m = new THREE.Matrix4();
   }
 
+  /** Out of sight until the next update. */
+  conceal() { for (const p of [...this.parts, ...this.extras.map(e => e.mesh), this.twin]) p.visible = false; this.wasOff = true; }
+
   /** pose = { head:[...], headQuat, hands:[{pos, quat, grip, visible}], velocity:[...] } in world space. */
   update(dt, pose) {
     if (this.off) { for (const p of this.parts) p.visible = false; this.twin.visible = false; this.wasOff = true; return; } if (this.wasOff) { this.wasOff = false; for (const p of this.parts) p.visible = true; } // you are a monster just now
