@@ -5,24 +5,26 @@ import { ITEMS, SLOTS } from './items.js';
 import { from, HUB, SPOTS } from './world.js';
 import { Avatar } from './avatar.js';
 
-const FONT = '"SF Mono", Menlo, Consolas, "Roboto Mono", monospace', RANKS = { CLASSIC: '#b9d77a', COMMON: '#d6ded0', RARE: '#78bdf0', EPIC: '#c795f2', LEGENDARY: '#ffc14d' };
+export const FONT = '"SF Mono", Menlo, Consolas, "Roboto Mono", monospace', RANKS = { CLASSIC: '#b9d77a', COMMON: '#d6ded0', RARE: '#78bdf0', EPIC: '#c795f2', LEGENDARY: '#ffc14d' };
 
 /** A flat panel in the world. Sizes are metres; px = canvas pixels per metre. tilt leans it back, in radians. */
 export class Board {
-  constructor(parent, { deg, r, side = 0, y, w, h, tilt = 0, px = 900, clear = false }) {
+  /** Leave out deg for a panel that moves: call place() every frame instead. */
+  constructor(parent, { deg = 0, r = 0, side = 0, y = 0, w, h, tilt = 0, px = 900, clear = false }) {
     const a = (deg * Math.PI) / 180, [x, z] = from(deg, r, side), dir = [-Math.sin(a), 0, -Math.cos(a)], ct = Math.cos(tilt), st = Math.sin(tilt); this.at = [x, y, z]; this.w = w; this.h = h; this.right = [Math.cos(a), 0, -Math.sin(a)]; this.up = [dir[0] * st, ct, dir[2] * st]; this.normal = [-dir[0] * ct, st, -dir[2] * ct];
     this.canvas = document.createElement('canvas'); this.canvas.width = Math.round(w * px); this.canvas.height = Math.round(h * px); this.px = px; this.g = this.canvas.getContext('2d'); this.texture = new THREE.CanvasTexture(this.canvas); this.texture.colorSpace = THREE.SRGBColorSpace; this.texture.anisotropy = 4;
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: this.texture, fog: false, transparent: clear })); this.mesh.position.set(x, y, z); const V = v => new THREE.Vector3(...v); this.mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(this.right), V(this.up), V(this.normal))); parent.add(this.mesh);
-    this.buttons = []; this.was = [null, null]; this.lit = null; this.glow = 0;
+    this.buttons = []; this.was = [null, null]; this.lit = null; this.glow = 0; this.size = 1; this.depth = 0.012; // depth = how close to the surface counts as a press
   }
+  place(at, right, up, normal, size = 1) { this.at = at; this.right = right; this.up = up; this.normal = normal; this.size = size; const V = v => new THREE.Vector3(...v); this.mesh.position.set(...at); this.mesh.scale.setScalar(size); this.mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(right), V(up), V(normal))); }
   /** World point -> { x, y from the top left in metres, z in front of the panel }. */
-  local(p) { const d = p.map((v, i) => v - this.at[i]), on = v => d[0] * v[0] + d[1] * v[1] + d[2] * v[2]; return { x: on(this.right) + this.w / 2, y: this.h / 2 - on(this.up), z: on(this.normal) }; }
-  world(x, y, z = 0) { return this.at.map((v, i) => v + this.right[i] * (x - this.w / 2) + this.up[i] * (this.h / 2 - y) + this.normal[i] * z); }
+  local(p) { const d = p.map((v, i) => v - this.at[i]), on = v => (d[0] * v[0] + d[1] * v[1] + d[2] * v[2]) / this.size; return { x: on(this.right) + this.w / 2, y: this.h / 2 - on(this.up), z: on(this.normal) }; }
+  world(x, y, z = 0) { return this.at.map((v, i) => v + (this.right[i] * (x - this.w / 2) + this.up[i] * (this.h / 2 - y) + this.normal[i] * z) * this.size); }
   /** tips = wing-tip positions. Returns [{ id, hand }] pressed this frame. A press needs to come from the front. */
   touch(tips) {
     const out = []; tips.forEach((t, i) => {
-      if (!t) { this.was[i] = null; return; } const q = this.local(t), was = this.was[i]; this.was[i] = q; if (!was || was.z < 0.012 || q.z > 0.012 || q.z < -0.16) { if (was && was.held && q.z < 0.03) q.held = true; return; }
-      const k = (was.z - 0.012) / Math.max(was.z - q.z, 1e-5), x = was.x + (q.x - was.x) * k, y = was.y + (q.y - was.y) * k, b = this.buttons.find(b => x > b.x - 0.004 && x < b.x + b.w + 0.004 && y > b.y - 0.004 && y < b.y + b.h + 0.004); if (b) { out.push({ id: b.id, hand: i }); this.lit = b.id; this.glow = 0.16; this.paint(); }
+      if (!t) { this.was[i] = null; return; } const q = this.local(t), was = this.was[i]; this.was[i] = q; if (!was || was.z < this.depth || q.z > this.depth || q.z < -0.16) { if (was && was.held && q.z < 0.03) q.held = true; return; }
+      const k = (was.z - this.depth) / Math.max(was.z - q.z, 1e-5), x = was.x + (q.x - was.x) * k, y = was.y + (q.y - was.y) * k, b = this.buttons.find(b => x > b.x - 0.004 && x < b.x + b.w + 0.004 && y > b.y - 0.004 && y < b.y + b.h + 0.004); if (b) { out.push({ id: b.id, hand: i }); this.lit = b.id; this.glow = 0.16; this.paint(); }
     }); return out;
   }
   update(dt) { if (this.lit && (this.glow -= dt) <= 0) { this.lit = null; this.paint(); } }
@@ -38,7 +40,7 @@ export class ComputerDesk {
     KEYS.forEach((row, j) => [...row].forEach((c, i) => K.button(c, 0.02 + i * gap + j * 0.012, 0.02 + j * 0.093, u, 0.082, c))); K.button('DEL', 0.02 + 9 * gap + 0.024, 0.206, 0.078, 0.082, 'DEL', '#6b2b25'); K.button('ENTER', 0.02 + 7 * gap + 0.036, 0.299, 0.16, 0.082, 'ENTER', '#3f6b2f');
     [1, 2, 3].forEach(i => K.button('OPT' + i, 0.945, 0.02 + (i - 1) * 0.093, 0.1, 0.082, 'OPT ' + i, '#7a5420')); [['UP', '▲'], ['DOWN', '▼']].forEach(([id, t], i) => K.button(id, 1.07, 0.02 + i * 0.093, 0.1, 0.082, t, '#2f5d78'));
     K.draw = (g, k) => { g.fillStyle = '#10181b'; g.fillRect(0, 0, K.canvas.width, K.canvas.height); for (const b of K.buttons) K.drawButton(g, k, b, b.label.length > 2 ? 0.026 : 0.036); }; K.paint();
-    const S = this.screen; S.draw = (g, k) => { const s = computer.screen(), W = S.canvas.width, Q = S.canvas.height; g.fillStyle = '#06120d'; g.fillRect(0, 0, W, Q); g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = `700 ${0.033 * k}px ${FONT}`; s.pages.forEach((p, i) => { const y = (0.062 + i * 0.066) * k; if (i === s.page) { g.fillStyle = '#9be35a'; g.fillRect(0.015 * k, y - 0.027 * k, 0.235 * k, 0.054 * k); } g.fillStyle = i === s.page ? '#06120d' : '#5f9a48'; g.fillText(p, 0.03 * k, y); }); g.fillStyle = '#24452a'; g.fillRect(0.265 * k, 0.03 * k, 0.004 * k, Q - 0.06 * k);
+    const S = this.screen; S.draw = (g, k) => { const s = computer.screen(), W = S.canvas.width, Q = S.canvas.height; g.fillStyle = '#06120d'; g.fillRect(0, 0, W, Q); g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = `700 ${0.033 * k}px ${FONT}`; s.pages.forEach((p, i) => { const y = (0.055 + i * 0.065) * k; if (i === s.page) { g.fillStyle = '#9be35a'; g.fillRect(0.015 * k, y - 0.027 * k, 0.235 * k, 0.054 * k); } g.fillStyle = i === s.page ? '#06120d' : '#5f9a48'; g.fillText(p, 0.03 * k, y); }); g.fillStyle = '#24452a'; g.fillRect(0.265 * k, 0.03 * k, 0.004 * k, Q - 0.06 * k);
       g.fillStyle = '#a9f06a'; g.font = `600 ${0.037 * k}px ${FONT}`; s.lines.forEach((l, i) => g.fillText(l, 0.295 * k, (0.062 + i * 0.056) * k, 0.805 * k)); if (s.foot) { g.fillStyle = '#ffb763'; g.fillText(s.foot, 0.295 * k, 0.655 * k, 0.805 * k); } g.fillStyle = 'rgba(0,0,0,.16)'; for (let y = 0; y < Q; y += 5) g.fillRect(0, y, W, 2); }; S.paint(); this.wait = 0;
   }
   update(dt, tips, pressed) { this.keys.update(dt); for (const p of this.keys.touch(tips)) { this.computer.key(p.id); pressed(p.hand); this.wait = 0; } if ((this.wait -= dt) <= 0) { this.wait = 0.5; const now = JSON.stringify(this.computer.screen()); if (now !== this.last) { this.last = now; this.screen.paint(); } } }

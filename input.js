@@ -4,11 +4,11 @@ export class XRInput {
   constructor(settings) {
     this.s = settings; this.turning = { kind: 'snap', amount: 4 }; this.trackedOnce = false; this.head = [0, 1.6, 0]; this.headQuat = new THREE.Quaternion();
     this.hands = [0, 1].map(() => ({ tracked: false, lost: 1, pos: [0, 0, 0], quat: new THREE.Quaternion(), grip: 0, source: null, mode: 'none' }));
-    this.stick = 0; this.turn = 0; this.q = new THREE.Quaternion(); this.axis = new THREE.Vector3(0, 0, 1);
+    this.stick = 0; this.turn = 0; this.menu = false; this.y = false; this.q = new THREE.Quaternion(); this.axis = new THREE.Vector3(0, 0, 1);
   }
 
   read(frame, space, dt) {
-    const viewer = frame.getViewerPose(space); this.turn = 0; this.dt = dt;
+    const viewer = frame.getViewerPose(space); this.turn = 0; this.menu = false; this.dt = dt;
     if (viewer) { const t = viewer.transform; this.head = [t.position.x, t.position.y, t.position.z]; this.headQuat.set(t.orientation.x, t.orientation.y, t.orientation.z, t.orientation.w); this.trackedOnce = true; }
     for (const h of this.hands) { h.found = false; }
     for (const src of frame.session.inputSources) {
@@ -27,6 +27,7 @@ export class XRInput {
     const roll = (i ? -1 : 1) * this.s.hands.controllerRollDegrees * Math.PI / 180;
     h.quat.set(o.x, o.y, o.z, o.w).multiply(this.q.setFromAxisAngle(this.axis, roll));
     const b = src.gamepad && src.gamepad.buttons, axes = (src.gamepad && src.gamepad.axes) || []; h.grip = b ? Math.max(b[1] ? b[1].value : 0, b[0] ? b[0].value : 0) : 0;
+    if (i === 0) { const y = !!(b && b[5] && b[5].pressed); this.menu = y && !this.y; this.y = y; } // Y on the left controller: true for one frame
     if (i === 1) { // right stick: turn in steps, or smoothly. this.turning = { kind: 'snap' | 'smooth' | 'off', amount: 1-9 }
       const x = axes.length >= 4 ? axes[2] : axes[0] || 0, t = this.turning;
       if (t.kind === 'smooth') this.turn = Math.abs(x) > 0.15 ? -x * t.amount * 0.45 * this.dt : 0;

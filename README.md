@@ -12,12 +12,19 @@ An online VR horror game for Meta Quest 3S. No legs, no mercy.
 - **Buttons and keys:** touch them with the tip of your wing (the small gold dot).
 
 ## The lobby
-- **Computer:** rooms, public servers, name, colour, turning, monsters, sound, comfort and players. The blue arrows change page.
+- **Computer:** rooms, public servers, name, colour, turning, monsters, sound, comfort, players and mods. The blue arrows change page.
 - **Shop:** try cosmetics on the model and buy them with PEAR COINS.
 - **Coins:** 100 a day, 30 for escaping a chase, 15 for hitting a monster with a pear, 10 for every 30 seconds out in the areas.
 
 ## Online
 Players connect directly to each other using [PeerJS](https://peerjs.com) and its free matchmaking server. Nothing needs setting up. Up to 8 players share a room. Because connections are direct, players in the same room can technically find out each other's internet address. Saves are kept by the browser on each headset: clearing its data erases them.
+
+## Mod menu
+On the computer, go to MODS, type the secret code and press ENTER. After that, Y on the left controller opens and closes the menu on your left wing; press it with your right wing tip.
+
+Mods work when you play alone and in private rooms. They are always off in public servers. In a private room, the mods that control monsters only work if your headset is the one running them in that area.
+
+The code is a toy lock, not security. This website's files are public, so somebody determined could work it out.
 
 ## Files
 | File | What it does |
@@ -29,6 +36,7 @@ Players connect directly to each other using [PeerJS](https://peerjs.com) and it
 | `worker.js` | Builds areas in the background while you play |
 | `net.js`, `players.js`, `puppets.js` | Online rooms, other players, shared monsters |
 | `save.js`, `items.js`, `cosmetics.js` | Saving, the shop's stock, cosmetic shapes |
+| `mods.js`, `modmenu.js` | What every mod does, and the menu you hold |
 | `computer.js`, `board.js` | The computer, the shop, and touch buttons |
 | `hunter.js`, `hunterbody.js`, `mimic.js`, `mimicbody.js`, `game.js` | The monster, the Mimic, and the rules |
 | `locomotion.js`, `flight.js`, `pears.js`, `input.js` | Movement, flying, pears, controllers |

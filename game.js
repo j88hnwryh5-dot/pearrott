@@ -5,6 +5,9 @@ import { clamp, makeRandom } from './math.js';
 
 const OMENS = ['creak', 'creak', 'bushes', 'bushes', 'whisper', 'scratch', 'howl'];
 
+/** What the monsters are left with when the only player is invisible: someone far too deep to see, hear or reach. */
+const NOBODY = { id: -1, head: [0, -60, 0], look: [0, 0, -1], noise: 0, hands: [], stillness: 1 };
+
 /** Mixes a difficulty level into the normal numbers. which = 'both', 'monster', 'mimic' or 'none'. */
 export function tuned(settings, level = 'normal', which = 'both') {
   const d = settings.difficulty[level] || {}; return { hunter: { ...settings.hunter, ...d.hunter, enabled: which === 'both' || which === 'monster' }, mimic: { ...settings.mimic, ...d.mimic, enabled: which === 'both' || which === 'mimic' } };
@@ -12,7 +15,7 @@ export function tuned(settings, level = 'normal', which = 'both') {
 
 export class Game {
   /** settings = hunter numbers; mimic = mimic numbers, or nothing for no mimic. */
-  constructor(solid, settings, mimic = null, map = undefined) { this.s = settings; this.hunter = new Hunter(solid, settings, map); this.mimic = mimic && mimic.enabled ? new Mimic(solid, mimic, map) : null; this.rnd = makeRandom(4242); this.restart(); }
+  constructor(solid, settings, mimic = null, map = undefined) { this.s = settings; this.safe = this.unseen = this.frozen = false; /* set by the mod menu */ this.hunter = new Hunter(solid, settings, map); this.mimic = mimic && mimic.enabled ? new Mimic(solid, mimic, map) : null; this.rnd = makeRandom(4242); this.restart(); }
 
   restart() { this.phase = 'play'; this.caught = 0; this.noise = 0; this.calm = this.s.firstWake; this.first = true; this.rage = 0; this.stillness = 0; this.last = null; this.omen = 12; this.blackout = 80; this.dark = 0; this.hunter.bury(); if (this.mimic) this.mimic.leave(this.mimic.s.arriveAfter); }
 
@@ -21,21 +24,21 @@ export class Game {
    * Everything is in this area's own coordinates. Returns events for sound and visuals.
    */
   update(dt, me, others = []) {
-    const events = [], h = this.hunter, s = this.s, p = me.head; this.noise = Math.max(this.noise - dt * 1.6, Math.min(me.loud, 1), 0);
+    const events = [], h = this.hunter, s = this.s, p = me.head; if (this.frozen) { this.dark *= Math.exp(-dt); return events; } this.noise = Math.max(this.noise - dt * 1.6, Math.min(me.loud, 1), 0);
     if (this.phase === 'caught') { if ((this.pause -= dt) <= 0) { this.phase = 'play'; this.calm = s.wakeAfterCatch; events.push({ type: 'resume' }); } return events; }
     // Holding still makes you much harder to spot.
     const moved = this.last ? Math.hypot(...p.map((v, i) => v - this.last[i])) / dt : 0; this.last = [...p]; this.stillness = moved > 0.35 || this.noise > 0.15 ? Math.max(this.stillness - dt * 3, 0) : Math.min(this.stillness + dt / 1.5, 1);
-    this.haunt(dt, p, events); const mine = { id: me.id, head: p, look: me.look, noise: this.noise, hands: me.hands, stillness: this.stillness }, all = [mine, ...others.map(o => ({ ...o, noise: o.loud || 0, stillness: 0 }))]; if (me.pears) this.pears(me.pears, p, events);
-    if (this.mimic) for (const e of this.mimic.update(dt, all, s.enabled ? h : null)) { if (e.type === 'catch') { if (this.mimic.target.id === mine.id) return this.catch('mimic', events); continue; } events.push(e); }
+    this.haunt(dt, p, events); const mine = { id: me.id, head: p, look: me.look, noise: this.noise, hands: me.hands, stillness: this.stillness }, all = [this.unseen ? NOBODY : mine, ...others.map(o => ({ ...o, noise: o.loud || 0, stillness: 0 }))]; if (me.pears) this.pears(me.pears, p, events);
+    if (this.mimic) for (const e of this.mimic.update(dt, all, s.enabled ? h : null)) { if (e.type === 'catch') { if (this.mimic.target.id === mine.id && !this.safe) return this.catch('mimic', events); continue; } events.push(e); }
     if (!s.enabled) return events;
 
-    const target = this.choose(all); if (h.state === 'buried' && (this.calm -= dt) <= 0) { h.wake(target.head, this.first ? null : target.look); this.first = false; events.push({ type: 'wake', at: [h.pos[0], h.dug, h.pos[2]] }); }
+    const target = this.choose(all); if (h.state === 'buried' && (this.calm -= dt) <= 0) { h.wake(target === NOBODY ? p : target.head, this.first ? null : target.look); this.first = false; events.push({ type: 'wake', at: [h.pos[0], h.dug, h.pos[2]] }); }
     if (h.state !== 'buried') this.rage = Math.min(this.rage + dt / s.rageTime, 1); // it gets faster the longer you last
     for (const e of h.update(dt, target, this.rage)) {
-      if (e.type === 'catch') { if (target === mine) return this.catch('hunter', events); continue; } // everybody else is caught on their own headset, where it is fair
+      if (e.type === 'catch') { if (target === mine && !this.safe) return this.catch('hunter', events); continue; } // everybody else is caught on their own headset, where it is fair
       if (e.type === 'sunk') this.calm = 5 + this.rnd() * 9; if (e.type === 'spot' || e.type === 'lose') e.who = target.id; events.push(e);
     }
-    if (target !== mine && h.state === 'hunt' && h.touches(p) && h.clear(h.head, p)) return this.catch('hunter', events); return events;
+    if (target !== mine && !this.safe && !this.unseen && h.state === 'hunt' && h.touches(p) && h.clear(h.head, p)) return this.catch('hunter', events); return events;
   }
   /** Who the monster is after: whoever is closest, but it does not drop a chase lightly. */
   choose(all) { const h = this.hunter; let best = all[0], top = 1e9; for (const q of all) { const d = Math.hypot(...q.head.map((v, i) => v - h.pos[i])) - (q.id === this.after ? (h.state === 'hunt' ? 5 : 1.5) : 0) - q.noise * 2; if (d < top) { top = d; best = q; } } this.after = best.id; return best; }

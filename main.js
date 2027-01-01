@@ -20,6 +20,8 @@ import { Save } from './save.js';
 import { Net } from './net.js';
 import { Computer } from './computer.js';
 import { ComputerDesk, Shop, Board } from './board.js';
+import { Mods } from './mods.js';
+import { ModMenu } from './modmenu.js';
 import { RemotePlayer, packPose } from './players.js';
 import { PuppetHunter, PuppetMimic, packHunter, packMimic } from './puppets.js';
 
@@ -49,7 +51,7 @@ AFRAME.registerComponent('pearrot-game', {
     // Mirrors: one in the lobby, one in the orchard.
     const [mx, mz] = from(SPOTS.mirror, HUB - 0.06), face = from(SPOTS.mirror, -1), orchard = world.zones.find(z => z.id === 'orchard'), M = orchard.map.mirror, w = world.turnWorld(orchard, [1, 0, 0]), mirrors = [{ at: [mx, 0, mz], facing: face, width: 1.7, height: 2.05 }, { at: world.toWorld(orchard, [M.x, 0, M.z]), facing: [w[0], w[2]], width: M.width, height: M.height }]; mirrors.forEach(m => addGlass(scene, m));
     this.avatar = new Avatar(scene, this.lamp, { mirrors }); this.avatar.dress(this.save.look);
-    this.body = new Locomotion(world.solid, SETTINGS.move, SETTINGS.speed); this.body.flight = new Flight({ ...SETTINGS.fly, ceiling: 4 }, SETTINGS.speed);
+    this.body = new Locomotion(world.solid, { ...SETTINGS.move }, SETTINGS.speed); this.body.flight = new Flight({ ...SETTINGS.fly, ceiling: 4 }, SETTINGS.speed);
     const spots = world.hub.pears.map(([x, z, y]) => [x, y, z]); this.pearZone = spots.map(() => -1); for (const z of world.zones) for (const [x, q, y] of z.map.pears) { spots.push(world.toWorld(z, [x, y, q])); this.pearZone.push(z.index); } this.pears = new PearPhysics(world.solid, spots, SETTINGS.hands); this.pears.list.forEach((p, i) => { if (this.pearZone[i] >= 0) p.still = 9; }); // waits for its area to open
     const pearGeo = toGeometry(makePear()), pearSkin = actorMaterial(this.lamp, { roughness: 0.5 }); this.pearMeshes = this.pears.list.map((p, i) => { const m = new THREE.Mesh(pearGeo, pearSkin); m.castShadow = m.receiveShadow = true; m.rotation.set(0, i * 1.7, i % 2 ? 1.3 : 0.15); scene.add(m); return m; });
 
@@ -57,6 +59,7 @@ AFRAME.registerComponent('pearrot-game', {
     this.net = new Net(window.Peer, { look: () => this.save.look, rules: () => ({ level: save.settings.level, which: save.settings.which }) }); this.others = new Map(); this.puppets = world.zones.map(z => ({ hunter: new PuppetHunter(z.map.solid), mimic: new PuppetMimic(z.map.solid) })); this.monClock = 0; this.sendEvents = [];
     // Machines in the lobby
     this.computer = new Computer(this.save, this.net, what => this.changed(what)); this.desk = new ComputerDesk(this.hubGroup, this.computer); this.shop = new Shop(this.hubGroup, this.save, this.lamp, () => this.changed('look')); this.signs();
+    this.mods = this.computer.mods = new Mods(this.save, this.net, (id, mod) => this.modAction(id, mod)); this.menu = new ModMenu(scene, this.mods);
     this.hunterBody = new HunterBody(scene); this.mimicBody = new MimicBody(scene, this.lamp); this.scare = -1; this.zone = null; this.game = null;
     this.xr = new XRInput(SETTINGS); this.rig = $('rig').object3D; this.camera = $('camera').object3D; this.tunnel = new ComfortTunnel(this.camera, SETTINGS.comfort); this.fade = new Fade(this.camera); this.mode = 'menu'; this.pose = { head: [0, 0.6, 0], headQuat: new THREE.Quaternion(), velocity: [0, 0, 0], hands: [0, 1].map(() => ({ pos: [0, 0, 0], quat: new THREE.Quaternion(), grip: 0, visible: false })) };
     this.q = new THREE.Quaternion(); this.axis = new THREE.Vector3(); this.q2 = new THREE.Quaternion(); this.changed('turn'); this.changed('comfort'); this.tips = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.009, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd070, fog: false })); m.visible = false; scene.add(m); return m; });
@@ -119,7 +122,7 @@ AFRAME.registerComponent('pearrot-game', {
     xr.read(frame, space, dt); if (!xr.trackedOnce) return;
     if (this.mode === 'waiting') { this.respawn(xr.head, xr.headQuat); this.zone = null; this.game = null; this.fade.to(0, 0.5); this.mode = 'xr'; this.changed('sound'); }
     if (xr.turn) this.body.turn(xr.turn, xr.head, xr.turning.kind === 'smooth');
-    const tracked = { head: xr.head, hands: xr.hands.map(h => (h.tracked ? h.pos : null)) }; this.pose.headQuat.copy(xr.headQuat); if (SETTINGS.graphics.autoQuality) this.watchSpeed(delta);
+    const tracked = { head: xr.head, hands: xr.hands.map(h => (h.tracked ? h.pos : null)) }; if (xr.menu) this.mods.toggleMenu(); this.mods.tune(this.body, SETTINGS); if (this.body.float) tracked.push = this.jetPush(xr.hands); this.pose.headQuat.copy(xr.headQuat); if (SETTINGS.graphics.autoQuality) this.watchSpeed(delta);
     if (this.scare >= 0) { this.body.velocity.fill(0); this.body.head = this.body.toWorld(xr.head); } else this.body.step(dt, tracked); // it has hold of you
     if (this.body.head[1] < -6) this.respawn(xr.head, xr.headQuat);
     this.present(dt, xr.hands); this.save.update(dt); if (DEBUG) this.report(delta);
@@ -139,7 +142,7 @@ AFRAME.registerComponent('pearrot-game', {
     pose.headQuat.premultiply(yaw); pose.head = b.head; pose.velocity = b.velocity; pose.glide = b.flight.glide; const beat = b.flight.power;
     pose.hands.forEach((h, i) => { h.visible = b.hands[i].active; h.pos = b.hands[i].pos; h.touching = b.hands[i].touching; h.normal = b.hands[i].normal; h.quat.copy(hands[i].quat).premultiply(yaw); h.grip = hands[i].grip; });
     // Where are you? That decides the light, the mist, how high you can fly and what is worth drawing.
-    const air = world.air(b.head), near = world.zones.map(z => z.open && world.visible(z, b.head)), outdoor = world.zones.find((z, i) => near[i] && !z.map.indoor); b.flight.s.ceiling = air.ceiling; this.sky.setAir(air, !!outdoor); this.groups.forEach((g, i) => { g.visible = near[i]; }); this.hubGroup.visible = Math.hypot(b.head[0], b.head[2]) < HUB + 26 && (!this.zone || gap(b.head, [this.zone.gate[0], 1, this.zone.gate[1]]) < 20);
+    const lit = this.mods.get('bright'), air = world.air(b.head); if (lit) { air.ambient = Math.max(air.ambient, 3.4); air.fog *= 0.35; } const near = world.zones.map(z => z.open && world.visible(z, b.head)), outdoor = world.zones.find((z, i) => near[i] && !z.map.indoor); b.flight.s.ceiling = air.ceiling; this.sky.setAir(air, !!outdoor); this.groups.forEach((g, i) => { g.visible = near[i]; }); this.hubGroup.visible = Math.hypot(b.head[0], b.head[2]) < HUB + 26 && (!this.zone || gap(b.head, [this.zone.gate[0], 1, this.zone.gate[1]]) < 20);
     this.horizon.visible = !!outdoor; if (outdoor && this.horizonAt !== outdoor) { this.horizonAt = outdoor; const k = outdoor.map.radius ? (outdoor.map.radius + 9) / 21 : 1; this.horizon.scale.set(k, 1, k); this.horizon.position.set(outdoor.at[0], 0, outdoor.at[1]); this.horizon.updateMatrix(); } if (near[this.caves === undefined ? (this.caves = world.zones.findIndex(z => z.id === 'caves')) : this.caves]) this.flows.forEach(f => f(this.time));
 
     const held = pose.hands.map(h => { this.axis.set(0, -0.055, -0.045).applyQuaternion(h.quat); return { pos: h.pos, grab: [h.pos[0] + this.axis.x, h.pos[1] + this.axis.y, h.pos[2] + this.axis.z], grip: h.grip, active: h.visible }; }), bumps = this.pears.step(dt, held);
@@ -152,8 +155,9 @@ AFRAME.registerComponent('pearrot-game', {
 
   /** The computer and the shop: pressed with the tips of your wings. */
   machines(dt) {
-    const h = this.body.head, close = d => { const [x, z] = from(SPOTS[d], HUB - 0.6); return Math.hypot(h[0] - x, h[2] - z); }, c = close('computer'), p = close('shop'), any = Math.min(c, p) < 2.3, tips = this.pose.hands.map((q, i) => { const m = this.tips[i]; m.visible = any && q.visible; if (!m.visible) return null; this.axis.set(0, 0, -0.1).applyQuaternion(q.quat); m.position.set(q.pos[0] + this.axis.x, q.pos[1] + this.axis.y, q.pos[2] + this.axis.z); return [m.position.x, m.position.y, m.position.z]; }), click = hand => { this.xr.pulse(hand, 0.5, 25); if (this.sound) this.sound.play('soft', { level: 0.5, rate: 2.2, pan: hand ? 0.4 : -0.4 }); };
+    const h = this.body.head, close = d => { const [x, z] = from(SPOTS[d], HUB - 0.6); return Math.hypot(h[0] - x, h[2] - z); }, c = close('computer'), p = close('shop'), any = Math.min(c, p) < 2.3 || this.mods.open, tips = this.pose.hands.map((q, i) => { const m = this.tips[i]; m.visible = any && q.visible; if (!m.visible) return null; this.axis.set(0, 0, -0.1).applyQuaternion(q.quat); m.position.set(q.pos[0] + this.axis.x, q.pos[1] + this.axis.y, q.pos[2] + this.axis.z); return [m.position.x, m.position.y, m.position.z]; }), click = hand => { this.xr.pulse(hand, 0.5, 25); if (this.sound) this.sound.play('soft', { level: 0.5, rate: 2.2, pan: hand ? 0.4 : -0.4 }); };
     this.computer.rules = this.theRules(); if (Math.hypot(h[0], h[2]) < HUB + 6) { this.desk.update(dt, c < 2.3 ? tips : [null, null], click); this.shop.update(dt, p < 2.3 ? tips : [null, null], click, true); }
+    this.menu.update(dt, h, this.pose.hands[0], tips[1], this.body.arms, click); if (this.mods.open) this.tips[0].visible = any && Math.min(c, p) < 2.3 && this.pose.hands[0].visible;
   },
 
   /** Sends where you are, and draws everyone else where they are. */
@@ -183,19 +187,34 @@ AFRAME.registerComponent('pearrot-game', {
       const local = p => world.toLocal(zone, p), hands = pose.hands.map(q => (q.visible ? local(q.pos) : null)), moving = this.pears.list.filter((p, i) => this.pearZone[i] === zone.index && p.heldBy < 0 && !p.carried && p.still < 0.3), copies = moving.map(p => ({ heldBy: -1, pos: local(p.pos), vel: world.turnLocal(zone, p.vel), from: p })), impacts = this.pears.impacts.filter(i => world.zoneAt(i.pos) === zone).map(i => ({ pos: local(i.pos), speed: i.speed }));
       if (run) {
         if (!this.game) { const r = this.theRules(), t = tuned(SETTINGS, r.level, r.which); this.game = new Game(zone.map.solid, t.hunter, t.mimic, zone.map); if (this.game.mimic) this.game.mimic.borrow = () => this.borrow(zone.index); } const others = []; for (const [id, o] of this.others) if (o.zone === zone.index && o.seen) others.push({ id, head: local(o.pose.head), look: world.turnLocal(zone, o.look), loud: o.loud, hands: o.pose.hands.map(q => local(q.pos)) });
-        const was = copies.map(c => c.vel), events = this.game.update(dt, { id: net.me, head: local(head), look: world.turnLocal(zone, look), loud, hands, pears: { list: copies, impacts } }, others); copies.forEach((c, i) => { if (c.vel !== was[i]) c.from.vel = world.turnWorld(zone, c.vel); }); h = this.game.hunter; m = this.game.mimic; for (const e of events) { this.react(e, zone, true); if (e.type !== 'caught' && e.type !== 'resume' && e.type !== 'omen') this.sendEvents.push(e); }
-        if (net.online && (this.monClock += dt) > 0.085) { this.monClock = 0; if (others.length) net.send({ t: 'mon', z: zone.index, h: packHunter(h), m: m ? packMimic(m) : null, k: m ? m.guise : null, ev: this.sendEvents.map(e => ({ type: e.type, kind: e.kind, at: e.at && e.at.map(n => Math.round(n * 100) / 100), who: e.who, speed: e.speed })) }); this.sendEvents = []; }
+        this.game.safe = this.mods.get('safe'); this.game.unseen = this.mods.get('unseen'); this.game.frozen = this.mods.get('freeze'); const was = copies.map(c => c.vel), events = this.game.update(dt, { id: net.me, head: local(head), look: world.turnLocal(zone, look), loud, hands, pears: { list: copies, impacts } }, others); copies.forEach((c, i) => { if (c.vel !== was[i]) c.from.vel = world.turnWorld(zone, c.vel); }); h = this.game.hunter; m = this.game.mimic; for (const e of events) { this.react(e, zone, true); if (e.type !== 'caught' && e.type !== 'resume' && e.type !== 'omen') this.sendEvents.push(e); }
+        if (net.online && (this.monClock += dt) > 0.085) { this.monClock = 0; if (others.length || (this.others.size && !net.room.open)) net.send({ t: 'mon', z: zone.index, h: packHunter(h), m: m ? packMimic(m) : null, k: m ? m.guise : null, ev: this.sendEvents.map(e => ({ type: e.type, kind: e.kind, at: e.at && e.at.map(n => Math.round(n * 100) / 100), who: e.who, speed: e.speed })) }); this.sendEvents = []; }
       } else if (zone.open) {
         this.game = null; const p = this.puppets[zone.index], me = local(head); h = p.hunter.update(dt); m = p.mimic.update(dt); for (const c of copies) if (c.from.mine > 0 && Math.hypot(...c.vel) > 2.5) { const act = h.hittable && h.gap(c.pos, 0.12, true) < 0 ? 'hitH' : m.here && m.gapTo3(c.pos) < 0.07 ? 'hitM' : ''; if (act) { net.send({ t: 'act', a: act, z: zone.index, v: c.vel }); c.from.vel = c.from.vel.map(q => q * -0.25); this.reward('hit'); } }
-        if (h.state === 'hunt' && h.touches(me) && h.clear(h.head, me)) this.react({ type: 'caught', by: 'hunter' }, zone, false); else if (m.state === 'attack' && m.reveal >= 1 && m.gap(me) < 0 && m.clear(m.head, me)) this.react({ type: 'caught', by: 'mimic' }, zone, false);
+        if (this.mods.get('safe')) { /* nothing can catch you */ } else if (h.state === 'hunt' && h.touches(me) && h.clear(h.head, me)) this.react({ type: 'caught', by: 'hunter' }, zone, false); else if (m.state === 'attack' && m.reveal >= 1 && m.gap(me) < 0 && m.clear(m.head, me)) this.react({ type: 'caught', by: 'mimic' }, zone, false);
       }
       this.chased = !!(h && h.state === 'hunt' && (!net.online || gap(h.pos, local(head)) < 12)) || !!(m && m.state === 'attack'); this.stay = (this.stay || 0) + dt; if (this.stay > 30) { this.stay = 0; this.reward('time'); } // braving it pays, slowly
     }
     for (const b of [this.hunterBody, this.mimicBody]) if (zone) { b.group.position.set(zone.at[0], 0, zone.at[1]); b.group.rotation.set(0, zone.yaw, 0); }
     if (this.scare >= 0) this.playScare(dt, pose, zone); else { const me = zone ? world.toLocal(zone, head) : null; if (h) this.hunterBody.update(dt, h, me); else this.hunterBody.group.visible = false; if (m && m.here) { this.mimicBody.update(dt, m, me); if (s) s.footfalls({ here: true, vel: m.vel, reveal: m.reveal, hands: m.hands.map(q => ({ touching: q.touching, pos: world.toWorld(zone, q.pos) })) }); } else this.mimicBody.group.visible = false; }
-    const risk = zone && h && this.scare < 0 ? danger(world.toLocal(zone, head), h, m) : 0, dim = (1 - risk * (0.72 + 0.1 * Math.sin(this.time * 4.5))) * (1 - 0.93 * (this.game ? this.game.dark : 0)); lanternLight.value += (dim - lanternLight.value) * (1 - Math.exp(-5 * dt)); // dims slowly: never a fast flash
+    this.menu.mark(this.mods.get('markers') && zone && this.scare < 0 ? [h && h.state !== 'buried' ? world.toWorld(zone, h.head) : null, m && m.here ? world.toWorld(zone, m.head) : null] : [null, null], head);
+    const risk = this.mods.get('bright') ? 0 : zone && h && this.scare < 0 ? danger(world.toLocal(zone, head), h, m) : 0, dim = (1 - risk * (0.72 + 0.1 * Math.sin(this.time * 4.5))) * (1 - 0.93 * (this.game && !this.mods.get('bright') ? this.game.dark : 0)); lanternLight.value += (dim - lanternLight.value) * (1 - Math.exp(-5 * dt)); // dims slowly: never a fast flash
     if (s) { const up = this.camUp || (this.camUp = new THREE.Vector3()); s.listen(head, this.axis.set(0, 0, -1).applyQuaternion(pose.headQuat), up.set(0, 1, 0).applyQuaternion(pose.headQuat)); s.dread(dt, risk, h && h.state !== 'buried' && zone ? world.toWorld(zone, h.head) : null, h ? h.frozen : false); }
     this.fade.update(dt);
+  },
+  // ---- Mod menu ----
+  jetPush(hands) { const yaw = this.q.setFromAxisAngle(this.axis.set(0, 1, 0), this.body.yaw); return hands.map(h => { if (!h.tracked || h.grip < 0.15) return null; const v = this.axis.set(0, 0, -1).applyQuaternion(h.quat).applyQuaternion(yaw); return [v.x * h.grip, v.y * h.grip, v.z * h.grip]; }); },
+  /** The things a mod cannot do by itself. Returns a message for the menu. */
+  modAction(id, mod) {
+    const zone = this.zone, g = this.game; if (mod.place) return this.goTo(mod.place);
+    if (this.net.online && zone && this.ownerOf(zone.index) !== this.net.me) return 'ANOTHER PLAYER RUNS THEM HERE'; if (id === 'check') return ''; if (!zone || !g) return 'GO INTO AN AREA FIRST';
+    if (id === 'banish') { g.hunter.bury(); g.calm = 120; if (g.mimic) g.mimic.leave(120); this.chasedBy = false; return 'GONE FOR TWO MINUTES'; }
+    if (id === 'callMonster') { if (!g.s.enabled) return 'TURNED OFF ON THE COMPUTER'; if (this.mods.get('freeze')) return 'UNFREEZE THEM FIRST'; g.hunter.bury(); g.calm = 0; return 'IT IS COMING'; }
+    if (id === 'callMimic') { if (!g.mimic) return 'TURNED OFF ON THE COMPUTER'; if (this.mods.get('freeze')) return 'UNFREEZE THEM FIRST'; g.mimic.leave(0); return 'SOMEONE IS COMING'; } return '';
+  },
+  goTo(id) {
+    if (this.scare >= 0) return ''; const z = this.world.zones.find(q => q.id === id); if (id !== 'hub' && (!z || !z.open)) return 'STILL BEING BUILT. TRY AGAIN SOON'; if (!z) this.respawn(this.xr.head, this.xr.headQuat);
+    else { const s = z.map.spawn, g = z.map.ground ? z.map.ground(s.x, s.z) : 0; this.body.teleport(this.world.toWorld(z, [s.x, g + 0.65, s.z]), z.yaw + (s.yaw || 0), this.xr.head); } this.body.stuck = false; this.fade.dark = 1; this.fade.to(0, 0.4); return '';
   },
   scareOn() { return this.scare >= 0; },
   /** The Mimic passes itself off as somebody who is really in the room, but somewhere else. */

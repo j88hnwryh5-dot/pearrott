@@ -20,6 +20,7 @@ async function bake(mesh, progress) {
   const count = mesh.pos.length / 3; mesh.bake = new Float32Array(count * 4); let last = performance.now();
   for (let i = 0; i < count; i++) {
     bakeVertex(mesh, i, worldDistance, moon, MAP.lanterns, LANTERN_COLOR);
+    if (mesh.kind && mesh.kind[i] > 6.5) mesh.bake.set([1.5, 1.5, 1.5, 0], i * 4); // crystals and glowing fungus
     if ((i & 255) === 0 && performance.now() - last > 40) { progress(i / count); await breathe(); last = performance.now(); }
   }
   return mesh;
@@ -91,7 +92,7 @@ export async function buildScenery(cell, progress = () => {}, moonlight = MOON) 
   const world = merge(parts); progress(0.2); await breathe();
   await bake(world, p => progress(0.2 + p * 0.65));
   const grass = MAP.grassSpots ? makeGrass() : null; if (grass) await bake(grass, p => progress(0.85 + p * 0.12));
-  return { tiles: tiles(world, 7), grass, lanterns: merge(MAP.lanterns.map(l => (l.flame ? makeFlame : makeLantern)(l.p))) };
+  return { tiles: tiles(world, 7), grass, lanterns: merge(MAP.lanterns.filter(l => !l.hidden).map(l => (l.flame ? makeFlame : makeLantern)(l.p))) };
 }
 
 /** Grey noise picture used for close-up surface grain. Returns RGBA bytes. */

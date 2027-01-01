@@ -2,10 +2,12 @@
 import { cleanCode } from './net.js';
 
 export const KEYS = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
-const PAGES = ['ROOM', 'PUBLIC', 'NAME', 'COLOUR', 'TURNING', 'MONSTERS', 'SOUND', 'COMFORT', 'PLAYERS'], LEVELS = ['easy', 'normal', 'hard', 'nightmare'], HUNTERS = ['both', 'monster', 'mimic', 'none'], SHOWN = { both: 'MONSTER AND MIMIC', monster: 'MONSTER', mimic: 'MIMIC', none: 'NOTHING' };
+const PAGES = ['ROOM', 'PUBLIC', 'NAME', 'COLOUR', 'TURNING', 'MONSTERS', 'SOUND', 'COMFORT', 'PLAYERS', 'MODS'], LEVELS = ['easy', 'normal', 'hard', 'nightmare'], HUNTERS = ['both', 'monster', 'mimic', 'none'], SHOWN = { both: 'MONSTER AND MIMIC', monster: 'MONSTER', mimic: 'MIMIC', none: 'NOTHING' };
 const after = (list, v) => list[(list.indexOf(v) + 1) % list.length], yes = v => (v ? 'ON' : 'OFF');
 
 export class Computer {
+  mods = null; // see mods.js
+  secret = '';
   /** changed(what) is called when something other parts of the game care about has changed. */
   constructor(save, net, changed = () => {}) { this.save = save; this.net = net; this.changed = changed; this.page = 0; this.code = ''; this.name = save.data.name; this.pick = 0; this.channel = 0; this.note = ''; }
   get title() { return PAGES[this.page]; }
@@ -13,7 +15,7 @@ export class Computer {
   /** k = a letter, a number, or UP, DOWN, DEL, ENTER, OPT1, OPT2, OPT3. */
   key(k) {
     const s = this.save, d = s.data, o = d.settings, n = this.net, p = this.title, digit = /^[0-9]$/.test(k) ? +k : -1, typed = k.length === 1; this.note = '';
-    if (k === 'UP' || k === 'DOWN') { this.page = (this.page + (k === 'UP' ? PAGES.length - 1 : 1)) % PAGES.length; if (this.title === 'PUBLIC') n.scan(); if (this.title === 'NAME') this.name = d.name; this.pick = 0; return; }
+    if (k === 'UP' || k === 'DOWN') { this.page = (this.page + (k === 'UP' ? PAGES.length - 1 : 1)) % PAGES.length; if (this.title === 'PUBLIC') n.scan(); if (this.title === 'NAME') this.name = d.name; this.pick = 0; this.secret = ''; return; }
     if (p === 'ROOM') { if (typed) this.code = cleanCode(this.code + k); if (k === 'DEL') this.code = this.code.slice(0, -1); if (k === 'ENTER') n.join(this.code); if (k === 'OPT1') { n.create(this.code); this.code = ''; } if (k === 'OPT2') n.public(); if (k === 'OPT3') n.leave(); }
     if (p === 'PUBLIC') { if (digit > 0 && digit < 9) n.public(digit); if (k === 'OPT1' || k === 'ENTER') n.public(); if (k === 'OPT2') n.scan(); if (k === 'OPT3') n.leave(); }
     if (p === 'NAME') { if (typed && this.name.length < 12) this.name += k; if (k === 'DEL') this.name = this.name.slice(0, -1); if (k === 'ENTER') { if (s.rename(this.name)) { this.note = 'SAVED'; this.changed('look'); } else this.note = 'PLEASE PICK ANOTHER NAME'; } }
@@ -22,6 +24,7 @@ export class Computer {
     if (p === 'MONSTERS') { if (n.online && !n.host) this.note = 'ONLY THE HOST CAN CHANGE THESE'; else { if (k === 'OPT1') s.set('level', after(LEVELS, o.level)); if (k === 'OPT2') s.set('which', after(HUNTERS, o.which)); this.changed('rules'); } }
     if (p === 'SOUND' && digit >= 0) { s.set('volume', digit); this.changed('sound'); }
     if (p === 'COMFORT') { if (k === 'OPT1') s.set('jumpscare', !o.jumpscare); if (k === 'OPT2') s.set('narrow', !o.narrow); this.changed('comfort'); }
+    if (p === 'MODS' && this.mods) { const m = this.mods; if (m.unlocked) { if (k === 'OPT1') m.toggleMenu(); if (k === 'OPT2') { m.reset(); this.note = 'ALL MODS ARE OFF'; } if (k === 'OPT3') { m.lock(); this.note = 'LOCKED AGAIN'; } } else { if (digit >= 0 && this.secret.length < 5) this.secret += k; if (k === 'DEL') this.secret = this.secret.slice(0, -1); if (k === 'ENTER') { this.note = m.unlock(this.secret) ? 'MOD MENU UNLOCKED!' : 'WRONG CODE'; this.secret = ''; } } }
     if (p === 'PLAYERS') { const list = [...n.players.values()]; if (digit > 0 && list[digit - 1]) { const id = list[digit - 1].id; n.hidden.has(id) ? n.hidden.delete(id) : n.hidden.add(id); } }
   }
 
@@ -37,6 +40,7 @@ export class Computer {
     if (p === 'SOUND') L.push(`VOLUME: ${o.volume}`, '', '#'.repeat(o.volume) + '-'.repeat(9 - o.volume), '', 'PRESS A NUMBER, 0 TO 9');
     if (p === 'COMFORT') L.push(`JUMPSCARES: ${yes(o.jumpscare)}`, `NARROW VIEW WHEN SAFE: ${yes(o.narrow)}`, '', 'OPTION 1  JUMPSCARES', 'OPTION 2  NARROW VIEW');
     if (p === 'PLAYERS') { L.push(where, `1ST: YOU, ${d.name}`); [...n.players.values()].forEach((q, i) => L.push(`${i + 1}: ${q.look.n}${q.id === n.hostId ? ' (HOST)' : ''}${n.hidden.has(q.id) ? '  HIDDEN' : ''}`)); L.push(n.players.size ? 'NUMBER  HIDE OR SHOW A PLAYER' : 'NOBODY ELSE IS HERE'); }
+    if (p === 'MODS' && this.mods) { const m = this.mods; if (!m.unlocked) L.push('LOCKED', '', `CODE: ${this.secret.padEnd(5, '_')}`, '', 'TYPE THE SECRET CODE,', 'THEN PRESS ENTER'); else L.push(m.allowed ? `UNLOCKED. MODS ON: ${m.active}` : 'OFF IN PUBLIC SERVERS', `MENU: ${m.open ? 'OPEN, ON YOUR LEFT WING' : 'CLOSED'}`, '', 'Y BUTTON  OPEN OR CLOSE IT', 'OPTION 1  OPEN OR CLOSE IT', 'OPTION 2  ALL MODS OFF', 'OPTION 3  LOCK IT AGAIN', '', 'PRESS IT WITH YOUR RIGHT WING'); }
     return { pages: PAGES, page: this.page, lines: L, foot: this.note || (this.save.working ? '' : 'THIS BROWSER IS NOT SAVING. LEAVE PRIVATE MODE.'), coins: d.coins };
   }
 }

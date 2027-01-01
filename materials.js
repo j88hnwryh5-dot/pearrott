@@ -26,7 +26,7 @@ function inject(source, include, code) {
 const PATTERNS = `
 float seam(float v, float w) { float f = fwidth(v), d = abs(fract(v - 0.5) - 0.5); return mix(1.0, smoothstep(w - f, w + f, d), clamp(0.5 / (f * 6.0 + 0.001), 0.0, 1.0)); }
 float pattern(vec3 p, vec3 n, float kind, float g) {
-  if (kind < 0.5) return 1.0; bool floorish = n.y > 0.6; vec2 q = floorish ? p.xz : vec2(n.x > n.z ? p.z : p.x, p.y);
+  if (kind < 0.5 || kind > 6.5) return 1.0; bool floorish = n.y > 0.6; vec2 q = floorish ? p.xz : vec2(n.x > n.z ? p.z : p.x, p.y);
   if (kind < 1.5) { vec2 t = q * 2.2; vec2 c = floor(t); return mix(0.4, 1.0, seam(t.x, 0.025) * seam(t.y, 0.025)) * (mod(c.x + c.y, 2.0) < 0.5 ? 0.5 : 1.0); }
   if (kind < 2.5) { float a = floorish ? q.x : q.y; float row = floor(a * 5.5); float tone = fract(sin(row * 12.9) * 43758.5); return mix(0.4, 1.0, seam(a * 5.5, 0.04)) * (0.72 + tone * 0.45) * mix(0.75, 1.0, seam((floorish ? q.y : q.x) * 0.45 + tone, 0.008)); }
   if (kind < 3.5) { float row = floor(q.y * 9.0); return mix(0.5, 1.0, seam(q.y * 9.0, 0.06) * seam(q.x * 3.6 + mod(row, 2.0) * 0.5, 0.03)) * (0.8 + 0.35 * fract(sin(row * 7.1 + floor(q.x * 3.6 + mod(row, 2.0) * 0.5) * 3.7) * 9731.0)); }
@@ -53,7 +53,7 @@ export function worldMaterial({ grain = true, doubleSided = false, light = lante
     if (grain) s.fragmentShader = inject(s.fragmentShader, 'color_fragment', `
       vec3 gw = pow(abs(vFace), vec3(4.0)); gw /= gw.x + gw.y + gw.z;
       float grain = texture2D(grainMap, vSpot.zy * 0.45).r * gw.x + texture2D(grainMap, vSpot.xz * 0.45).r * gw.y + texture2D(grainMap, vSpot.xy * 0.45).r * gw.z;
-      diffuseColor.rgb *= (0.45 + grain * 1.1) * pattern(vSpot, abs(vFace), vKind, grain);`);
+      diffuseColor.rgb *= (0.72 + grain * 0.56) * pattern(vSpot, abs(vFace), vKind, grain);`);
     s.fragmentShader = inject(s.fragmentShader, 'lights_fragment_end', `
       reflectedLight.directDiffuse *= vBake.a;
       reflectedLight.indirectDiffuse += diffuseColor.rgb * vBake.rgb * lanternLight;`);

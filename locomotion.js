@@ -10,6 +10,7 @@ export class Locomotion {
     this.velocity = [0, 0, 0]; this.grounded = false; this.airTime = 0;
     this.hands = [0, 1].map(() => ({ pos: [0, 0, 0], target: [0, 0, 0], touching: false, impact: 0, active: false, normal: [0, 1, 0] }));
     this.flight = null; // optional: see flight.js
+    this.arms = 1; this.float = false; this.ghost = false; this.thrust = 13; this.topSpeed = 6; this.clearAt = null; // changed by mods.js
     this.carry = null; // speed along the surface while a hand is planted
     this.head = [0, 0, 0]; this.samples = []; this.n = [0, 0, 0];
   }
@@ -95,8 +96,9 @@ export class Locomotion {
    */
   step(dt, tracked) {
     const s = this.s, start = [...this.rig]; dt = clamp(dt, 0.001, 1 / 30);
-    if (this.flight) this.flight.update(dt, tracked, this);
-    this.velocity[1] -= s.gravity * (this.flight ? this.flight.weight : 1) * dt;
+    if (this.float) this.jets(dt, tracked); else if (this.flight) this.flight.update(dt, tracked, this);
+    if (this.ghost) { this.drift(dt, tracked); return; } if (this.stuck) this.backOut(tracked.head);
+    this.velocity[1] -= this.float ? 0 : s.gravity * (this.flight ? this.flight.weight : 1) * dt;
     const held = this.hands.some(h => h.touching), pre = held ? [0, 0, 0] : [...this.velocity]; // pre: speed already applied this frame
     if (held) this.rig[1] -= 2 * s.gravity * dt * dt; // hanging: just enough weight to keep hands pressed
     else for (let a = 0; a < 3; a++) this.rig[a] += this.velocity[a] * dt;
@@ -156,8 +158,22 @@ export class Locomotion {
     this.airTime = contacts || this.grounded ? 0 : this.airTime + dt;
   }
 
+  // ---- Only used by the mod menu ----
+  /** No weight: squeezing pushes you the way that wing points. tracked.push = [[x, y, z] * squeeze, ...] in the world. */
+  jets(dt, tracked) {
+    const v = this.velocity, k = Math.exp(-((tracked.push || []).some(Boolean) ? 1.6 : 3.5) * dt); if (this.flight) this.flight.reset(); for (const p of tracked.push || []) if (p) for (let a = 0; a < 3; a++) v[a] += p[a] * this.thrust * dt; for (let a = 0; a < 3; a++) v[a] *= k; const l = Math.hypot(...v); if (l > this.topSpeed) for (let a = 0; a < 3; a++) v[a] *= this.topSpeed / l;
+  }
+  /** Moves you with nothing solid, and remembers the last place you would fit. */
+  drift(dt, tracked) {
+    for (let a = 0; a < 3; a++) this.rig[a] += this.velocity[a] * dt; this.head = this.toWorld(tracked.head); this.stuck = true; this.grounded = false; this.airTime = 0; this.carry = null; this.samples.length = 0;
+    this.hands.forEach((h, i) => { const t = tracked.hands[i]; h.touching = false; h.impact = 0; h.active = !!t; if (t) { this.reach(h, t, this.head); h.pos = [...h.target]; } }); if (this.fits(this.head)) this.clearAt = [...this.head];
+  }
+  fits(p) { return this.solid(p[0], p[1], p[2]) > this.s.headRadius - 0.05 && this.solid(p[0], p[1] - this.s.bodyDrop, p[2]) > this.s.bodyRadius - 0.05; }
+  /** Walls are solid again. If you are inside one, you go back to the last open place. */
+  backOut(trackedHead) { this.stuck = false; const h = this.toWorld(trackedHead); if (!this.fits(h) && this.clearAt) this.teleport(this.clearAt, this.yaw, trackedHead); else for (const q of this.hands) q.active = false; }
+
   reach(h, tracked, head) {
-    const t = this.toWorld(tracked, h.target), cy = head[1] - 0.2, dx = t[0] - head[0], dy = t[1] - cy, dz = t[2] - head[2], l = Math.hypot(dx, dy, dz);
-    if (l > this.s.maxArmLength) { const k = this.s.maxArmLength / l; t[0] = head[0] + dx * k; t[1] = cy + dy * k; t[2] = head[2] + dz * k; }
+    const t = this.toWorld(tracked, h.target), cy = head[1] - 0.2; if (this.arms !== 1) { t[0] = head[0] + (t[0] - head[0]) * this.arms; t[1] = cy + (t[1] - cy) * this.arms; t[2] = head[2] + (t[2] - head[2]) * this.arms; } const dx = t[0] - head[0], dy = t[1] - cy, dz = t[2] - head[2], l = Math.hypot(dx, dy, dz);
+    const most = this.s.maxArmLength * this.arms; if (l > most) { const k = most / l; t[0] = head[0] + dx * k; t[1] = cy + dy * k; t[2] = head[2] + dz * k; }
   }
 }
