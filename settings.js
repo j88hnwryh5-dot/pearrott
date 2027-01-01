@@ -39,13 +39,18 @@ export const SETTINGS = {
     firstWake: 25,          // seconds of calm at the start
     wakeAfterCatch: 14,
     stalkSpeed: 1.1, searchSpeed: 1.7, huntSpeed: 2.1,
-    angerSpeed: 0.7,        // extra hunting speed by the last pear
+    angerSpeed: 0.7,        // extra hunting speed once it is fully enraged
+    rageTime: 240,          // seconds until then. Being caught calms it again
     sightRange: 10, sightCone: 0.45, // lower cone = wider eyesight
     hearingRange: 9,
     loseTime: 3, searchTime: 8,
-    standHeight: 1.08, growSpeed: 0.5, maxStretch: 6, turnSpeed: 2.6,
+    patience: 5,            // how long it lets you stare before it charges
+    burrowAfter: 35,        // seconds without finding you before it goes underground
+    stunTime: 2.2, stunRest: 5, // a pear to the face: how long it reels, then how long it is immune
+    omenEvery: [14, 34],    // seconds between strange noises in the orchard
+    standHeight: 1.08, growSpeed: 0.36, maxStretch: 6, turnSpeed: 2.6,
     jumpscare: true,        // false = a gentle fade instead of its face
-    catchDistance: 0.58, catchPause: 3.6,
+    catchPause: 4.2,
   },
   hands: {
     // Roll of the wing when holding a controller. If your wings look
@@ -55,7 +60,10 @@ export const SETTINGS = {
     throwBoost: 1.25,
   },
   sound: { volume: 0.8 },     // 0 = silent
-  comfort: { tunnel: 0.75 },  // darkens the edges of your view at speed. 0 = off
+  comfort: {
+    tunnel: 0.75,           // darkens the edges of your view when flying fast. 0 = off
+    calmView: 0.6,          // how narrowed your view is while you are safe. It opens wide in a chase. 0 = always wide
+  },
   spawn: { x: 0, z: 6, yaw: 0 },
   graphics: {
     worldCell: 0.18,        // smaller = smoother world, slower loading

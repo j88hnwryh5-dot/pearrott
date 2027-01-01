@@ -26,11 +26,27 @@ export class Hunter {
     this.area = bestSize * CELL * CELL;
   }
 
-  bury() { this.state = 'buried'; this.aware = 0; this.unseen = 0; this.stretch = 0; this.rise = 0; this.lean = 0.25; this.sees = false; this.think = 0; this.goal = null; this.wait = 0; this.pos[1] = -4; this.head = [...this.pos]; }
+  bury() { this.state = 'buried'; this.aware = 0; this.unseen = 0; this.stretch = 0; this.rise = 0; this.lean = 0.25; this.sees = false; this.think = 0; this.goal = null; this.wait = 0; this.stun = 0; this.guard = 0; this.frozen = false; this.stared = 0; this.roam = 0; this.grab = 0; this.claw = [...this.pos]; this.pos[1] = -4; this.head = [...this.pos]; }
 
-  /** Climbs out of the ground at the open spot furthest from the player. */
-  wake(player) {
-    let best = -1, far = -1; for (let t = 0; t < 60; t++) { const c = this.randomCell(), p = this.centre(c), d = Math.hypot(p[0] - player[0], p[1] - player[2]); if (d > far) { far = d; best = c; } }
+  /** Every solid part as a capsule [from, to, radius], matching the model. The arms only matter while it hunts. */
+  hitboxes(arms = true) {
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), L = Math.sin(this.lean), U = Math.cos(this.lean), p = this.pos, part = (side, up) => [p[0] + side * c - s * up * L, p[1] + up * U, p[2] - side * s - c * up * L];
+    const chest = part(0, 0.36), list = [[part(0, -0.5), chest, 0.22], [chest, this.head, 0.09], [this.head, [this.head[0], this.head[1] - 0.12, this.head[2]], 0.19]];
+    if (arms) this.feet.forEach((f, i) => { const side = i ? -1 : 1, tip = i ? this.claw : f.pos, shoulder = part(side * 0.29, 0.39), k = 1 + this.stretch * 0.16, wrist = i && this.grab > 0.3 ? tip.map((v, a) => v + (shoulder[a] - v) * 0.35) : [tip[0] + side * c * 0.2, tip[1] + 0.7 * k, tip[2] - side * s * 0.2]; list.push([tip, wrist, 0.05], [wrist, shoulder, 0.05]); });
+    return list;
+  }
+  /** Gap between a ball (a head, a body, a pear) and the nearest part of it. Below 0 means touching. */
+  gap(at, radius, arms) {
+    let best = 9; for (const [a, b, r] of this.hitboxes(arms)) { const d = b.map((v, i) => v - a[i]), q = at.map((v, i) => v - a[i]), t = clamp((q[0] * d[0] + q[1] * d[1] + q[2] * d[2]) / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] || 1), 0, 1); best = Math.min(best, Math.hypot(q[0] - d[0] * t, q[1] - d[1] * t, q[2] - d[2] * t) - r - radius); } return best;
+  }
+  /** Touching you: your head or your body. */
+  touches(p) { return this.gap(p, 0.13, this.state === 'hunt') < 0 || this.gap([p[0], p[1] - 0.3, p[2]], 0.18, false) < 0; }
+
+  get hittable() { return !['buried', 'rising', 'sinking'].includes(this.state); }
+
+  /** Climbs out of the ground: far away the first time, afterwards close behind you. */
+  wake(player, look = null) {
+    let best = -1, top = -1e9; for (let t = 0; t < 90; t++) { const c = this.randomCell(), p = this.centre(c), dx = p[0] - player[0], dz = p[1] - player[2], d = Math.hypot(dx, dz), score = look ? -Math.abs(d - 7.5) - 5 * (dx * look[0] + dz * look[2]) / (d || 1) : d; if (score > top) { top = score; best = c; } }
     const p = this.centre(best); const g = groundHeight(p[0], p[1]); this.pos = [p[0], g + this.s.standHeight, p[1]]; this.vel = [0, 0]; this.yaw = Math.atan2(-(player[0] - p[0]), -(player[2] - p[1])); this.state = 'rising'; this.rise = 0; this.stretch = 0; this.aware = 0;
     for (const f of this.feet) { f.pos = this.footTarget(f); f.t = 1; }
     this.pos[1] = g - 1.6; this.head = [this.pos[0], this.pos[1], this.pos[2]]; // legs are out first, then the body hauls itself up
@@ -57,30 +73,50 @@ export class Hunter {
     return true;
   }
 
-  /** player = { head, noise 0..1 }, anger 0..1 rises as pears are taken. Returns events. */
-  update(dt, player, anger = 0, lures = []) {
+  /** Something made a noise over there. Returns true if it goes to look. */
+  hearAt(at, range) {
+    if (!this.hittable || this.sees || this.stun > 0 || Math.hypot(at[0] - this.pos[0], at[2] - this.pos[2]) > range) return false;
+    this.state = 'search'; this.goal = [at[0], at[2]]; this.wait = this.s.searchTime; this.think = 1.2; this.plan(...this.goal); this.aware = Math.min(this.aware, 0.5); return true;
+  }
+  /** Hit by a thrown pear: it reels back and loses track of you. It cannot be stunned again straight away. */
+  stagger(push, player) {
+    if (this.guard > 0) return false; const l = Math.hypot(push[0], push[2]) || 1; this.stun = this.s.stunTime; this.guard = this.s.stunTime + this.s.stunRest; this.vel = [push[0] / l * 2.2, push[2] / l * 2.2];
+    this.state = 'search'; this.aware = 0; this.stretch *= 0.5; this.wait = this.s.searchTime; this.goal = [player[0], player[2]]; this.think = 1.2; this.plan(...this.goal); return true;
+  }
+
+  /** player = { head, look, noise 0..1, stillness 0..1 }, rage 0..1 makes it faster. Returns events. */
+  update(dt, player, anger = 0) {
     const s = this.s, events = [], p = player.head; if (this.state === 'buried') return events;
     if (this.state === 'rising' || this.state === 'sinking') {
       this.rise = clamp(this.rise + (this.state === 'rising' ? dt / 2.2 : -dt / 2.5), 0, 1); const g = groundHeight(this.pos[0], this.pos[2]); this.pos[1] = g - 1.6 + this.rise * (1.6 + s.standHeight); this.poseHead(p, dt, false);
-      if (this.state === 'rising' && this.rise >= 1) this.state = 'stalk'; if (this.state === 'sinking' && this.rise <= 0) this.bury(); return events;
+      if (this.state === 'rising' && this.rise >= 1) this.state = 'stalk'; if (this.state === 'sinking' && this.rise <= 0) { this.bury(); events.push({ type: 'sunk' }); } return events;
     }
+    this.guard = Math.max(this.guard - dt, 0);
+    if (this.stun > 0) { this.stun -= dt; const k = Math.exp(-5 * dt); this.vel[0] *= k; this.vel[1] *= k; if (this.solid(this.pos[0] + this.vel[0] * dt, this.pos[1], this.pos[2] + this.vel[1] * dt) > 0.4) { this.pos[0] += this.vel[0] * dt; this.pos[2] += this.vel[1] * dt; } this.poseHead(p, dt, false); this.walk(dt, events); return events; }
     const dx = p[0] - this.pos[0], dz = p[2] - this.pos[2], flat = Math.hypot(dx, dz), dist = Math.hypot(flat, p[1] - this.pos[1]);
 
     // LOOK. Being behind it, far away or behind something solid keeps you hidden.
-    const facing = (-Math.sin(this.yaw) * dx - Math.cos(this.yaw) * dz) / (flat || 1), inView = dist < s.sightRange && (facing > s.sightCone || dist < 2.2);
+    const facing = (-Math.sin(this.yaw) * dx - Math.cos(this.yaw) * dz) / (flat || 1), still = player.stillness || 0, inView = dist < s.sightRange * (1 - 0.5 * still) && (facing > s.sightCone || dist < 2.2);
     this.sees = inView && this.clear([this.pos[0], this.pos[1] + 0.35, this.pos[2]], p);
-    this.aware = clamp(this.aware + (this.sees ? dt / (0.25 + dist * 0.1) : -dt * 0.35), 0, 1);
+    this.aware = clamp(this.aware + (this.sees ? dt / (0.25 + dist * 0.1) * (1 - 0.6 * still) * (this.frozen ? 0.15 : 1) : -dt * 0.35), 0, 1);
     if (this.sees && this.aware >= 1 && this.state !== 'hunt') { this.state = 'hunt'; events.push({ type: 'spot', at: [...this.head] }); }
+    // STATUE. While it is stalking you it stops dead whenever you look at it. Stare too long and it charges.
+    const look = player.look, watched = look && this.state === 'stalk' && dist < 13 && -(dx * look[0] + (p[1] - this.head[1]) * look[1] + dz * look[2]) / (Math.hypot(dx, p[1] - this.head[1], dz) || 1) > 0.86 && this.clear([this.pos[0], this.pos[1] + 0.35, this.pos[2]], p);
+    if (watched && !this.frozen) events.push({ type: 'freeze', at: [...this.head] }); this.frozen = !!watched; this.stared = watched ? this.stared + dt : Math.max(this.stared - dt * 0.5, 0);
+    if (watched && this.stared > s.patience) { this.frozen = false; this.stared = 0; this.aware = 1; this.state = 'hunt'; this.unseen = 0; events.push({ type: 'spot', at: [...this.head] }); }
+    if (this.frozen) { this.vel = [0, 0]; if (this.touches(p)) events.push({ type: 'catch' }); return events; } // do not hug the statue
+    // BURROW. If it cannot find you it sinks away, and comes up somewhere worse.
+    this.roam = this.state === 'stalk' && this.aware < 0.2 ? this.roam + dt : 0; if (this.roam > s.burrowAfter) { this.state = 'sinking'; this.rise = 1; this.roam = 0; events.push({ type: 'sink', at: [...this.pos] }); return events; }
     // LISTEN. Hard slaps and flaps carry; slow, gentle movement does not.
-    if (this.state !== 'hunt' && !(this.state === 'search' && this.wait > s.searchTime - 1) && player.noise > 0.12 && dist < player.noise * s.hearingRange) { if (this.state !== 'search') events.push({ type: 'hear', at: [...this.head] }); this.state = 'search'; this.goal = [p[0] + this.rnd() - 0.5, p[2] + this.rnd() - 0.5]; this.wait = s.searchTime; this.think = 0; }
+    if (this.state !== 'hunt' && !(this.state === 'search' && this.wait > s.searchTime - 1) && player.noise > 0.12 && dist < player.noise * s.hearingRange) { if (this.state !== 'search') events.push({ type: 'hear', at: [...this.head] }); this.state = 'search'; this.goal = [p[0] + this.rnd() - 0.5, p[2] + this.rnd() - 0.5]; this.wait = s.searchTime; this.think = 1.2; this.plan(...this.goal); }
 
     if (this.state === 'hunt') {
       if (this.sees || dist < 2) { this.unseen = 0; this.goal = [p[0], p[2]]; } else if ((this.unseen += dt) > s.loseTime) { this.state = 'search'; this.wait = s.searchTime; this.aware = 0.4; events.push({ type: 'lose', at: [...this.head] }); }
     } else {
       const there = !this.goal || Math.hypot(this.goal[0] - this.pos[0], this.goal[1] - this.pos[2]) < 0.9 || this.field[this.cell(this.pos[0], this.pos[2])] < 1.5;
       if (this.state === 'search' && (this.wait -= dt) <= 0) { this.state = 'stalk'; this.goal = null; }
-      if (there || !this.goal) { // choose somewhere new: near you, near a pear, or anywhere
-        const r = this.rnd(), near = this.state === 'search' ? [this.pos[0], this.pos[2], 3.5] : r < 0.4 ? [p[0], p[2], 7] : r < 0.75 && lures.length ? [...lures[Math.floor(this.rnd() * lures.length)], 2] : null, a = this.rnd() * 6.283;
+      if (there || !this.goal) { // choose somewhere new: near you, or anywhere
+        const r = this.rnd(), near = this.state === 'search' ? [this.pos[0], this.pos[2], 3.5] : r < 0.6 ? [p[0], p[2], 5] : null, a = this.rnd() * 6.283;
         this.goal = near ? [near[0] + Math.cos(a) * near[2], near[1] + Math.sin(a) * near[2]] : this.centre(this.randomCell()); this.goal = this.centre(this.nearestFree(...this.goal)); this.think = 0;
       }
     }
@@ -103,16 +139,18 @@ export class Hunter {
 
     const base = Math.max(this.surface(this.pos[0], this.pos[2], this.pos[1]), groundHeight(this.pos[0], this.pos[2]) - 0.1), low = this.stretch > 0.8 ? groundHeight(this.pos[0], this.pos[2]) : base;
     this.pos[1] += (low + s.standHeight + this.stretch - this.pos[1]) * (1 - Math.exp(-4 * dt));
-    const look = this.state === 'hunt' || this.sees ? [dx, dz] : this.vel, want = Math.atan2(-look[0], -look[1]); let turn = want - this.yaw; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); this.yaw += clamp(turn, -s.turnSpeed * dt, s.turnSpeed * dt) * (Math.hypot(...look) > 0.1 ? 1 : 0);
+    const face = this.state === 'hunt' || this.sees ? [dx, dz] : this.vel, want = Math.atan2(-face[0], -face[1]); let turn = want - this.yaw; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); this.yaw += clamp(turn, -s.turnSpeed * dt, s.turnSpeed * dt) * (Math.hypot(...face) > 0.1 ? 1 : 0);
     this.poseHead(p, dt, this.state === 'hunt'); this.walk(dt, events);
-    if (this.state === 'hunt' && Math.hypot(...this.head.map((v, i) => v - p[i])) < s.catchDistance) events.push({ type: 'catch' });
+    // The clawed hand leaves the ground and reaches for you. It takes a moment, so you can still pull away.
+    const near = this.state === 'hunt' ? clamp(1 - (Math.hypot(p[0] - this.pos[0], p[1] - this.pos[1], p[2] - this.pos[2]) - 0.75) / 1.1, 0, 1) : 0; this.grab += (near * 0.95 - this.grab) * (1 - Math.exp(-5 * dt)); this.claw = this.feet[1].pos.map((v, i) => v + (p[i] - v) * this.grab);
+    if (this.touches(p)) events.push({ type: 'catch' });
     return events;
   }
 
   poseHead(p, dt, lunge) { // the neck strains towards you when it is close
     const far = Math.hypot(p[0] - this.pos[0], p[2] - this.pos[2]), above = p[1] - this.pos[1]; // stoops over you, straightens to look up
     this.lean += ((lunge ? clamp(0.5 + (1 - far / 2.5) * 0.45 - above * 0.3, 0.15, 0.95) : 0.28) - this.lean) * (1 - Math.exp(-5 * dt));
-    const ahead = 0.52 * Math.sin(this.lean) + 0.1, neck = [this.pos[0] - Math.sin(this.yaw) * ahead, this.pos[1] + 0.52 * Math.cos(this.lean) + 0.2, this.pos[2] - Math.cos(this.yaw) * ahead], d = p.map((v, i) => v - neck[i]), l = Math.hypot(...d) || 1, reach = lunge ? clamp(1 - (l - 0.9) / 1.6, 0, 1) * Math.min(0.75, l) : 0, k = 1 - Math.exp(-9 * dt);
+    const ahead = 0.52 * Math.sin(this.lean) + 0.1, neck = [this.pos[0] - Math.sin(this.yaw) * ahead, this.pos[1] + 0.52 * Math.cos(this.lean) + 0.44, this.pos[2] - Math.cos(this.yaw) * ahead], d = p.map((v, i) => v - neck[i]), l = Math.hypot(...d) || 1, reach = lunge ? clamp(1 - (l - 0.9) / 1.6, 0, 1) * Math.min(1.05, l) : 0, k = 1 - Math.exp(-9 * dt);
     for (let i = 0; i < 3; i++) this.head[i] += (neck[i] + d[i] / l * reach - this.head[i]) * (this.head[1] < -2.5 ? 1 : k);
   }
 
@@ -120,7 +158,10 @@ export class Hunter {
     const a = f.a - this.yaw; let r = 0.78 + this.stretch * 0.1; while (r > 0.3 && this.solid(this.pos[0] + Math.sin(a) * r, this.pos[1], this.pos[2] - Math.cos(a) * r) < 0.06) r *= 0.8; // tuck in beside walls
     let x = this.pos[0] + Math.sin(a) * r + this.vel[0] * 0.24, z = this.pos[2] - Math.cos(a) * r + this.vel[1] * 0.24; const h = Math.hypot(x, z); if (h > 11.2) { x *= 11.2 / h; z *= 11.2 / h; }
     for (let i = 0; i < 6 && this.solid(x, this.pos[1], z) < 0.06; i++) { x += (this.pos[0] - x) * 0.35; z += (this.pos[2] - z) * 0.35; }
-    const from = Math.max(this.pos[1], groundHeight(x, z) + 0.3); return [x, clamp(this.surface(x, z, from), groundHeight(x, z) - 0.15, this.pos[1] + 0.5), z];
+    for (let i = 0; ; i++) { // find real ground; if the spot is no good, try nearer the body
+      const from = Math.max(this.pos[1], groundHeight(x, z) + 0.3), y = clamp(this.surface(x, z, from), groundHeight(x, z) - 0.15, this.pos[1] + 0.5); if (i > 6 || Math.abs(this.solid(x, y, z)) < 0.05) return [x, y, z];
+      x += (this.pos[0] - x) * 0.25; z += (this.pos[2] - z) * 0.25;
+    }
   }
 
   walk(dt, events) {

@@ -15,11 +15,12 @@
   #bar { width: 0; height: 100%; background: #f0a044; }
   .error #track { display: none; } .error #status { color: #ffb38a; max-width: 34em; }
   button { font: inherit; font-size: 24px; font-weight: 700; color: #0d1a14; background: #c9e07c; border: 0; border-radius: 999px; padding: 20px 44px; justify-self: center; cursor: pointer; }
+  #credit { position: fixed; left: 0; right: 0; bottom: 18px; margin: 0; font-size: 13px; color: #9fb0a4; } #credit a { color: inherit; }
   button:hover { background: #f0a044; } button:focus-visible { outline: 3px solid #fff; }
 </style>
 </head>
 <body>
-<div id="loader"><h1>PEARROT</h1><div id="track"><div id="bar"></div></div><div id="status">Growing the orchard</div><button id="vr" hidden>Enter VR</button></div>
+<div id="loader"><h1>PEARROT</h1><div id="track"><div id="bar"></div></div><div id="status">Growing the orchard</div><button id="vr" hidden>Enter VR</button><p id="credit">Sounds: “Oculus Audio Pack 01” by Oculus VR, LLC, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, adjusted for this game. Others CC0.</p></div>
 <a-scene xr-mode-ui="enabled: false" loading-screen="enabled: false" light="defaultLightsEnabled: false"
   renderer="antialias: true; colorManagement: true; precision: high" webxr="requiredFeatures: local-floor; optionalFeatures: hand-tracking">
   <a-entity id="rig"><a-entity id="camera" camera="active: true; near: 0.04; far: 80; fov: 75" position="0 1.6 0"></a-entity></a-entity>

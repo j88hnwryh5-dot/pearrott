@@ -1,72 +1,75 @@
-// All sound is synthesised here from filtered noise, so there are no audio files to
-// download and nothing with someone else's copyright. Starts when you press Enter VR.
-import { clamp, makeRandom } from './math.js';
+// Plays real recordings. Nothing here is synthesised.
+// Most are from "Oculus Audio Pack 01" by Oculus VR, LLC (CC BY 4.0, credit required: it is on
+// the title screen and in README.md). The wing, heartbeat and wind recordings are CC0.
+// Both addresses are pinned to one exact version, so the sounds can never change by themselves.
+import { clamp } from './math.js';
+
+const OCULUS = 'facebookincubator/Meta-open-sound@a35af6ccc89efbb119778d41d12db03ecafb3889/corpora/oculus-audio-pack/ogg/';
+const CC0 = 'ChrisWu132/game-sfx@ca369f6dedae43be72e5ae2fcf01f97a5e5b9be2/public/sounds/opengameart/';
+const o = (name, ...takes) => takes.map(n => `${OCULUS}${name}_0${n}.ogg`), c = (...names) => names.map(n => `${CC0}${n}.mp3`);
+
+/** Every sound in the game. Several takes are played at random so nothing repeats exactly. */
+export const LIBRARY = {
+  night: o('AMBForst_Night_LOOP', 1), drone: o('DSGNDron_DroneCreepy_OS', 1), wind: c('wind-4'), feathers: o('CLOTHFlp_FlagFlapping_LOOP', 1),
+  flap: c('wing_flap-2'), swoosh: o('SWSH_Swoosh_OS', 1, 2, 3), soft: o('FEETHmn_ShoeGrassWalk_OS', 1, 2, 3, 4), hard: o('FEETHmn_ShoeGrassLand_OS', 1, 2), cloth: o('CLOTHMvmt_ClothingMovement_OS', 1, 2, 3),
+  heart: c('heartbeat-1'), breath: o('HMNBrth_MaleBreathing_OS', 1), claw: o('FEETHmn_ShoeDirtLand_OS', 1, 2), bones: o('GOREBone_BonesBreaking_OS', 1, 2, 3),
+  growl: o('CREAMnstr_CreatureCreepy_OS', 1, 2, 3), howl: o('CREAMnstr_CreatureCreepyReverb_OS', 1, 2, 3), groan: o('VOXMale_GroanCreepy_OS', 1), hurt: o('CREAHmn_GiantHurt_OS', 1, 2, 3), scream: o('CREAHmn_TrollDeathScream_OS', 1),
+  boom: o('DSGNImpt_ImpactCreepyReverb_OS', 1, 2, 3), strings: o('MUSCStr_StringsCreepy_OS', 1, 2),
+  creak: o('WOODFric_CreaksCreepyReverb_OS', 1, 2), bushes: o('VEGELeaf_MovementThroughBushes_OS', 1, 2), whisper: o('VOXWhsp_WhispersCreepyReverb_OS', 1), scratch: o('METLFric_ScratchCreepy_OS', 1, 2),
+};
+const mirrors = path => [`https://cdn.jsdelivr.net/gh/${path}`, `https://raw.githubusercontent.com/${path.replace('@', '/')}`];
+
+/** Starts downloading straight away, before VR begins. A sound that fails is simply skipped. */
+export function fetchSounds() {
+  const get = async path => { for (const url of mirrors(path)) { try { const r = await fetch(url); if (r.ok) return await r.arrayBuffer(); } catch (e) { /* try the next address */ } } console.warn('Sound did not download:', path); return null; };
+  return Object.fromEntries(Object.entries(LIBRARY).map(([name, paths]) => [name, paths.map(get)]));
+}
 
 export class Sound {
-  constructor(context, volume) {
-    const c = (this.context = context), rnd = makeRandom(21), n = c.sampleRate * 3, buffer = c.createBuffer(1, n, c.sampleRate), d = buffer.getChannelData(0);
-    for (let i = 0; i < n; i++) d[i] = rnd() * 2 - 1;
-    const blend = Math.floor(c.sampleRate * 0.1); for (let i = 0; i < blend; i++) { const t = i / blend; d[i] = d[i] * Math.sqrt(t) + d[n - blend + i] * Math.sqrt(1 - t); } // hides the loop join
-    this.noise = buffer; this.loopEnd = (n - blend) / c.sampleRate;
-    const limiter = c.createDynamicsCompressor(); limiter.threshold.value = -10; limiter.ratio.value = 8; limiter.connect(c.destination);
-    this.master = c.createGain(); this.master.gain.value = volume; this.master.connect(limiter);
-
-    this.wind = this.bed('lowpass', 320, 0.7, 0.1); this.gust = this.bed('bandpass', 620, 3.5, 0.02); // night wind in the hollow
-    this.rush = this.bed('bandpass', 700, 0.6, 0);                                                      // air over your wings
-    this.drone = c.createGain(); this.drone.gain.value = 0.035; this.drone.connect(this.master);        // barely-there unease
-    for (const f of [48, 50.6, 72.3]) { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; g.gain.value = f > 60 ? 0.35 : 1; o.connect(g); g.connect(this.drone); o.start(); }
-    this.flapReady = true; this.time = 0;
+  constructor(context, volume, files) {
+    const x = (this.context = context); this.takes = {}; this.loops = {}; this.time = 0; this.beat = 0; this.ready = [];
+    const limiter = x.createDynamicsCompressor(); limiter.threshold.value = -10; limiter.ratio.value = 8; limiter.connect(x.destination);
+    this.master = x.createGain(); this.master.gain.value = volume; this.master.connect(limiter);
+    for (const [name, list] of Object.entries(files)) { this.takes[name] = []; for (const file of list) this.ready.push(file.then(data => data && x.decodeAudioData(data.slice(0))).then(b => { if (b) this.takes[name].push(b); }).catch(e => console.warn('Could not decode', name, e))); }
+    this.ready = Promise.all(this.ready).then(() => { this.loop('night', 1.5); this.loop('drone', 0.1); this.loop('wind', 0.05, { blend: 0.8 }); this.loop('feathers', 0, { rate: 1.25 }); this.loop('breath', 0, { rate: 0.62, blend: 0.25, placed: true }); });
   }
 
-  bed(type, frequency, q, level) {
-    const c = this.context, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
-    s.buffer = this.noise; s.loop = true; s.loopEnd = this.loopEnd; f.type = type; f.frequency.value = frequency; f.Q.value = q; g.gain.value = level;
-    s.connect(f); f.connect(g); g.connect(this.master); s.start(); return { f, g };
+  /** Recordings that were not made to loop get their end faded into their beginning. */
+  seamless(b, seconds) {
+    const n = Math.min(Math.floor(seconds * b.sampleRate), b.length >> 1), out = this.context.createBuffer(b.numberOfChannels, b.length - n, b.sampleRate);
+    for (let ch = 0; ch < b.numberOfChannels; ch++) { const from = b.getChannelData(ch), to = out.getChannelData(ch); to.set(from.subarray(0, b.length - n)); for (let i = 0; i < n; i++) { const t = i / n; to[i] = from[i] * Math.sqrt(t) + from[b.length - n + i] * Math.sqrt(1 - t); } } return out;
+  }
+  loop(name, level, { rate = 1, blend = 0, placed = false } = {}) {
+    const b = this.takes[name][0]; if (!b) return; const x = this.context, s = x.createBufferSource(), g = x.createGain(); s.buffer = blend ? this.seamless(b, blend) : b; s.loop = true; s.playbackRate.value = rate; g.gain.value = level; s.connect(g);
+    let p = null; if (placed) { p = this.place([0, -50, 0]); g.connect(p); p.connect(this.master); } else g.connect(this.master); s.start(); this.loops[name] = { s, g, p };
   }
 
-  /** A short burst of filtered noise: every touch, flap and grab is one of these. */
-  burst({ type = 'lowpass', from, to, q = 0.8, level, attack = 0.004, length, pan = 0, at = null }) {
-    const c = this.context, t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = at ? this.place(at) : c.createStereoPanner();
-    s.buffer = this.noise; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + length);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + attack); g.gain.setTargetAtTime(0, t + attack, length * 0.3); if (!at) p.pan.value = pan;
-    s.connect(f); f.connect(g); g.connect(p); p.connect(this.master); s.start(t, Math.random() * 1.5); s.stop(t + attack + length * 2);
+  /** at = a point in the world, or pan = -1 (left) to 1 (right). */
+  play(name, { level = 1, rate = 1, at = null, pan = 0, delay = 0 } = {}) {
+    const list = this.takes[name]; if (!list || !list.length) return; const x = this.context, s = x.createBufferSource(), g = x.createGain(), p = at ? this.place(at) : x.createStereoPanner();
+    s.buffer = list[Math.floor(Math.random() * list.length)]; s.playbackRate.value = rate * (0.94 + Math.random() * 0.12); g.gain.value = level; if (!at) p.pan.value = pan; s.connect(g); g.connect(p); p.connect(this.master); s.start(x.currentTime + delay);
   }
-
-  /** Makes a sound come from a point in the world. */
-  place(at) { const p = this.context.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 1.6; p.rolloffFactor = 1.1; this.move(p, at); return p; }
+  place(at) { const p = this.context.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 1.8; p.rolloffFactor = 1; this.move(p, at); return p; }
   move(p, at) { if (p.positionX) { p.positionX.value = at[0]; p.positionY.value = at[1]; p.positionZ.value = at[2]; } else p.setPosition(...at); }
-  listen(at, forward, up) {
-    const l = this.context.listener; this.move(l, at);
-    if (l.forwardX) { l.forwardX.value = forward.x; l.forwardY.value = forward.y; l.forwardZ.value = forward.z; l.upX.value = up.x; l.upY.value = up.y; l.upZ.value = up.z; } else l.setOrientation(forward.x, forward.y, forward.z, up.x, up.y, up.z);
-  }
-  tone({ type = 'sine', from, to = from, level, attack = 0.01, length, at = null, delay = 0, cutoff = 0 }) {
-    const c = this.context, t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + length);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + attack); g.gain.setTargetAtTime(0, t + attack, length * 0.35); let end = o;
-    if (cutoff) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cutoff; o.connect(f); end = f; } end.connect(g); if (at) { const p = this.place(at); g.connect(p); p.connect(this.master); } else g.connect(this.master); o.start(t); o.stop(t + attack + length * 2);
-  }
-  step(at) { this.burst({ from: 420, to: 80, level: 5, length: 0.11, at }); if (Math.random() < 0.3) this.burst({ type: 'bandpass', from: 620, to: 330, q: 14, level: 14, attack: 0.05, length: 0.3, at }); }
-  growl(at, level = 1) { for (const f of [71, 74.5, 107]) this.tone({ type: 'sawtooth', from: f, to: f * 0.55, level: 0.5 * level, attack: 0.12, length: 1.3, at, cutoff: 520 }); this.burst({ type: 'bandpass', from: 500, to: 180, q: 1.2, level: 4 * level, attack: 0.15, length: 1.1, at }); }
-  roar() { for (const f of [58, 61, 92, 139]) this.tone({ type: 'sawtooth', from: f * 1.5, to: f * 0.6, level: 0.2, attack: 0.03, length: 1, cutoff: 900 }); this.burst({ type: 'bandpass', from: 1300, to: 260, q: 0.8, level: 1.6, attack: 0.02, length: 0.8 }); }
-  chime(n) { [0, 4, 7, 12].forEach((k, i) => this.tone({ from: 392 * Math.pow(2, (n * 2 + k) / 12), level: 0.16, length: 0.5, delay: i * 0.085 })); }
-  victory() { [0, 4, 7, 12, 16, 19, 24].forEach((k, i) => this.tone({ from: 262 * Math.pow(2, k / 12), level: 0.13, attack: 0.05, length: 1.6, delay: i * 0.16 })); }
+  listen(at, f, u) { const l = this.context.listener; this.move(l, at); if (l.forwardX) { l.forwardX.value = f.x; l.forwardY.value = f.y; l.forwardZ.value = f.z; l.upX.value = u.x; l.upY.value = u.y; l.upZ.value = u.z; } else l.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z); }
+  ease(name, level, slow = 0.15) { const l = this.loops[name]; if (l) l.g.gain.setTargetAtTime(level, this.context.currentTime, slow); }
 
-  /** Heartbeat quickens with danger; the hunter's rattling breath follows it around. */
-  dread(dt, danger, at) {
-    if (!this.breath) { const b = this.bed('bandpass', 260, 2.2, 0), p = this.place(at || [0, 0, 0]); b.g.disconnect(); b.g.connect(p); p.connect(this.master); this.breath = { ...b, p }; this.beat = 1; }
-    if (at) this.move(this.breath.p, at); this.breath.g.gain.setTargetAtTime(at ? 0.9 * (0.55 + 0.45 * Math.sin(this.time * 2.6)) : 0, this.context.currentTime, 0.12);
-    if (danger > 0.12 && (this.beat -= dt) <= 0) { this.beat = 1.15 - danger * 0.65; for (const d of [0, 0.17]) this.tone({ from: 62, to: 40, level: 0.15 + danger * 0.5, length: 0.13, delay: d }); }
-  }
-
-  touch(side, strength) { const k = clamp(strength / 4, 0.12, 1); this.burst({ from: 260 + k * 500, to: 70, level: 4.5 * k, length: 0.1 + k * 0.07, pan: side * 0.55 }); }
-  grab(side) { this.burst({ type: 'bandpass', from: 900, to: 420, q: 1.2, level: 6, length: 0.12, pan: side * 0.5 }); }
+  touch(side, strength) { const k = clamp(strength / 4, 0.1, 1); this.play(k > 0.5 ? 'hard' : 'soft', { level: 0.2 + k * 0.6, pan: side * 0.55 }); }
+  grab(side) { this.play('cloth', { level: 0.45, rate: 1.2, pan: side * 0.5 }); }
+  thud(at, speed) { this.play('hard', { at, rate: 1.35, level: clamp(speed / 5, 0.3, 1.2) }); }
+  step(at) { this.play('claw', { at, level: 0.85, rate: 0.8 }); if (Math.random() < 0.4) this.play('bones', { at, level: 0.45, rate: 0.9 }); }
+  caught() { this.play('boom', { level: 0.9 }); this.play('scream', { level: 0.9, rate: 0.8 }); this.play('growl', { level: 0.7, rate: 0.85 }); this.play('bones', { level: 0.9, delay: 0.95 }); }
 
   /** Call every frame with the player's motion. */
   update(dt, { velocity, glide, flap, airborne }) {
-    this.time += dt; const c = this.context, now = c.currentTime, speed = Math.hypot(...velocity), t = this.time;
-    const air = airborne ? clamp((speed - 1) / 6, 0, 1) : 0, ease = (param, value, slow = 0.12) => param.setTargetAtTime(value, now, slow);
-    ease(this.rush.g.gain, air * 0.34 + glide * 0.05); ease(this.rush.f.frequency, 380 + air * 1100);
-    ease(this.gust.g.gain, 0.012 + 0.022 * Math.max(0, Math.sin(t * 0.31) + Math.sin(t * 0.137 + 2)), 0.5); ease(this.gust.f.frequency, 560 + 190 * Math.sin(t * 0.21), 0.5);
-    if (flap > 0.55 && this.flapReady) { this.flapReady = false; this.burst({ type: 'bandpass', from: 820, to: 190, q: 0.7, level: clamp(1.9 * flap, 1, 3.2), attack: 0.06, length: 0.34 }); }
+    this.time += dt; const air = airborne ? clamp((Math.hypot(...velocity) - 0.8) / 5, 0, 1) : 0, gust = Math.max(0, Math.sin(this.time * 0.31) + Math.sin(this.time * 0.137 + 2));
+    this.ease('wind', 0.05 + gust * 0.05 + air * 0.55); this.ease('feathers', air * (0.5 + glide * 0.7));
+    if (flap > 0.4 && this.flapReady !== false) { this.flapReady = false; this.play('flap', { level: clamp(0.8 * flap, 0.45, 1), rate: 0.95 }); this.play('swoosh', { level: 0.22, rate: 0.7 }); }
     if (flap < 0.15) this.flapReady = true;
+  }
+  /** Heartbeat quickens with danger; the hunter's slow breathing follows it around. at = null while it is underground. */
+  dread(dt, danger, at, holdingBreath) {
+    const b = this.loops.breath; if (b && at) this.move(b.p, at); this.ease('breath', at && !holdingBreath ? 1.3 : 0, holdingBreath ? 0.05 : 0.3); this.ease('drone', 0.1 + danger * 0.3, 0.8);
+    if (danger > 0.12 && (this.beat -= dt) <= 0) { this.beat = 1.25 - danger * 0.6; this.play('heart', { level: 0.25 + danger * 0.75, rate: 1 + danger * 0.35 }); }
   }
 }
