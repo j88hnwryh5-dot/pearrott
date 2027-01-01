@@ -32,6 +32,7 @@ export class Avatar {
 
   /** pose = { head:[...], headQuat, hands:[{pos, quat, grip, visible}], velocity:[...] } in world space. */
   update(dt, pose) {
+    if (this.off) { for (const p of this.parts) p.visible = false; this.twin.visible = false; this.wasOff = true; return; } if (this.wasOff) { this.wasOff = false; for (const p of this.parts) p.visible = true; } // you are a monster just now
     const [fwd, shoulder, hand, pole, elbow, a, b, c] = this.v;
     this.head.position.set(0, -0.02, EYES).applyQuaternion(pose.headQuat); this.head.position.x += pose.head[0]; this.head.position.y += pose.head[1]; this.head.position.z += pose.head[2]; this.head.quaternion.copy(pose.headQuat);
 

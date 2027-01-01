@@ -18,18 +18,19 @@
   .error #track { display: none; } .error #status { color: #ffb38a; max-width: 34em; }
   button { font: inherit; font-size: 24px; font-weight: 700; color: #0d1a14; background: #c9e07c; border: 0; border-radius: 999px; padding: 20px 44px; cursor: pointer; }
   button:hover { background: #f0a044; } button:focus-visible { outline: 3px solid #fff; }
+  #talk { font-size: 17px; padding: 12px 26px; background: #24363a; color: #e9edd8; }
   #credit { margin: 24px 0 0; font-size: 13px; color: #9fb0a4; } #credit a { color: inherit; }
 </style>
 </head>
 <body>
-<div id="loader"><h1>PEARROT</h1><div id="track"><div id="bar"></div></div><div id="status">Loading</div><button id="vr" hidden>Enter VR</button><p id="credit">Sounds: “Oculus Audio Pack 01” by Oculus VR, LLC, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, adjusted for this game. Others CC0.</p></div>
+<div id="loader"><h1>PEARROT</h1><div id="track"><div id="bar"></div></div><div id="status">Loading</div><button id="vr" hidden>Enter VR</button><button id="talk" hidden>Turn on voice chat</button><p id="credit">Sounds: “Oculus Audio Pack 01” by Oculus VR, LLC, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, adjusted for this game. Others CC0.</p></div>
 <a-scene xr-mode-ui="enabled: false" loading-screen="enabled: false" light="defaultLightsEnabled: false"
   renderer="antialias: true; colorManagement: true; precision: high" webxr="requiredFeatures: local-floor; optionalFeatures: hand-tracking">
   <a-entity id="rig"><a-entity id="camera" camera="active: true; near: 0.04; far: 80; fov: 75" position="0 1.6 0"></a-entity></a-entity>
 </a-scene>
 <script type="module">
   // Ask for the newest copy of every file first, so a headset never mixes old files with new ones.
-  const files = 'avatar bird board computer cosmetics extras fade flight game hunter hunterbody input items level locomotion main map-fair map-indoor map-orchard map-wild mapkit materials math mimic mimicbody modmenu mods nav net pears players puppets save scenery sculpt settings sky sound worker world'.split(' '), status = document.getElementById('status');
+  const files = 'avatar beasts bird blocks board build computer cosmetics extras fade flight game hunter hud hunterbody input items level locomotion main map-fair map-indoor map-orchard map-wild mapkit match materials math mimic mimicbody modes modmenu mods nav net pears players puppets save scenery sculpt settings sky sound voice worker world'.split(' '), status = document.getElementById('status');
   const got = await Promise.all(files.map(f => fetch(`./${f}.js`, { cache: 'no-cache' }).then(r => r.ok, () => false))), lost = files.filter((f, i) => !got[i]);
   if (!window.AFRAME) status.textContent = 'The A-Frame library did not download. Check your internet connection and reload.';
   else if (lost.length) status.textContent = 'These files are missing from the website: ' + lost.map(f => f + '.js').join(', ');

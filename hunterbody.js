@@ -147,9 +147,10 @@ function makeClaw() {
 
 export const hunterParts = () => ({ skull: makeSkull(), jaw: makeJaw(), torso: makeTorso(), rags: makeRags(), neck: makeNeck(), fleshUpper: makeBone(UPPER, true), fleshFore: makeBone(FORE, true), boneUpper: makeRam(UPPER), boneFore: makeRam(FORE), eye: makeEyeball(EYE_SIZE), blade: makeBlade(), claw: makeClaw() });
 
+let built = null;
 export class HunterBody {
   constructor(scene) {
-    const geo = {}; for (const [k, m] of Object.entries(hunterParts())) geo[k] = toGeometry(m);
+    const geo = built || (built = Object.fromEntries(Object.entries(hunterParts()).map(([k, m]) => [k, toGeometry(m)]))); // shared by every copy of it
     const skin = worldMaterial({ grain: false, light: { value: 1 } }), close = worldMaterial({ grain: false, light: { value: 2.6 } }); this.skin = skin;
     close.transparent = true; close.fog = false; this.close = close; /* jumpscare skin: drawn over the darkness, lit from within */ this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group);
     const add = k => { const m = new THREE.Mesh(geo[k], skin); m.castShadow = true; m.frustumCulled = false; this.group.add(m); return m; };

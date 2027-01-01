@@ -3,6 +3,8 @@
 // If the host leaves, somebody else in the room takes over within a few seconds.
 import { cleanLook } from './save.js';
 import { clamp } from './math.js';
+import { cleanMic } from './voice.js';
+import { cleanBlock } from './blocks.js';
 
 const PREFIX = 'pearrot1-', RATE = 1 / 15, SILENT = 9;
 export const MAX_PLAYERS = 8, SERVERS = 8;
@@ -94,11 +96,17 @@ export class Net {
   /** Sends something to everyone else in the room. */
   send(m) { if (!this.online) return; if (this.host) this.toAll({ ...m, from: this.me }); else if (this.up && this.up.open) this.up.send(m); }
 
+  /** Host only: a message for one player. */
+  tell(id, m) { const l = this.links.get(id); if (this.host && l && l.c.open) try { l.c.send({ ...m, from: this.me }); } catch (e) { /* it will time out */ } }
+
   /** Everything from other players is checked before use: a broken or cheating client must not break your game. */
   receive(m, from) {
     if (!m || typeof m !== 'object') return; const id = this.host ? from : m.from | 0;
     if (m.t === 'many' && !this.host) { for (const [i, s] of Object.entries(m.s || {})) this.take(+i, s); return; } if (m.t === 'u') { this.take(id, m.s); return; }
     if (m.t === 'add' && !this.host) return this.add(m.id, m.look); if (m.t === 'gone' && !this.host) return this.remove(m.id | 0); if (m.t === 'rules' && !this.host) { this.roomRules = m.rules; this.events.push({ t: 'rules' }); return; }
+    if (m.t === 'game' || m.t === 'role') { if (!this.host && id === this.hostId) this.events.push(m.t === 'game' ? { t: 'game', v: m.v } : { t: 'role', r: m.r === 'shifter' ? 'shifter' : 'bird' }); return; } // only the host referees
+    if (m.t === 'play') { if (this.host) this.events.push({ t: 'play', id, a: String(m.a).slice(0, 8), who: m.who | 0 }); return; }
+    if (m.t === 'mic') { const p = this.players.get(id); if (!p) return; p.mic = cleanMic(m); m = { t: 'mic', ...p.mic }; } else if (m.t === 'blk') { const b = m.a === 1 ? cleanBlock(m.b) : null; if (m.a === 1 && !b) return; this.events.push({ t: 'blk', id, a: m.a | 0, b, n: m.n | 0 }); } else
     if (m.t === 'look') { const p = this.players.get(id); if (p) { p.look = cleanLook(m.look); this.events.push({ t: 'look', id }); } } else if (m.t === 'mon') { if (!Number.isInteger(m.z)) return; this.events.push({ t: 'mon', id, z: m.z, h: numbers(m.h, 30), m: numbers(m.m, 24), k: m.k ? cleanLook(m.k) : null, ev: Array.isArray(m.ev) ? m.ev.slice(0, 12) : [] }); } else if (m.t === 'pear') { const v = numbers(m.v, 8); if (v) this.events.push({ t: 'pear', id, v }); } else if (m.t === 'act') this.events.push({ t: 'act', id, a: String(m.a).slice(0, 12), z: m.z | 0, v: numbers(m.v, 3) }); else return;
     if (this.host) this.toAll({ ...m, from }, from);
   }

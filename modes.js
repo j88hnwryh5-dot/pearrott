@@ -1,0 +1,166 @@
+// Everything a headset does for the game modes: who looks like a monster, kills, meetings, ghosts, building.
+// The referee itself is match.js and only runs on the host's headset.
+import { Match, cleanView, MODES, MODE_NAMES } from './match.js';
+import { makeBeast, reachOf, BUILD } from './beasts.js';
+import { Blocks, SHAPES } from './blocks.js';
+import { Board } from './board.js';
+import { Avatar } from './avatar.js';
+import { Hud } from './hud.js';
+import { FORM_NAMES } from './items.js';
+
+const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
+export class Modes {
+  /** g = the game component in main.js. */
+  constructor(g) {
+    this.g = g; this.host = new Match(); this.v = cleanView(null); this.role = ''; this.pick = 0; this.zone = 3; this.hud = new Hud(g.camera); this.spirit = false; this.stamina = 1; this.sendWait = 0; this.hitWait = 0; this.powerRest = 0; this.killRest = 0; this.beasts = new Map(); this.corpses = new Map(); this.stand = 0; this.tool = ''; this.seenN = 0; this.phase = 'idle'; this.pending = null; this.away = 0; this.pulses = [];
+    this.blockGroup = new THREE.Group(); g.scene.add(this.blockGroup); this.blocks = new Blocks(this.blockGroup); this.setUpBlocks();
+    this.poll = new Board(g.scene, { w: 0.6, h: 0.56, px: 1000 }); this.poll.mesh.visible = false; this.poll.draw = (c, k) => this.drawPoll(c, k); this.bell = new Board(g.scene, { w: 0.5, h: 0.3, px: 700 }); this.bell.mesh.visible = false; this.bell.button('ring', 0.05, 0.05, 0.4, 0.2, 'CALL A\nMEETING', '#a52a22'); this.bell.draw = (c, k) => { c.fillStyle = '#241512'; c.fillRect(0, 0, 999, 999); this.bell.drawButton(c, k, this.bell.buttons[0], 0.055); }; this.bell.paint();
+    this.rings = Array.from({ length: 10 }, () => { const c = document.createElement('canvas'); c.width = c.height = 64; const q = c.getContext('2d'); q.strokeStyle = '#ff5a4a'; q.lineWidth = 7; q.beginPath(); q.arc(32, 32, 26, 0, 7); q.stroke(); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true, fog: false })); s.visible = false; s.renderOrder = 38; g.scene.add(s); return s; });
+  }
+  get me() { return this.g.net.online ? this.g.net.me : 1; }
+  get boss() { return !this.g.net.online || this.g.net.host; }
+  get sandbox() { return this.v.m === 'sandbox'; }
+  /** A match is going on, and you are part of it. */
+  get playing() { return !this.sandbox && this.v.p !== 'idle' && this.v.w.includes(this.me); }
+  dead(id) { return this.v.d.includes(id); }
+  get fighting() { return this.playing && this.v.p === 'play'; }
+  formOf(id) { const g = this.g; return id === this.me ? g.save.data.form : (g.net.players.get(id)?.look.f || 'hunter'); }
+  nameOf(id) { const g = this.g; return id === this.me ? g.save.data.name : (g.net.players.get(id)?.look.n || 'SOMEBODY'); }
+  /** Is this player in monster shape right now? */
+  beastly(id) { return this.v.s === id && !this.dead(id) && ['hide', 'play'].includes(this.v.p); }
+  get held() { return this.playing && !this.spirit && (['meeting', 'verdict'].includes(this.v.p) || (this.v.p === 'hide' && this.v.x === this.me)); }
+  get blindNow() { return this.beastly(this.me) && this.v.p === 'play' && this.formOf(this.me) === 'blind'; }
+  /** Who the computer-run monsters are: none during a match, and tame ones in the sandbox. */
+  rules(r) { return this.sandbox ? { level: r.level, which: 'both' } : this.playing ? { level: r.level, which: 'none' } : r; }
+
+  // ---- Talking to the referee ----
+  ask(m) { if (this.boss) this.handle(this.me, m); else this.g.net.send({ t: 'play', ...m }); }
+  headOf(id) { const o = this.g.others.get(id); return id === this.me ? this.g.body.head : o && o.seen ? o.pose.head : null; }
+  /** Host only: somebody asked for something. */
+  handle(id, m) {
+    const h = this.host, who = m.who | 0; if (m.a === 'hit') { const a = this.headOf(id), b = this.headOf(who); if (!a || !b) return; h.hit(id, who, this.formOf(id), b, far(a, b) < 5); } if (m.a === 'shift') h.shift(id); if (m.a === 'hide') h.hide(id, this.formOf(id)); if (m.a === 'bell') h.meet(id); if (m.a === 'body') { const a = this.headOf(id), b = h.v.l.find(q => q[0] === who); if (a && b && far(a, b.slice(1)) < 2.5) h.meet(id, who); } if (m.a === 'vote') h.vote(id, who);
+  }
+  /** From the GAME page. Returns a message. */
+  begin() {
+    const g = this.g, mode = MODES[this.pick]; if (!this.boss) return 'ONLY THE HOST CAN START A GAME'; if (this.v.p !== 'idle') { this.host.stop(); return 'STOPPED'; } const zone = g.world.zones[this.zone]; if (!zone.open && mode !== 'sandbox') return 'THAT MAP IS STILL BEING BUILT'; if (mode === 'sandbox' && g.net.online && g.net.room.open) return 'SANDBOX IS FOR PRIVATE ROOMS';
+    const ids = g.net.online ? [g.net.me, ...g.net.players.keys()] : [1], bad = this.host.start(mode, ids, zone.index); if (bad) return bad; if (mode === 'imposter') for (const id of ids) { const r = id === this.host.secret ? 'shifter' : 'bird'; if (id === this.me) this.role = r; else g.net.tell(id, { t: 'role', r }); } return 'STARTING...';
+  }
+  /** Messages that arrived from other players. */
+  event(e) {
+    const g = this.g; if (e.t === 'joined' || e.t === 'left') { const cut = this.playing; this.host.stop(); this.v = cleanView(null); this.blocks.clear(); this.role = ''; if (cut) this.hud.say('THE MATCH ENDED\nTHE ROOM CHANGED', 5); return; }
+    if (e.t === 'game' && !this.boss) { this.v = cleanView(e.v); } if (e.t === 'role' && !this.boss) this.role = e.r; if (e.t === 'play' && this.boss) this.handle(e.id, e); if (e.t === 'gone' && this.boss) this.host.gone(e.id);
+    if (e.t === 'add' && this.boss) { this.host.changed = true; if (this.sandbox) for (const b of this.blocks.list.values()) g.net.tell(e.id, { t: 'blk', a: 1, b: b.raw }); }
+    if (e.t === 'blk' && (this.sandbox || e.id === g.net.hostId)) { if (e.a === 1) this.blocks.add(e.b); if (e.a === 0) this.blocks.remove(e.n); if (e.a === 2 && e.id === g.net.hostId) this.blocks.clear(); }
+  }
+
+  // ---- Every frame ----
+  update(dt) {
+    const g = this.g, v0 = this.v, hurtBefore = v0.h[this.me]; if (this.boss) { this.host.update(dt); this.sendWait -= dt; if (this.host.changed || this.sendWait <= 0) { const q = this.host.view(); this.host.changed = false; this.sendWait = 1; this.v = cleanView(q); if (g.net.online) g.net.send({ t: 'game', v: q }); } else this.v.t = this.host.v.t; } else this.v.t = Math.max(this.v.t - dt, 0);
+    this.follow(); const v = this.v; this.hitWait -= dt; this.powerRest = Math.max(this.powerRest - dt, 0); if (v.p === 'play') this.killRest = Math.max(this.killRest - dt, 0);
+    if (this.hearts !== undefined && v.h[this.me] < this.hearts && !this.dead(this.me)) { g.xr.pulse(0, 1, 300); g.xr.pulse(1, 1, 300); if (g.sound) g.sound.play('hurt', { level: 1 }); this.hud.say('YOU ARE HURT\nONE MORE HIT AND YOU ARE OUT', 3, '#ff7a62'); } this.hearts = v.h[this.me];
+    if (this.pending) this.arrive(); this.manners(dt); this.buttons(); if (this.beastly(this.me) && v.p === 'play' && !v.v) this.strike(); this.bodies(dt); this.panels(dt); this.listen(dt); this.build(dt); this.hud.update(dt, this.status(), this.beastly(this.me) ? '#ff8a70' : '#c9e07c');
+  }
+  /** Reacts when the referee moves the match on. */
+  follow() {
+    const v = this.v, g = this.g, fresh = v.n !== this.seenN, moved = v.p !== this.phase; if (!fresh && !moved) { if (this.playing && this.dead(this.me) && !this.spirit) this.die(v.o === this.me); return; } const was = this.phase; this.seenN = v.n; this.phase = v.p; const mine = v.w.includes(this.me), shifter = v.m === 'imposter' ? this.role === 'shifter' : v.x === this.me;
+    if (v.p === 'idle') { if (was !== 'idle' && this.entered) { this.entered = false; this.spirit = false; this.role = ''; g.fade.dark = 1; g.fade.to(0, 0.5); g.respawn(g.xr.head, g.xr.headQuat); } this.blocks.clear(); this.tool = ''; g.zone = undefined; return; }
+    if (this.sandbox) { if (moved || fresh) { g.zone = undefined; this.hud.say('SANDBOX\nPRESS Y FOR THE MENU. NOTHING HUNTS YOU', 6); } return; } if (!mine) return;
+    if (v.p === 'hide' || v.p === 'roles') { this.entered = true; this.spirit = false; this.stamina = 1; this.pending = 'start'; g.chasedBy = false; g.zone = undefined; }
+    if (v.p === 'hide') { this.hud.say(shifter ? `YOU ARE ${FORM_NAMES[this.formOf(this.me)]}\nTHEY GET 20 SECONDS TO HIDE` : `${this.nameOf(v.x)} IS THE MONSTER\nHIDE! YOU HAVE 20 SECONDS`, 8, shifter ? '#ff7a62' : '#ffd070'); if (shifter) g.fade.to(1, 0.4); }
+    if (v.p === 'roles') this.hud.say(shifter ? 'YOU ARE THE SHAPESHIFTER\nPRESS X TO CHANGE SHAPE. CATCH THEM ALONE' : 'YOU ARE A BIRD\nONE OF YOU IS A SHAPESHIFTER. VOTE THEM OUT', 8, shifter ? '#ff7a62' : '#b9e07c');
+    if (v.p === 'play') { this.killRest = v.m === 'imposter' ? 15 : 0; if (v.m === 'hunt') { g.fade.to(0, 0.5); this.hud.say(shifter ? 'GO!\n5 MINUTES TO CATCH EVERYONE' : 'IT IS LOOSE\nSURVIVE FOR 5 MINUTES', 4, '#ff7a62'); if (g.sound) g.sound.play('howl', { level: 1 }); } }
+    if (v.p === 'meeting') { this.pending = 'circle'; if (g.sound) g.sound.play('strings', { level: 0.7 }); this.hud.say(`${this.nameOf(v.b)} ${v.k === 'body' ? 'FOUND A BODY' : 'CALLED A MEETING'}\nTALK, THEN VOTE`, 4); this.layPoll(); }
+    if (v.p === 'verdict') this.hud.say(v.o ? `${this.nameOf(v.o)} WAS VOTED OUT\n${v.r ? 'THEY WERE THE SHAPESHIFTER' : 'THEY WERE NOT THE SHAPESHIFTER'}` : 'NOBODY WAS VOTED OUT\nTHE SHAPESHIFTER IS STILL HERE', 6);
+    if (this.dead(this.me) && !this.spirit) this.die(v.o === this.me); if (v.p === 'end') this.finish(shifter);
+  }
+  finish(shifter) {
+    const g = this.g, v = this.v, won = (v.g === 'monster') === shifter, pay = shifter ? (won ? 200 : 60) : won ? (this.dead(this.me) ? 80 : 150) : 40; g.fade.to(0, 0.4); g.save.earn(pay, 'MATCH'); g.save.write(); this.hud.say(`${v.g === 'monster' ? (v.m === 'imposter' ? 'THE SHAPESHIFTER WINS' : 'THE MONSTER WINS') : 'THE BIRDS WIN'}\n${v.m === 'imposter' ? 'IT WAS ' + this.nameOf(v.x) + '.  ' : ''}+${pay} PEAR COINS`, 9, won ? '#b9e07c' : '#ff7a62');
+  }
+  die(voted) { const g = this.g; this.spirit = true; g.xr.pulse(0, 1, 600); g.xr.pulse(1, 1, 600); g.fade.dark = 1; g.fade.to(0, 1.2); if (!voted) { g.save.data.stats.caught++; if (g.sound) { if (g.save.data.settings.jumpscare) g.sound.caught(); else g.sound.play('groan', { level: 0.5 }); } this.hud.say('YOU ARE A GHOST\nSQUEEZE TO FLY AND WATCH', 6, '#9fc4ff'); } }
+
+  /** Moves you to where the match needs you, as soon as that area is ready on your headset. */
+  arrive() {
+    const g = this.g, z = g.world.zones[this.v.z]; if (!z.open) { this.hud.say('LOADING THE MAP...', 1); return; } const s = z.map.spawn, y = z.map.ground ? z.map.ground(s.x, s.z) : 0, list = this.v.w, i = Math.max(list.indexOf(this.me), 0), a = (i / Math.max(list.length, 1)) * 6.28319, circle = this.pending === 'circle'; this.pending = null; if (this.spirit) return;
+    let at = null; for (const r of [1.15, 0.8, 0.5, 0]) { const p = g.world.toWorld(z, [s.x + Math.sin(a) * r, y + 0.65, s.z + Math.cos(a) * r]); if (g.world.solid(...p) > 0.3 && g.world.solid(p[0], p[1] - 0.3, p[2]) > 0.22) { at = p; break; } } at = at || g.world.toWorld(z, [s.x, y + 0.65, s.z]); g.body.s.bodyDrop = g.base.move.bodyDrop; g.body.teleport(at, circle ? z.yaw + a : z.yaw + (s.yaw || 0), g.xr.head); g.body.stuck = false; g.body.clearAt = at; this.away = 0; if (!this.held || circle) { g.fade.dark = 1; g.fade.to(0, 0.5); }
+  }
+  /** How your body behaves: taller as a monster, tired wings, staying inside the map. */
+  manners(dt) {
+    const g = this.g, b = g.body, form = this.beastly(this.me) ? this.formOf(this.me) : null; g.mods.form = form; g.mods.match = this.playing; g.mods.free = this.sandbox; g.mods.spirit = this.spirit && this.playing; g.avatar.off = !!form; if (g.mods.match && g.mods.open) g.mods.open = false;
+    const y = g.xr.head[1]; this.stand = Math.max(this.stand - dt * 0.01, y); const duck = Math.min(Math.max((this.stand - y - 0.12) / 0.33, 0), 1), low = g.base.move.bodyDrop; b.dropWant = form ? low + (BUILD[form].eye - 0.22 - low) * (1 - duck) : low; // really duck to squeeze into small places
+    const up = b.airTime > 0.25; this.stamina = this.fighting && !this.spirit ? Math.min(Math.max(this.stamina + (up ? -dt / 7 : dt / 2.5), 0), 1) : 1; const tired = this.stamina <= 0.02 || (this.worn && this.stamina < 0.5); if (tired && !this.worn) { this.hud.say('YOUR WINGS ARE TIRED\nLAND AND REST', 2); } this.worn = tired; b.flight.s.tired = form ? 1 : tired ? 0.85 : 0;
+    if (this.playing && !this.pending && this.v.p !== 'end') { const z = g.world.zones[this.v.z], p = b.head, out = this.spirit ? Math.hypot(p[0] - z.at[0], p[2] - z.at[1]) > z.size + 3 || p[1] < -4 || p[1] > 14 : g.world.zoneAt(p) !== z; this.away = out ? this.away + dt : 0; if (this.away > (this.spirit ? 0.3 : 1.2)) { const s = z.map.spawn, q = z.map.ground ? z.map.ground(s.x, s.z) : 0; b.teleport(g.world.toWorld(z, [s.x, q + 0.65, s.z]), z.yaw, g.xr.head); this.away = 0; this.hud.say('STAY IN THE MAP', 2); } }
+  }
+  buttons() {
+    const g = this.g, x = g.xr; let power = x.power, shift = x.shift; const h = x.hands; // bare hands: hold both fists together for a moment
+    if (h[0].mode === 'hand' && h[0].tracked && h[1].tracked && h[0].grip > 0.7 && h[1].grip > 0.7 && far(h[0].pos, h[1].pos) < 0.22) { this.fists = (this.fists || 0) + x.dt; if (this.fists > 0.7 && !this.fistUsed) { this.fistUsed = true; if (this.role === 'shifter') shift = true; else power = true; } } else { this.fists = 0; this.fistUsed = false; }
+    if (!this.fighting || this.spirit) return; if (shift && this.role === 'shifter') { this.ask({ a: 'shift' }); g.xr.pulse(0, 0.8, 200); g.xr.pulse(1, 0.8, 200); } if (!power || !this.beastly(this.me)) return; const form = this.formOf(this.me);
+    if (form === 'reaper') this.ask({ a: 'hide' }); if (form === 'hunter' && this.powerRest <= 0) { this.powerRest = 6; const f = new THREE.Vector3(0, 0, -1).applyQuaternion(g.pose.headQuat); g.body.velocity = [f.x * 7, Math.max(f.y * 5, 0) + 2.6, f.z * 7]; g.body.hands.forEach(q => { q.touching = false; }); if (g.sound) g.sound.play('growl', { level: 1.2 }); }
+  }
+  /** Your claws, blade or whole body against everybody you can reach. */
+  strike() {
+    if (this.hitWait > 0 || (this.v.m === 'imposter' && this.killRest > 0)) return; const g = this.g, me = g.pose, form = this.formOf(this.me), reach = reachOf(form, me); for (const id of this.v.w) {
+      if (id === this.me || this.dead(id)) continue; const o = g.others.get(id); if (!o || !o.seen) continue; const p = o.pose.head; if (far(p, me.head) > 4.5) continue; const spots = [[...p, 0.19], [p[0], p[1] - 0.3, p[2], 0.2]]; if (!reach.some(r => spots.some(q => far(r, q) < r[3] + q[3])) || !this.clear(me.head, p)) continue;
+      this.hitWait = 0.4; g.xr.pulse(0, 0.9, 120); g.xr.pulse(1, 0.9, 120); if (g.sound) g.sound.play('hard', { at: p, level: 1.2 }); this.ask({ a: 'hit', who: id }); if (this.v.m === 'imposter') this.killRest = 15; return; }
+  }
+  clear(a, b) { const d = b.map((v, i) => v - a[i]), l = Math.hypot(...d) || 1; for (let t = 0.15; t < l - 0.2; t += 0.14) if (this.g.solidAll(a[0] + d[0] / l * t, a[1] + d[1] / l * t, a[2] + d[2] / l * t) < 0.01) return false; return true; }
+
+  // ---- What you see ----
+  /** Everyone in monster shape, you included, and the bodies of the fallen. */
+  bodies(dt) {
+    const g = this.g, v = this.v, ids = new Set(v.s && this.beastly(v.s) ? [v.s] : []); for (const [id, b] of this.beasts) if (!ids.has(id) || b.form !== this.formOf(id)) { b.beast.remove(); this.beasts.delete(id); }
+    for (const id of ids) { const self = id === this.me, o = g.others.get(id), pose = self ? g.pose : o && o.seen ? o.pose : null; if (!pose) continue; let b = this.beasts.get(id); if (!b) { const form = this.formOf(id); b = { form, beast: makeBeast(g.scene, form), fade: 1, step: 0 }; this.beasts.set(id, b); if (g.sound && v.p === 'play') g.sound.play('bones', { at: [...pose.head], level: 1.6 }); } const want = v.v ? (self || this.spirit ? 0.25 : 0) : 1; b.fade += (want - b.fade) * (1 - Math.exp(-7 * dt)); b.beast.update(dt, pose, { self, fade: b.fade, ground: (x, y, z) => this.floor(x, y, z) });
+      if (!self && g.sound && (b.step -= dt) <= 0 && Math.hypot(...pose.velocity) > 0.5) { b.step = 0.55; g.sound.play(v.v ? 'whisper' : 'claw', { at: [...pose.head], level: v.v ? 0.35 : 0.8, rate: 0.8 }); } }
+    for (const id of [...this.corpses.keys()]) if (!v.l.some(b => b[0] === id)) { g.scene.remove(this.corpses.get(id).group); this.corpses.delete(id); }
+    for (const [id, x, y, z] of v.l) { let c = this.corpses.get(id); if (!c) { const group = new THREE.Group(), a = new Avatar(group, g.lamp, { other: true }); g.scene.add(group); a.dress(id === this.me ? g.save.look : g.net.players.get(id)?.look || { c: [4, 6, 2], w: { head: 'leaf' } }); c = { group, a, at: [x, this.floor(x, y, z) + 0.2, z] }; group.position.set(...c.at); group.rotation.set(-1.45, id * 1.7, 0); const hand = s => ({ pos: [s * 0.42, -0.35, 0.02], quat: new THREE.Quaternion(), grip: 0.2, visible: true, touching: false, normal: [0, 1, 0] }); for (let i = 0; i < 20; i++) a.update(0.05, { head: [0, 0, 0], headQuat: new THREE.Quaternion(), velocity: [0, 0, 0], glide: 0, hands: [hand(-1), hand(1)] }); this.corpses.set(id, c); }
+      if (this.fighting && !this.spirit && v.s !== this.me && far(g.body.head, c.at) < 1.3) { this.near = id; g.pose.hands.forEach((h, i) => { if (h.visible && g.xr.hands[i].grip > 0.6 && far(h.pos, c.at) < 0.6 && this.hitWait <= 0) { this.hitWait = 1; this.ask({ a: 'body', who: id }); } }); } else if (this.near === id) this.near = 0; } if (!v.l.length) this.near = 0;
+  }
+  floor(x, y, z) { let q = y; for (let i = 0; i < 40; i++) { const d = this.g.solidAll(x, q, z); if (d < 0.015 || q < y - 3) break; q -= Math.max(d * 0.9, 0.015); } return q; }
+  /** Should I see this other player's bird? Ghosts are only visible to ghosts. */
+  hides(id) { return (this.playing && this.dead(id) && !this.spirit) || this.beastly(id); }
+
+  panels(dt) {
+    const g = this.g, v = this.v, z = g.world.zones[v.z], open = this.playing && v.p === 'meeting' && !this.pending, tip = i => (g.tips[i].visible ? [g.tips[i].position.x, g.tips[i].position.y, g.tips[i].position.z] : null), click = h => { g.xr.pulse(h, 0.5, 25); if (g.sound) g.sound.play('soft', { level: 0.5, rate: 2.2 }); };
+    if (open && !this.poll.mesh.visible) { const h = g.body.head, a = g.body.yaw + Math.atan2(-1, 0) * 0, f = new THREE.Vector3(0, 0, -1).applyQuaternion(g.pose.headQuat), l = Math.hypot(f.x, f.z) || 1, d = [f.x / l, 0, f.z / l]; void a; this.place(this.poll, [h[0] + d[0] * 0.48, h[1] - 0.12, h[2] + d[2] * 0.48], d, 0.35); this.poll.was = [null, null]; } this.poll.mesh.visible = open;
+    if (open) { const key = v.c.join() + Math.ceil(v.t); if (key !== this.pollKey) { this.pollKey = key; this.poll.paint(); } this.poll.update(dt); for (const p of this.poll.touch([tip(0), tip(1)])) { click(p.hand); if (!this.spirit && !v.c.includes(this.me)) { this.ask({ a: 'vote', who: p.id === 'skip' ? 0 : +p.id.slice(1) }); this.chose = p.id; this.poll.paint(); } } }
+    const ring = this.fighting && v.m === 'imposter'; if (ring && !this.bell.mesh.visible) { const s = z.map.spawn, y = z.map.ground ? z.map.ground(s.x, s.z) : 0, p = g.world.toWorld(z, [s.x, y + 0.62, s.z - 0.9]), d = g.world.turnWorld(z, [0, 0, -1]); this.place(this.bell, p, d, 0.25); } this.bell.mesh.visible = ring; if (ring) { this.bell.update(dt); for (const p of this.bell.touch(this.spirit || v.s === this.me ? [null, null] : [tip(0), tip(1)])) { click(p.hand); if (this.rang === v.n) this.hud.say('YOU ALREADY CALLED ONE', 2); else { this.rang = v.n; this.ask({ a: 'bell' }); } } }
+  }
+  /** Is a panel close enough that your wing tips should be pressing things? */
+  get wantTips() { return this.poll.mesh.visible || (this.bell.mesh.visible && far(this.g.body.head, this.bell.at) < 1.6); }
+  place(board, at, d, tilt) { const c = Math.cos(tilt), s = Math.sin(tilt); board.place(at, [-d[2], 0, d[0]], [d[0] * s, c, d[2] * s], [-d[0] * c, s, -d[2] * c]); }
+  layPoll() { const B = this.poll, v = this.v; B.buttons = []; this.chose = ''; v.w.filter(i => !this.dead(i)).forEach((id, i) => B.button('p' + id, 0.02 + (i % 2) * 0.285, 0.1 + Math.floor(i / 2) * 0.088, 0.275, 0.078, this.nameOf(id) + (id === this.me ? ' (YOU)' : ''))); B.button('skip', 0.16, 0.465, 0.28, 0.075, 'SKIP', '#5b4a20'); B.paint(); }
+  drawPoll(c, k) { const v = this.v, B = this.poll; c.fillStyle = '#141b1c'; c.fillRect(0, 0, B.canvas.width, B.canvas.height); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffd070'; c.font = `800 ${0.036 * k}px ui-rounded, system-ui, sans-serif`; c.fillText(this.spirit ? 'GHOSTS CANNOT VOTE' : v.c.includes(this.me) ? 'VOTE SENT' : 'WHO IS THE SHAPESHIFTER?', 0.3 * k, 0.045 * k, 0.56 * k); for (const b of B.buttons) { b.colour = this.chose === b.id ? '#3f7a2c' : b.id === 'skip' ? '#5b4a20' : v.c.includes(+b.id.slice(1)) ? '#35505a' : '#29424a'; B.drawButton(c, k, b, 0.027); } c.fillStyle = '#cfe0b0'; c.font = `700 ${0.024 * k}px ui-rounded, system-ui, sans-serif`; c.fillText(`${Math.ceil(v.t)} SECONDS    ${v.c.length} VOTED`, 0.3 * k, 0.445 * k); }
+
+  /** The Blind One sees sound: every noisy player sends out a ring. */
+  listen(dt) {
+    const g = this.g; if (this.blindNow) for (const id of this.v.w) { const o = g.others.get(id); if (!o || !o.seen || this.dead(id) || id === this.me) continue; o.ping = (o.ping || 0) - dt; if (o.ping <= 0 && (o.loud > 0.1 || g.voice.talking(id))) { o.ping = 0.45; this.pulses.push({ at: [...o.pose.head], t: 0, big: Math.min(0.5 + o.loud, 1) }); } } else this.pulses.length = 0;
+    this.pulses = this.pulses.filter(p => (p.t += dt) < 1.3).slice(-10); this.rings.forEach((r, i) => { const p = this.pulses[i]; r.visible = !!p; if (p) { r.position.set(...p.at); r.scale.setScalar((0.25 + p.t * 1.5) * p.big * Math.max(1, far(p.at, g.body.head) * 0.12)); r.material.opacity = 0.9 * (1 - p.t / 1.3); } });
+  }
+  /** The Blind One's darkness. */
+  air(a) { if (this.blindNow) { a.fog = 0.85; a.ambient = 1.6; a.outside = 0; } return a; }
+
+  status() {
+    const v = this.v, g = this.g; if (!this.playing) return this.sandbox && this.tool ? `BUILDING: ${SHAPES[this.tool].name}   ${this.blocks.size} OF 120` : ''; const left = this.v.w.filter(i => !this.dead(i) && i !== v.x).length, c = clock(v.t); if (v.p === 'hide') return v.x === this.me ? `RELEASED IN ${Math.ceil(v.t)}` : `HIDE!  ${Math.ceil(v.t)}`; if (v.p !== 'play') return ''; if (this.spirit) return `GHOST   ${c}`;
+    const form = this.formOf(this.me), power = form === 'reaper' ? (v.v ? 'INVISIBLE' : 'A: VANISH') : form === 'hunter' ? (this.powerRest > 0 ? `LEAP IN ${Math.ceil(this.powerRest)}` : 'A: LEAP') : 'FOLLOW THE RINGS'; if (v.m === 'hunt') return v.x === this.me ? `${c}   ${left} LEFT   ${power}` : `${c}   ${left} ALIVE   ${'♥'.repeat(v.h[this.me] || 0)}`;
+    if (this.near) return 'SQUEEZE THE BODY TO REPORT IT'; return this.role === 'shifter' ? `${c}   X: ${v.s ? 'CHANGE BACK' : 'CHANGE SHAPE'}   ${this.killRest > 0 ? 'CATCH IN ' + Math.ceil(this.killRest) : v.s ? power : 'READY'}` : `${c}   FIND THE SHAPESHIFTER`; void g;
+  }
+
+  // ---- Sandbox building ----
+  setUpBlocks() {
+    const shape = {}, geo = s => { const key = s.ball ? 'ball' : s.half.join(); if (shape[key]) return shape[key]; const g = s.ball ? new THREE.SphereGeometry(s.ball, 24, 16) : new THREE.BoxGeometry(...s.half.map(v => v * 2)); return (shape[key] = g); };
+    this.blocks.draw = (b, s, q) => { const c = [Math.floor(q[6] / 100) % 10, Math.floor(q[6] / 10) % 10, q[6] % 10].map(v => Math.pow(v / 9, 2.2) * 0.8 + 0.02), m = new THREE.Mesh(geo(s), s.glow ? new THREE.MeshBasicMaterial({ color: 0xffd28a }) : new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...c), roughness: 0.7, emissive: new THREE.Color().setRGB(...c.map(v => v * 0.14)) })); this.turn(m, b.p, q[5], s); m.castShadow = m.receiveShadow = !s.glow; this.blockGroup.add(m); return m; }; this.blocks.erase = m => { this.blockGroup.remove(m); m.material.dispose && m.material.dispose(); };
+    this.preview = {}; for (const k in SHAPES) { const m = new THREE.Mesh(geo(SHAPES[k]), new THREE.MeshBasicMaterial({ color: 0x9be35a, transparent: true, opacity: 0.35, depthWrite: false })); m.visible = false; this.g.scene.add(m); this.preview[k] = m; }
+  }
+  turn(m, p, yaw, s) { m.position.set(...p); m.rotation.order = 'YXZ'; m.rotation.set(s.pitch || 0, yaw, 0); }
+  build() {
+    const g = this.g, x = g.xr, h = g.pose.hands[1]; for (const k in this.preview) this.preview[k].visible = false; if (!this.sandbox || !this.tool || g.mods.open || !h.visible) { this.held1 = true; return; } const s = SHAPES[this.tool], f = new THREE.Vector3(0, 0, -1).applyQuaternion(h.quat), d = 0.35 + Math.max(...s.half), p = [h.pos[0] + f.x * d, h.pos[1] + f.y * d, h.pos[2] + f.z * d].map(v => Math.round(v * 20) / 20), yaw = Math.round(Math.atan2(-f.x, -f.z) / 0.2618) * 0.2618, m = this.preview[this.tool]; m.visible = true; this.turn(m, p, yaw, s);
+    const press = x.hands[1].mode === 'hand' ? x.hands[1].grip > 0.75 : x.trigger > 0.6; if (press && !this.held1) { if (far(p, g.body.head) < Math.max(...s.half) + 0.2) this.hud.say('TOO CLOSE TO YOU', 1); else { const b = this.blocks.make(this.tool, p, yaw, this.me, g.save.data.colour); if (this.blocks.add(b)) { g.net.send({ t: 'blk', a: 1, b }); g.xr.pulse(1, 0.6, 40); if (g.sound) g.sound.play('hard', { at: p, level: 0.6, rate: 1.4 }); } else this.hud.say('THAT IS THE MOST BLOCKS', 2); } } this.held1 = press; if (x.remove) this.undo(p);
+  }
+  undo(p = this.g.body.head) { const id = this.blocks.near(p, 1.2); if (!id) return 'POINT AT A BLOCK'; this.blocks.remove(id); this.g.net.send({ t: 'blk', a: 0, n: id }); return 'REMOVED'; }
+  /** Buttons on the BUILD page of the menu. */
+  tools(id) { const k = id.slice(6); if (SHAPES[k]) { this.tool = this.tool === k ? '' : k; return this.tool ? 'CLOSE THE MENU, THEN PULL THE TRIGGER' : ''; } if (k === 'clear') { if (!this.boss) return 'ONLY THE HOST CAN CLEAR IT ALL'; this.blocks.clear(); this.g.net.send({ t: 'blk', a: 2 }); return 'ALL CLEARED'; } return ''; }
+
+  /** How each voice should sound: 'near', 'all' or 'none'. mode = how they are talking. */
+  hears(id, mode) { if (this.playing && this.v.w.includes(id)) { if (this.dead(id) && !this.spirit) return 'none'; if (['meeting', 'verdict', 'roles', 'end'].includes(this.v.p)) return 'all'; return 'near'; } return mode === 2 ? 'all' : 'near'; }
+  get title() { return MODE_NAMES[this.v.m]; }
+}

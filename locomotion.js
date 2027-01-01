@@ -10,7 +10,7 @@ export class Locomotion {
     this.velocity = [0, 0, 0]; this.grounded = false; this.airTime = 0;
     this.hands = [0, 1].map(() => ({ pos: [0, 0, 0], target: [0, 0, 0], touching: false, impact: 0, active: false, normal: [0, 1, 0] }));
     this.flight = null; // optional: see flight.js
-    this.arms = 1; this.float = false; this.ghost = false; this.thrust = 13; this.topSpeed = 6; this.clearAt = null; // changed by mods.js
+    this.arms = 1; this.tallArms = false; this.float = false; this.ghost = false; this.thrust = 13; this.topSpeed = 6; this.clearAt = null; this.still = false; // changed by mods.js
     this.carry = null; // speed along the surface while a hand is planted
     this.head = [0, 0, 0]; this.samples = []; this.n = [0, 0, 0];
   }
@@ -97,6 +97,8 @@ export class Locomotion {
   step(dt, tracked) {
     const s = this.s, start = [...this.rig]; dt = clamp(dt, 0.001, 1 / 30);
     if (this.float) this.jets(dt, tracked); else if (this.flight) this.flight.update(dt, tracked, this);
+    if (this.dropWant !== undefined) { const gap = this.dropWant - s.bodyDrop; if (gap < 0 || this.solid(this.head[0], this.head[1] + 0.3, this.head[2]) > 0.06) { const by = clamp(gap, -2.2 * dt, 1.6 * dt); s.bodyDrop += by; if (by > 0) { this.rig[1] += by; this.head[1] += by; start[1] += by; } } } // monsters stand taller
+    if (this.still) { this.velocity.fill(0); this.drift(dt, tracked); this.stuck = false; return; } // held in place during a meeting
     if (this.ghost) { this.drift(dt, tracked); return; } if (this.stuck) this.backOut(tracked.head);
     this.velocity[1] -= this.float ? 0 : s.gravity * (this.flight ? this.flight.weight : 1) * dt;
     const held = this.hands.some(h => h.touching), pre = held ? [0, 0, 0] : [...this.velocity]; // pre: speed already applied this frame
@@ -173,7 +175,7 @@ export class Locomotion {
   backOut(trackedHead) { this.stuck = false; const h = this.toWorld(trackedHead); if (!this.fits(h) && this.clearAt) this.teleport(this.clearAt, this.yaw, trackedHead); else for (const q of this.hands) q.active = false; }
 
   reach(h, tracked, head) {
-    const t = this.toWorld(tracked, h.target), cy = head[1] - 0.2; if (this.arms !== 1) { t[0] = head[0] + (t[0] - head[0]) * this.arms; t[1] = cy + (t[1] - cy) * this.arms; t[2] = head[2] + (t[2] - head[2]) * this.arms; } const dx = t[0] - head[0], dy = t[1] - cy, dz = t[2] - head[2], l = Math.hypot(dx, dy, dz);
-    const most = this.s.maxArmLength * this.arms; if (l > most) { const k = most / l; t[0] = head[0] + dx * k; t[1] = cy + dy * k; t[2] = head[2] + dz * k; }
+    const t = this.toWorld(tracked, h.target), cy = head[1] - 0.2; if (this.arms !== 1) { t[0] = head[0] + (t[0] - head[0]) * this.arms; t[1] = cy + (t[1] - cy) * (this.tallArms && t[1] < cy ? (this.s.bodyDrop + 0.02) / 0.32 : this.arms); /* however tall you are, the floor is as easy to reach as it is for a bird */ t[2] = head[2] + (t[2] - head[2]) * this.arms; } const dx = t[0] - head[0], dy = t[1] - cy, dz = t[2] - head[2], l = Math.hypot(dx, dy, dz);
+    const most = this.s.maxArmLength * this.arms * (this.tallArms ? 1.2 : 1); if (l > most) { const k = most / l; t[0] = head[0] + dx * k; t[1] = cy + dy * k; t[2] = head[2] + dz * k; }
   }
 }

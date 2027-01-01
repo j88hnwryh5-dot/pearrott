@@ -12,12 +12,25 @@ An online VR horror game for Meta Quest 3S. No legs, no mercy.
 - **Buttons and keys:** touch them with the tip of your wing (the small gold dot).
 
 ## The lobby
-- **Computer:** rooms, public servers, name, colour, turning, monsters, sound, comfort, graphics, players and mods. The blue arrows change page.
+- **Computer:** rooms, public servers, name, colour, turning, monsters, sound, comfort, games, voice, graphics, players and mods. The blue arrows change page.
 - **Shop:** try cosmetics on the model and buy them with PEAR COINS.
 - **Coins:** 100 a day, 30 for escaping a chase, 15 for hitting a monster with a pear, 10 for every 30 seconds out in the areas.
 
 ## Online
 Players connect directly to each other using [PeerJS](https://peerjs.com) and its free matchmaking server. Nothing needs setting up. Up to 8 players share a room. Because connections are direct, players in the same room can technically find out each other's internet address. Saves are kept by the browser on each headset: clearing its data erases them.
+
+## Game modes
+The room's host starts them on the computer's GAME page.
+- **Be the Monster** (2+ players): one player hunts the rest for 5 minutes, after 20 seconds to hide. Birds have two hearts, and wings tire after about 7 seconds in the air.
+- **Imposter** (3+): one secret shapeshifter. X changes shape. Squeeze a body to report it, or press CALL A MEETING where you start (once each). A tie votes nobody out. Birds also win after 8 minutes.
+- **Sandbox** (1+, private or offline): Y opens the menu with a BUILD page. Trigger places a shape, B removes the one you point at. 120 shapes at most; they are not saved.
+
+Monsters (shop, MONSTER tab): The Monster leaps with A, The Blind One sees only noise but kills with one touch, The Reaper has a scythe arm and vanishes for 6 seconds with A. Duck for real to squeeze into low places. With bare hands, hold both fists together instead of pressing A or X.
+
+If the host leaves, the match ends. The host's headset is the referee, so a cheating host could cheat.
+
+## Voice chat
+Off until you turn it on. NEARBY reaches about 20 metres; WHOLE ROOM reaches everyone. Two people only connect when both have it on, and they connect directly, like a video call. During a match it is always NEARBY, except in meetings. Ghosts are heard only by ghosts. Hiding a player on the PLAYERS page also silences them.
 
 ## Graphics
 The GRAPHICS page has low, medium, high (the start setting) and ultra. Sharpness changes the next time you enter VR; the rest changes at once. If the headset cannot keep up, the game turns some detail off by itself. The numbers are in `settings.js` under `quality`.
@@ -39,6 +52,9 @@ The code is a toy lock, not security. This website's files are public, so somebo
 | `worker.js` | Builds areas in the background while you play |
 | `net.js`, `players.js`, `puppets.js` | Online rooms, other players, shared monsters |
 | `save.js`, `items.js`, `cosmetics.js` | Saving, the shop's stock, cosmetic shapes |
+| `match.js`, `modes.js`, `hud.js` | The referee, what each headset does with it, and words in view |
+| `beasts.js`, `build.js` | The playable monsters, and their size and pace |
+| `blocks.js`, `voice.js` | Sandbox shapes, and voice chat |
 | `mods.js`, `modmenu.js` | What every mod does, and the menu you hold |
 | `computer.js`, `board.js` | The computer, the shop, and touch buttons |
 | `hunter.js`, `hunterbody.js`, `mimic.js`, `mimicbody.js`, `game.js` | The monster, the Mimic, and the rules |

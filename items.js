@@ -22,3 +22,10 @@ export const ITEMS = [
   { id: 'bangles', slot: 'hands', name: 'GOLD BANGLES', price: 1100, rank: 'EPIC' },
 ];
 export const byId = Object.fromEntries(ITEMS.map(i => [i.id, i]));
+/** Monsters you can be in BE THE MONSTER and IMPOSTER. Kept apart from clothes, so the Mimic never wears one. */
+export const FORMS = [
+  { id: 'hunter', slot: 'form', name: 'THE MONSTER', price: 0, rank: 'CLASSIC', about: 'POWER: A LONG LEAP' },
+  { id: 'blind', slot: 'form', name: 'THE BLIND ONE', price: 1500, rank: 'EPIC', about: 'CANNOT SEE. ONE TOUCH KILLS' },
+  { id: 'reaper', slot: 'form', name: 'THE REAPER', price: 2500, rank: 'LEGENDARY', about: 'SCYTHE ARM. CAN TURN INVISIBLE' },
+];
+export const FORM_NAMES = Object.fromEntries(FORMS.map(f => [f.id, f.name]));

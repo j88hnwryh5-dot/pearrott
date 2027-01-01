@@ -1,21 +1,15 @@
-// Words that float in front of you, and the fade to black.
-export function drawMessage(canvas, title, detail = '') {
-  const g = canvas.getContext('2d'); g.clearRect(0, 0, 1024, 256); g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = '#000'; g.shadowBlur = 16;
-  g.fillStyle = '#f6edcf'; g.font = '800 76px system-ui, sans-serif'; g.fillText(title, 512, detail ? 88 : 128); if (detail) { g.fillStyle = '#d9ef8e'; g.font = '500 44px system-ui, sans-serif'; g.fillText(detail, 512, 178); }
-}
-
+// Words that stay in view during a match: a small strip low down, and short announcements in the middle.
+const FONT = 'ui-rounded, system-ui, sans-serif';
 export class Hud {
   constructor(camera) {
-    this.canvas = document.createElement('canvas'); this.canvas.width = 1024; this.canvas.height = 256; this.texture = new THREE.CanvasTexture(this.canvas); this.texture.colorSpace = THREE.SRGBColorSpace;
-    const over = { transparent: true, depthTest: false, depthWrite: false, fog: false };
-    this.text = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.3), new THREE.MeshBasicMaterial({ map: this.texture, ...over })); this.text.position.set(0, -0.05, -1.5); this.text.renderOrder = 60; this.text.visible = false;
-    this.cover = new THREE.Mesh(new THREE.SphereGeometry(0.9, 16, 12), new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide, ...over })); this.cover.renderOrder = 55; this.cover.visible = false; this.cover.frustumCulled = false;
-    camera.add(this.text, this.cover); this.left = 0; this.shown = 0; this.dark = 0; this.wantDark = 0; this.darkSpeed = 1;
+    const make = (w, h, px, at, size) => { const c = document.createElement('canvas'); c.width = px; c.height = Math.round(px * h / w); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, fog: false })); m.position.set(...at); m.renderOrder = 60; m.frustumCulled = false; m.visible = false; camera.add(m); return { c, t, m, size, text: '' }; };
+    this.strip = make(0.62, 0.11, 768, [0, -0.36, -1.1], 46); this.big = make(1.0, 0.34, 1024, [0, 0.08, -1.25], 74); this.left = 0;
   }
-  say(title, detail, seconds = 3) { drawMessage(this.canvas, title, detail); this.texture.needsUpdate = true; this.left = seconds; }
-  fade(to, seconds) { this.wantDark = to; this.darkSpeed = 1 / seconds; }
-  update(dt) {
-    this.left -= dt; this.shown += ((this.left > 0 ? 1 : 0) - this.shown) * (1 - Math.exp(-6 * dt)); this.text.visible = this.shown > 0.02; this.text.material.opacity = this.shown;
-    this.dark += Math.max(-dt * this.darkSpeed, Math.min(dt * this.darkSpeed, this.wantDark - this.dark)); this.cover.visible = this.dark > 0.01; this.cover.material.opacity = this.dark;
+  draw(p, text, colour) {
+    if (text === p.text) return; p.text = text; p.m.visible = !!text; if (!text) return; const g = p.c.getContext('2d'), W = p.c.width, Q = p.c.height, lines = text.split('\n'); g.clearRect(0, 0, W, Q); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    lines.forEach((l, i) => { const s = i ? p.size * 0.62 : p.size; g.font = `800 ${s}px ${FONT}`; g.lineWidth = s * 0.22; g.strokeStyle = 'rgba(0,0,0,.8)'; const y = Q / 2 + (i - (lines.length - 1) / 2) * p.size * 1.02; g.strokeText(l, W / 2, y, W - 24); g.fillStyle = i ? '#e6ead2' : colour; g.fillText(l, W / 2, y, W - 24); }); p.t.needsUpdate = true;
   }
+  /** Shows an announcement for a few seconds. */
+  say(text, seconds = 4, colour = '#ffd070') { this.big.text = ''; this.draw(this.big, text, colour); this.left = seconds; }
+  update(dt, status, colour = '#c9e07c') { this.draw(this.strip, status, colour); if (this.left > 0 && (this.left -= dt) <= 0) this.draw(this.big, '', ''); }
 }
