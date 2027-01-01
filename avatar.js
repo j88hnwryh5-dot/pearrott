@@ -1,0 +1,70 @@
+// Assembles the bird and poses it every frame from your real head and hands.
+import { makeBirdParts, ARM, LEAF_PIVOT } from './bird.js';
+import { toGeometry, actorMaterial } from './materials.js';
+import { MIRROR } from './level.js';
+
+const EYES = 0.1; // your view is at the front of the face, so the head and neck sit this far behind it
+const UP = new THREE.Vector3(0, 1, 0), FORWARD = new THREE.Vector3(0, 0, -1);
+
+export class Avatar {
+  constructor(scene, lamp) {
+    const geo = {}; for (const [k, m] of Object.entries(makeBirdParts())) geo[k] = toGeometry(m);
+    const skin = actorMaterial(lamp), leafy = actorMaterial(lamp, { roughness: 0.45 });
+    // Your own head would block your view, so it is invisible to you but still casts a shadow.
+    const ghost = actorMaterial(lamp, { colorWrite: false, depthWrite: false });
+    this.parts = []; this.scene = scene;
+    const add = (name, material, hidden) => { const m = new THREE.Mesh(geo[name], material); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; if (hidden) { m.userData.trueMaterial = material; m.material = ghost; } scene.add(m); this.parts.push(m); return m; };
+    this.body = add('body', skin); this.head = add('head', skin, true); this.leaf = add('leaf', leafy, true);
+    this.arms = [-1, 1].map(side => ({ side, upper: add('upper', skin), fore: add('fore', skin), palm: add('palm', skin), fingers: add('fingers', skin), curl: 0 }));
+    // The reflection: the same meshes, flipped across the glass inside a real alcove.
+    this.flip = new THREE.Matrix4().set(-1, 0, 0, 2 * MIRROR.x, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+    this.twin = new THREE.Group(); this.twin.visible = false; scene.add(this.twin);
+    this.twinParts = this.parts.map(p => { const m = new THREE.Mesh(p.geometry, p.userData.trueMaterial || p.material); m.matrixAutoUpdate = false; m.frustumCulled = false; this.twin.add(m); return m; });
+    this.bodyYaw = 0; this.sway = new THREE.Vector2(); this.swayV = new THREE.Vector2(); this.lastVel = [0, 0, 0]; this.tilt = new THREE.Vector2();
+    this.v = Array.from({ length: 8 }, () => new THREE.Vector3()); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.m = new THREE.Matrix4();
+  }
+
+  /** pose = { head:[...], headQuat, hands:[{pos, quat, grip, visible}], velocity:[...] } in world space. */
+  update(dt, pose) {
+    const [fwd, shoulder, hand, pole, elbow, a, b, c] = this.v;
+    this.head.position.set(0, -0.02, EYES).applyQuaternion(pose.headQuat); this.head.position.x += pose.head[0]; this.head.position.y += pose.head[1]; this.head.position.z += pose.head[2]; this.head.quaternion.copy(pose.headQuat);
+
+    fwd.copy(FORWARD).applyQuaternion(pose.headQuat); if (Math.abs(fwd.y) > 0.8) fwd.copy(UP).applyQuaternion(pose.headQuat).multiplyScalar(fwd.y > 0 ? -1 : 1);
+    const yaw = Math.atan2(-fwd.x, -fwd.z); let turn = yaw - this.bodyYaw; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); this.bodyYaw += turn * (1 - Math.exp(-8 * dt));
+    const cy = Math.cos(this.bodyYaw), sy = Math.sin(this.bodyYaw), vx = pose.velocity[0] * cy - pose.velocity[2] * sy, vz = pose.velocity[0] * sy + pose.velocity[2] * cy, k = 1 - Math.exp(-7 * dt), lim = v => Math.max(-0.3, Math.min(0.3, v));
+    this.tilt.x += (lim(-vz * 0.07) - this.tilt.x) * k; this.tilt.y += (lim(vx * 0.07) - this.tilt.y) * k; // body trails behind your motion
+    this.body.position.set(pose.head[0] + sy * EYES, pose.head[1] - 0.01, pose.head[2] + cy * EYES); this.e.set(-this.tilt.x, this.bodyYaw, -this.tilt.y); this.body.quaternion.setFromEuler(this.e); this.body.updateMatrixWorld();
+
+    // The leaf is a small spring pulled around by acceleration.
+    const ax = Math.max(-25, Math.min(25, (pose.velocity[0] - this.lastVel[0]) / dt)), ay = Math.max(-25, Math.min(25, (pose.velocity[1] - this.lastVel[1]) / dt)); this.lastVel = [...pose.velocity];
+    this.swayV.x += (-this.sway.x * 130 - this.swayV.x * 9 - ax * 1.2 + Math.sin(performance.now() * 0.0016) * 1.5) * dt; this.swayV.y += (-this.sway.y * 130 - this.swayV.y * 9 - ay * 1.6) * dt;
+    this.sway.addScaledVector(this.swayV, dt).clampScalar(-0.7, 0.7);
+    this.leaf.position.set(0.02, LEAF_PIVOT[1] + 0.05, LEAF_PIVOT[2] + 0.01).applyQuaternion(pose.headQuat).add(this.head.position);
+    this.leaf.quaternion.copy(pose.headQuat).multiply(this.q.setFromEuler(this.e.set(this.sway.x * 0.5, 0, this.sway.y)));
+
+    this.arms.forEach((arm, i) => {
+      const h = pose.hands[i], show = h.visible; for (const p of [arm.upper, arm.fore, arm.palm, arm.fingers]) p.visible = show; if (!show) return;
+      hand.set(...h.pos); shoulder.set(ARM.shoulder[0] * arm.side, ARM.shoulder[1], ARM.shoulder[2]).applyMatrix4(this.body.matrixWorld);
+      // Wrist sits behind the palm.
+      a.set(0, 0, 0.07).applyQuaternion(h.quat).add(hand);
+      const reach = b.copy(a).sub(shoulder).length(), stretch = Math.max(1, reach / ((ARM.upper + ARM.fore) * 0.985)), U = ARM.upper * stretch, F = ARM.fore * stretch;
+      b.normalize(); const along = Math.max(Math.min((U * U - F * F + reach * reach) / (2 * Math.max(reach, 0.01)), U), -U), out = Math.sqrt(Math.max(U * U - along * along, 0));
+      pole.set(arm.side * 0.75, -0.45, 0.65).applyQuaternion(this.body.quaternion); pole.addScaledVector(b, -pole.dot(b)).normalize();
+      elbow.copy(shoulder).addScaledVector(b, along).addScaledVector(pole, out);
+      this.aim(arm.upper, shoulder, elbow, pole, ARM.upper, arm.side); this.aim(arm.fore, elbow, a, pole, ARM.fore, arm.side);
+      arm.palm.position.copy(hand); arm.palm.quaternion.copy(h.quat); arm.palm.scale.set(arm.side, 1, 1);
+      arm.curl += (h.grip * 1.45 + 0.1 - arm.curl) * (1 - Math.exp(-22 * dt));
+      arm.fingers.position.copy(c.set(0, 0, -0.045).applyQuaternion(h.quat).add(hand)); arm.fingers.quaternion.copy(h.quat).multiply(this.q.setFromAxisAngle(c.set(1, 0, 0), -arm.curl)); arm.fingers.scale.set(arm.side, 1, 1);
+    });
+
+    const near = Math.hypot(pose.head[0] - MIRROR.x, pose.head[2] - MIRROR.z) < 7 && pose.head[0] > MIRROR.x && pose.head[0] < MIRROR.x + MIRROR.depth;
+    this.twin.visible = near;
+    if (near) this.twinParts.forEach((t, i) => { const p = this.parts[i]; p.updateMatrixWorld(); t.visible = p.visible; t.matrix.multiplyMatrices(this.flip, p.matrixWorld); t.matrixWorldNeedsUpdate = true; });
+  }
+
+  aim(part, from, to, pole, length, side) {
+    const z = this.zAxis || (this.zAxis = new THREE.Vector3()), x = this.xAxis || (this.xAxis = new THREE.Vector3()), y = this.yAxis || (this.yAxis = new THREE.Vector3());
+    z.copy(from).sub(to); const l = Math.max(z.length(), 0.001); z.divideScalar(l); y.copy(pole).multiplyScalar(-1); x.crossVectors(y, z).normalize(); y.crossVectors(z, x);
+    part.position.copy(from); part.quaternion.setFromRotationMatrix(this.m.makeBasis(x, y, z)); part.scale.set(side, 1, l / length);
+  }
+}
