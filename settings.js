@@ -39,6 +39,8 @@ export const SETTINGS = {
     grabDistance: 0.17,
     throwBoost: 1.25,
   },
+  sound: { volume: 0.8 },     // 0 = silent
+  comfort: { tunnel: 0.75 },  // darkens the edges of your view at speed. 0 = off
   spawn: { x: 0, z: 6, yaw: 0 },
   graphics: {
     worldCell: 0.18,        // smaller = smoother world, slower loading

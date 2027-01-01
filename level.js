@@ -13,6 +13,7 @@ export const LANTERNS = [
   { p: [-4.1, 1.55, -3.6], power: 3 },    // near the climbing stones
 ];
 export const LANTERN_COLOR = [1.0, 0.52, 0.17];
+export const SIGN = { p: [-1.5, 0, 4.25], width: 0.96, height: 0.66, depth: 0.03, yaw: 0.66 }; // height off the ground is filled in below
 export const PEAR_SPOTS = [[0.7, 4.6], [-0.6, 4.3], [1.3, 3.5], [-1.8, 4.9], [3.3, 1.6], [-2.6, -1], [-6.9, 3.4], [2.2, -5.2]];
 
 /** Ground height before rocks and roots are added. */
@@ -92,10 +93,15 @@ for (const [x, z, ax, az, lx, lz] of [[2.75, 3.1, -0.1, 0, 2.35, 3.2], [-7.6, 6.
   addLimb('bark', 0.03, [lx, y + 0.03, lz], [lx, LANTERNS.find(l => l.p[0] === lx).p[1] + 0.15, lz], 0.022, 0.014, 0);
 }
 
+// The how-to sign: a plank on two posts.
+SIGN.p[1] = groundHeight(SIGN.p[0], SIGN.p[2]) + 0.66;
+for (const side of [-1, 1]) { const x = SIGN.p[0] + Math.cos(SIGN.yaw) * side * 0.36 - Math.sin(SIGN.yaw) * 0.05, z = SIGN.p[2] - Math.sin(SIGN.yaw) * side * 0.36 - Math.cos(SIGN.yaw) * 0.05; addLimb('bark', 0.03, [x, -0.3, z], [x, SIGN.p[1] + 0.3, z], 0.045, 0.036, 0.015); }
+add('bark', 0.02, SIGN.p, 0.7, (x, y, z) => roundBox(x, y, z, SIGN.p, [SIGN.width / 2, SIGN.height / 2, SIGN.depth], SIGN.yaw, 0.02));
 fine = false;
 
 /** Boxes that need their own detailed mesh. */
 export const FINE_BOXES = LANTERNS.map(({ p }) => ({ min: [p[0] - 0.7, p[1] < 2.5 ? -0.4 : p[1], p[2] - 0.7], max: [p[0] + 0.7, p[1] + 0.85, p[2] + 0.7] }));
+FINE_BOXES.push({ min: [SIGN.p[0] - 0.65, -0.4, SIGN.p[2] - 0.65], max: [SIGN.p[0] + 0.65, SIGN.p[1] + 0.5, SIGN.p[2] + 0.65] });
 
 // The mirror's stone surround is added after its alcove is carved.
 const M = MIRROR, frame = [];

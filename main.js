@@ -9,6 +9,8 @@ import { makePear } from './bird.js';
 import { worldMaterial, actorMaterial, toGeometry, NearestLamp } from './materials.js';
 import { makeSky, FOG } from './sky.js';
 import { Avatar } from './avatar.js';
+import { Sound } from './sound.js';
+import { makeSign, makeHorizon, ComfortTunnel } from './extras.js';
 import { XRInput } from './input.js';
 
 const $ = id => document.getElementById(id), DEBUG = new URLSearchParams(location.search).has('debug');
@@ -32,7 +34,7 @@ AFRAME.registerComponent('pearrot-game', {
     const ground = worldMaterial(), blades = worldMaterial({ grain: false, doubleSided: true });
     const fixed = (mesh, material) => { const m = new THREE.Mesh(toGeometry(mesh), material); m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); return m; };
     data.tiles.forEach(t => fixed(t, ground)); fixed(data.grass, blades); fixed(data.lanterns, blades);
-    this.sky = makeSky(scene, g); this.lamp = new NearestLamp(); this.avatar = new Avatar(scene, this.lamp);
+    this.sky = makeSky(scene, g); scene.add(makeSign(), makeHorizon()); this.lamp = new NearestLamp(); this.avatar = new Avatar(scene, this.lamp);
 
     this.body = new Locomotion(solidDistance, SETTINGS.move); this.body.flight = new Flight(SETTINGS.fly);
     this.pears = new PearPhysics(solidDistance, PEAR_SPOTS.map(([x, z]) => [x, groundHeight(x, z) + 0.4, z]), SETTINGS.hands);
@@ -40,12 +42,18 @@ AFRAME.registerComponent('pearrot-game', {
     this.pearMeshes = this.pears.list.map((p, i) => { const m = new THREE.Mesh(pearGeo, pearSkin); m.castShadow = m.receiveShadow = true; m.rotation.set(0, i * 1.7, i % 2 ? 1.3 : 0.15); scene.add(m); return m; });
 
     this.xr = new XRInput(SETTINGS);
-    this.rig = $('rig').object3D; this.camera = $('camera').object3D; this.mode = 'menu'; this.pose = { head: [0, 0, 0], headQuat: new THREE.Quaternion(), velocity: [0, 0, 0], hands: [0, 1].map(() => ({ pos: [0, 0, 0], quat: new THREE.Quaternion(), grip: 0, visible: false })) };
+    this.rig = $('rig').object3D; this.camera = $('camera').object3D; this.tunnel = new ComfortTunnel(this.camera, SETTINGS.comfort.tunnel); this.mode = 'menu'; this.pose = { head: [0, 0, 0], headQuat: new THREE.Quaternion(), velocity: [0, 0, 0], hands: [0, 1].map(() => ({ pos: [0, 0, 0], quat: new THREE.Quaternion(), grip: 0, visible: false })) };
     this.q = new THREE.Quaternion(); this.axis = new THREE.Vector3();
-    this.el.addEventListener('exit-vr', () => { this.mode = 'menu'; $('loader').hidden = false; });
+    this.el.addEventListener('exit-vr', () => { this.mode = 'menu'; $('loader').hidden = false; if (this.sound) this.sound.context.suspend(); });
     this.ready = true; $('track').hidden = true; $('status').textContent = 'Stand up and clear some space around you.';
     const b = $('vr'); b.hidden = false;
-    b.onclick = () => { const p = this.el.enterVR(); if (p && p.catch) p.catch(e => { $('status').textContent = 'VR did not start: ' + e.message; }); };
+    b.onclick = () => { this.startSound(); const p = this.el.enterVR(); if (p && p.catch) p.catch(e => { $('status').textContent = 'VR did not start: ' + e.message; }); };
+  },
+
+  /** Browsers only allow sound to begin from a real button press. */
+  startSound() {
+    const Context = window.AudioContext || window.webkitAudioContext; if (!Context) return;
+    try { if (!this.sound) this.sound = new Sound(new Context(), SETTINGS.sound.volume); this.sound.context.resume(); } catch (e) { console.warn('Sound unavailable', e); this.sound = null; }
   },
 
   enterVR() {
@@ -83,6 +91,9 @@ AFRAME.registerComponent('pearrot-game', {
     const held = pose.hands.map(h => { this.axis.set(0, -0.055, -0.045).applyQuaternion(h.quat); return { pos: h.pos, grab: [h.pos[0] + this.axis.x, h.pos[1] + this.axis.y, h.pos[2] + this.axis.z], grip: h.grip, active: h.visible }; });
     const bumps = this.pears.step(dt, held);
     b.hands.forEach((h, i) => { if (h.impact > 0.5) this.xr.pulse(i, 0.15 + h.impact * 0.14, 35); else if (bumps[i]) this.xr.pulse(i, 0.25, 20); else if (beat > 0.2) this.xr.pulse(i, Math.min(beat * 0.16, 0.5), 18); });
+    const airborne = b.airTime > 0.08, motion = { velocity: b.velocity, glide: b.flight.glide, flap: beat, airborne };
+    if (this.sound) { b.hands.forEach((h, i) => { if (h.impact > 0.5) this.sound.touch(i ? 1 : -1, h.impact); if (bumps[i]) this.sound.grab(i ? 1 : -1); }); this.sound.update(dt, motion); }
+    this.tunnel.update(dt, b.velocity, airborne);
     this.pears.list.forEach((p, i) => { const m = this.pearMeshes[i], s = Math.hypot(...p.spin); m.position.set(...p.pos); if (p.heldBy >= 0) m.quaternion.slerp(pose.hands[p.heldBy].quat, 0.3); else if (s > 0.05) m.quaternion.premultiply(this.q.setFromAxisAngle(this.axis.set(p.spin[0] / s, p.spin[1] / s, p.spin[2] / s), Math.min(s * dt, 0.5))); });
     this.lamp.update(b.head, dt); this.avatar.update(dt, pose); this.sky.update(this.time, b.head);
   },
