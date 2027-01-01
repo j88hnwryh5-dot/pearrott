@@ -36,13 +36,17 @@ export class Voice {
    */
   update(dt, me, where, rule) {
     const n = this.net; if (n.peer !== this.peer) { for (const id of [...this.calls.keys()]) this.drop(id); this.peer = n.peer; this.told = ''; const p = n.peer; if (p && p.on) p.on('call', c => this.incoming(c)); } this.tell(); if (!this.stream) return;
-    const x = this.sound && this.sound.context; if (x && !this.meter) { const s = x.createMediaStreamSource(this.stream); this.meter = x.createAnalyser(); this.meter.fftSize = 256; s.connect(this.meter); } if (this.meter) { const l = this.loud(this.meter); this.level += (l - this.level) * (l > this.level ? 0.5 : 0.08); }
+    const x = this.sound && this.sound.context; if (x && !this.meter) { const s = x.createMediaStreamSource(this.stream); this.meter = x.createAnalyser(); this.meter.fftSize = 256; s.connect(this.meter); } if (this.meter) { const l = this.loud(this.meter); this.quick = (this.quick || 0) + (l - (this.quick || 0)) * 0.45; this.level += (l - this.level) * (l > this.level ? 0.5 : 0.08); }
     this.wait = (this.wait || 0) - dt; const ring = this.wait <= 0; if (ring) this.wait = 2;
     for (const p of n.players.values()) { const on = p.mic && p.mic.p && p.mic.m > 0 && !n.hidden.has(p.id), c = this.calls.get(p.id); if (!on) { if (c) this.drop(p.id); continue; } if (!c && ring && n.me < p.id && this.peer && this.peer.call) { const call = this.peer.call(p.mic.p, this.stream); if (call) this.hold(p.id, call); } } // the longer-standing player rings
     for (const [id, c] of this.calls) {
-      const p = n.players.get(id); if (!p) { this.drop(id); continue; } if (!c.src) this.wire(c); if (!c.src) continue; const at = where(id), r = at ? rule(id, p.mic ? p.mic.m : 0) : 'none', d = at ? Math.hypot(...at.map((v, i) => v - me[i])) : 99, full = r === 'all', gain = r === 'none' ? 0 : full ? 1.1 : d > FAR ? 0 : 1.5 * Math.min(1, (FAR - d) / 6), t = x.currentTime; c.gain.gain.setTargetAtTime(gain, t, 0.08); c.hearing = gain; c.level = c.level * 0.85 + this.loud(c.ear) * 0.15;
+      const p = n.players.get(id); if (!p) { this.drop(id); continue; } if (!c.src) this.wire(c); if (!c.src) continue; const at = where(id), r = at ? rule(id, p.mic ? p.mic.m : 0) : 'none', d = at ? Math.hypot(...at.map((v, i) => v - me[i])) : 99, full = r === 'all', gain = r === 'none' ? 0 : full ? 1.1 : d > FAR ? 0 : 1.5 * Math.min(1, (FAR - d) / 6), t = x.currentTime; c.gain.gain.setTargetAtTime(gain, t, 0.08); c.hearing = gain; { const now = this.loud(c.ear); c.level = c.level * 0.85 + now * 0.15; c.quick = (c.quick || 0) + (now - (c.quick || 0)) * 0.45; }
       const q = full ? me.map((v, i) => v + (at[i] - v) / Math.max(d, 0.5)) : at || me; if (c.pan.positionX) { c.pan.positionX.value = q[0]; c.pan.positionY.value = q[1]; c.pan.positionZ.value = q[2]; } else c.pan.setPosition(...q);
     }
   }
+  /** How far open somebody's mouth should be, 0 to 1, from how loud they are right now. */
+  mouthOf(level) { return Math.min(Math.max((level - 0.014) * 8.5, 0), 1); }
+  mouth(id) { const c = this.calls.get(id); return c && c.hearing > 0 ? this.mouthOf(c.quick || 0) : 0; }
+  get own() { return this.stream ? this.mouthOf(this.quick || 0) : 0; }
   talking(id) { const c = this.calls.get(id); return !!c && c.level > 0.03 && c.hearing > 0; }
 }

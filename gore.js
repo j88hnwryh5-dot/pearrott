@@ -3,7 +3,7 @@
 import { sculpt, paint, merge } from './sculpt.js';
 import { limb, ellipsoid, noise, mix3, smoothstep, smin } from './math.js';
 import { actorMaterial, toGeometry } from './materials.js';
-import { LEAF_PIVOT, ARM } from './bird.js';
+import { LEAF_PIVOT, JAW_PIVOT, ARM } from './bird.js';
 
 const DROPS = 420, SPLATS = 170, RIM = 40, FEATHERS = 70, PIECES = 30, STAY = 30, rnd = (a, b) => a + Math.random() * (b - a), BLOOD = [[0.2, 0.004, 0.006], [0.13, 0.002, 0.004], [0.3, 0.01, 0.01]];
 const meat = (x, y, z) => mix3(mix3([0.56, 0.05, 0.06], [0.3, 0.015, 0.03], smoothstep(0.35, 0.65, noise(x * 40, y * 40, z * 40))), [0.74, 0.3, 0.27], smoothstep(0.7, 0.85, noise(x * 70 + 5, y * 70, z * 70)) * 0.7), bone = [0.86, 0.8, 0.66];
@@ -36,7 +36,7 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 export class Gore {
   /** solid(x, y, z) = distance to the nearest wall. sound(name, options) plays something. */
   constructor(scene, lamp, solid, sound = () => {}) {
-    this.scene = scene; this.solid = solid; this.sound = sound; this.pieces = []; this.skin = actorMaterial(lamp); this.wet = actorMaterial(lamp, { roughness: 0.2 }); const O = [0, 1, 0, 1, 0, 0, 0, 0, 1, -1, 0, 0, 0, 0, -1, 0, -1, 0], oi = [0, 2, 1, 0, 1, 4, 0, 4, 3, 0, 3, 2, 5, 1, 2, 5, 4, 1, 5, 3, 4, 5, 2, 3];
+    this.scene = scene; this.solid = solid; this.sound = sound; this.pieces = []; this.skin = actorMaterial(lamp); this.down = actorMaterial(lamp, { down: true }); this.wet = actorMaterial(lamp, { roughness: 0.2 }); const O = [0, 1, 0, 1, 0, 0, 0, 0, 1, -1, 0, 0, 0, 0, -1, 0, -1, 0], oi = [0, 2, 1, 0, 1, 4, 0, 4, 3, 0, 3, 2, 5, 1, 2, 5, 4, 1, 5, 3, 4, 5, 2, 3];
     this.drops = new Swarm(scene, this.wet, O, O, oi, DROPS); this.d = Array.from({ length: DROPS }, () => ({ t: 0 })); this.nextDrop = 0;
     const rim = [0, 0, 0], rn = [0, 1, 0], ri = []; for (let i = 0; i < RIM; i++) { const a = (i / RIM) * 6.28319; rim.push(Math.sin(a), 0, Math.cos(a)); rn.push(0, 1, 0); ri.push(0, i + 1, ((i + 1) % RIM) + 1); } this.splats = new Swarm(scene, actorMaterial(lamp, { roughness: 0.2, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, depthWrite: false }), rim, rn, ri, SPLATS); this.s = Array.from({ length: SPLATS }, () => ({ t: 0 })); this.nextSplat = 0;
     const F = [], fn = [], fi = []; for (let k = 0; k < 2; k++) for (let i = 0; i <= 5; i++) for (const s of [-1, 0, 1]) { const u = i / 5; F.push(s * 0.17 * Math.sqrt(Math.sin(Math.min(u * 0.94 + 0.04, 1) * 3.14159)), 0.2 * u * u + (s ? 0.03 : 0) + k * 0.004, u - 0.5); fn.push(0, k ? 1 : -1, 0); } for (let k = 0; k < 2; k++) for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) { const a = k * 18 + i * 3 + j, b = a + 3; k ? fi.push(a, b, a + 1, a + 1, b, b + 1) : fi.push(a, a + 1, b, a + 1, b + 1, b); }
@@ -55,9 +55,9 @@ export class Gore {
 
   /** The separate parts of a torn bird, each in its own group, with its place relative to the eyes. */
   parts(avatar) {
-    if (!shapes) makeShapes(); const geo = avatar.geo, out = [], part = (c, r, list) => { const group = new THREE.Group(); for (const [g, m, p = [0, 0, 0], s = [1, 1, 1], turn = null] of list) { const q = new THREE.Mesh(g, m); q.castShadow = m === S && !group.children.length; q.receiveShadow = true; q.position.set(...p); q.scale.set(...s); if (turn) q.rotation.set(...turn); group.add(q); } out.push({ group, c, r }); }, S = this.skin, W = this.wet;
-    for (const s of [-1, 1]) part([s * 0.1, -0.34, 0.04], 0.12, [[half(geo.body, s), S, [-s * 0.1, 0.34, -0.04]], [shapes.side, W, [-s * 0.1, 0.0, -0.01], [-s, 1, 1]]]);
-    const hat = avatar.extras.filter(e => e.slot === 'head' || e.slot === 'face').map(e => [e.mesh.geometry, S, [0, -0.03, -0.02]]); part([0, 0.03, 0.02], 0.15, [[geo.head, S, [0, -0.03, -0.02]], [shapes.neck, W, [0, -0.155, 0]], ...hat, ...(avatar.leafShown === false ? [] : [[geo.leaf, S, [LEAF_PIVOT[0], LEAF_PIVOT[1] - 0.03, LEAF_PIVOT[2] - 0.02]]])]);
+    if (!shapes) makeShapes(); const geo = avatar.geo, out = [], part = (c, r, list) => { const group = new THREE.Group(); for (const [g, m, p = [0, 0, 0], s = [1, 1, 1], turn = null] of list) { const q = new THREE.Mesh(g, m); q.castShadow = m !== W && !group.children.length; q.receiveShadow = true; q.position.set(...p); q.scale.set(...s); if (turn) q.rotation.set(...turn); group.add(q); } out.push({ group, c, r }); }, S = this.skin, W = this.wet;
+    for (const s of [-1, 1]) part([s * 0.1, -0.34, 0.04], 0.12, [[half(geo.body, s), this.down, [-s * 0.1, 0.34, -0.04]], [shapes.side, W, [-s * 0.1, 0.0, -0.01], [-s, 1, 1]]]);
+    const hat = avatar.extras.filter(e => e.slot === 'head' || e.slot === 'face').map(e => [e.mesh.geometry, S, [0, -0.03, -0.02]]); part([0, 0.03, 0.02], 0.15, [[geo.head, this.down, [0, -0.03, -0.02]], [geo.face, S, [0, -0.03, -0.02]], [geo.jaw, S, [0, JAW_PIVOT[1] - 0.03, JAW_PIVOT[2] - 0.02], [1, 1, 1], [-0.45, 0, 0]], [shapes.neck, W, [0, -0.155, 0]], ...hat, ...(avatar.leafShown === false ? [] : [[geo.leaf, S, [LEAF_PIVOT[0], LEAF_PIVOT[1] - 0.03, LEAF_PIVOT[2] - 0.02]]])]);
     for (const s of [-1, 1]) { const k = [s, 1, 1]; part([s * 0.34, -0.3, 0], 0.075, [[geo.upper, S, [0, 0, ARM.upper], k], [geo.fore, S, [0, 0, 0], k], [geo.wrist, S, [0, 0, -ARM.fore - 0.05], k], [geo.flight, S, [0, 0, -ARM.fore - 0.08], k], [shapes.arm, W, [0, 0, ARM.upper + 0.01], [1, 1, 1], [-1.5708, 0, 0]]]); }
     for (let i = 0; i < 5; i++) part([rnd(-0.1, 0.1), -0.3, 0], 0.022, [[shapes.chunks[i % 3], W, [0, 0, 0], [1.3, 1.3, 1.3].map(v => v * rnd(0.7, 1.2))]]); return out;
   }

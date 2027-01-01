@@ -72,14 +72,20 @@ function makeHead() {
     return feathery(mix3(c, C.blush, freckle(x, y, z) * (1 - mask)), x, y, z);
   });
   const beakShape = (x, y, z) => {
-    const upper = smin(smin(ellipsoid(x, y, z, 0, -0.03, -0.165, 0.042, 0.037, 0.06), ellipsoid(x, y, z, 0, -0.045, -0.212, 0.027, 0.032, 0.035), 0.03), limb(x, y, z, [0, -0.055, -0.232], [0, -0.095, -0.226], 0.017, 0.006), 0.025);
-    return Math.min(upper, ellipsoid(x, y, z, 0, -0.082, -0.172, 0.028, 0.016, 0.042));
+    return smin(smin(ellipsoid(x, y, z, 0, -0.03, -0.165, 0.042, 0.037, 0.06), ellipsoid(x, y, z, 0, -0.045, -0.212, 0.027, 0.032, 0.035), 0.03), limb(x, y, z, [0, -0.055, -0.232], [0, -0.088, -0.23], 0.016, 0.005), 0.025);
   };
   const beak = paint(sculpt(beakShape, { min: [-0.07, -0.13, -0.28], max: [0.07, 0.03, -0.08] }, 0.0075), (x, y, z) =>
     mix3(C.beak, C.beakDark, Math.max(smoothstep(-0.06, -0.1, y), smoothstep(0.008, 0.003, Math.hypot(Math.abs(x) - 0.017, (y + 0.012), (z + 0.2) * 0.4)))));
   const stem = paint(sculpt((x, y, z) => smin(limb(x, y, z, [0, 0.19, 0.02], [0.012, 0.25, 0.028], 0.018, 0.011), limb(x, y, z, [0.012, 0.25, 0.028], [0.03, 0.272, 0.03], 0.011, 0.014), 0.01),
     { min: [-0.04, 0.16, -0.02], max: [0.07, 0.3, 0.07] }, 0.007), () => C.stem);
-  return merge([head, beak, stem, makeEye(-1), makeEye(1)]);
+  return { head, face: merge([beak, stem, makeEye(-1), makeEye(1)]) };
+}
+
+/** The lower half of the beak, with a tongue in a dark mouth. Origin at its hinge, so it can open and close as you talk. */
+export const JAW_PIVOT = [0, -0.074, -0.122];
+function makeJaw() {
+  const P = JAW_PIVOT, shell = (x, y, z) => { let d = smin(ellipsoid(x, y, z, 0, -0.084, -0.172, 0.033, 0.019, 0.05), ellipsoid(x, y, z, 0, -0.083, -0.14, 0.04, 0.021, 0.034), 0.02); return Math.max(d, -ellipsoid(x, y, z, 0, -0.07, -0.165, 0.026, 0.013, 0.045)); }, tongue = (x, y, z) => ellipsoid(x, y, z, 0, -0.0795, -0.168, 0.016, 0.0055, 0.034), gullet = (x, y, z) => ellipsoid(x, y, z, 0, -0.073, -0.137, 0.029, 0.011, 0.017);
+  return place(paint(sculpt((x, y, z) => Math.min(shell(x, y, z), tongue(x, y, z), gullet(x, y, z)), { min: [-0.055, -0.12, -0.235], max: [0.055, -0.045, -0.09] }, 0.0058), (x, y, z) => (gullet(x, y, z) < 0.002 ? [0.16, 0.03, 0.035] : tongue(x, y, z) < 0.002 ? [0.85, 0.36, 0.34] : mix3(C.beak, C.beakDark, smoothstep(-0.085, -0.103, y) * 0.6))), P.map(v => -v));
 }
 
 /** The single pear leaf. Origin at its base so it can sway. */
@@ -165,7 +171,7 @@ function makeWrist() {
 /** The long flight feathers. Origin at the hinge, so they can fold round a pear. */
 const makeFlightFeathers = () => merge(featherRow(9, { x: -0.022, y: -0.005, z: 0.03, angle: -0.1, length: 0.27, width: 0.029, droop: 0.022, from: C.green, to: C.deep, tip: C.butter }, { x: 0.02, y: 0.006, z: 0.085, angle: 1.15, length: 0.25, width: 0.036, droop: 0.02 }));
 
-export const makeBirdParts = () => ({ body: makeBody(), head: makeHead(), leaf: makeLeaf(), upper: makeArm(ARM.upper, false), fore: makeArm(ARM.fore, true), wrist: makeWrist(), flight: makeFlightFeathers() });
+export const makeBirdParts = () => ({ body: makeBody(), ...makeHead(), jaw: makeJaw(), leaf: makeLeaf(), upper: makeArm(ARM.upper, false), fore: makeArm(ARM.fore, true), wrist: makeWrist(), flight: makeFlightFeathers() });
 
 /** Throwable pear, and the same silhouette reused as a lantern. */
 export function makePear() {

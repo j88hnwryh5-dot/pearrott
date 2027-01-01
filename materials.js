@@ -89,13 +89,14 @@ export function worldMaterial({ grain = true, doubleSided = false, light = lante
     if (grain) {
       s.fragmentShader = inject(s.fragmentShader, 'color_fragment', `
       vec3 faceN = normalize(vFace), gw = grainWeights(faceN); float sort = floor(vKind + 0.02), gloss = clamp((vKind - sort) / 0.45, 0.0, 1.0), eyeDist = length(vEye);
-      vec3 gx = texture2D(grainMap, vSpot.zy * 0.45).rgb, gy = texture2D(grainMap, vSpot.xz * 0.45).rgb, gz = texture2D(grainMap, vSpot.xy * 0.45).rgb; float grain = gx.r * gw.x + gy.r * gw.y + gz.r * gw.z, tone = 1.0; vec3 bumped = faceN; float layer = floor(vSkin + 0.5); bool real = photoOn > 0.5 && layer > 0.5;
+      vec3 gx = texture2D(grainMap, vSpot.zy * 0.45).rgb, gy = texture2D(grainMap, vSpot.xz * 0.45).rgb, gz = texture2D(grainMap, vSpot.xy * 0.45).rgb; float grain = gx.r * gw.x + gy.r * gw.y + gz.r * gw.z, tone = 1.0; vec3 bumped = faceN; float layer = floor(vSkin + 0.5), puddle = 0.0; bool real = photoOn > 0.5 && layer > 0.5;
       if (!real || (sort > 0.5 && sort < 1.5) || (sort > 4.5 && sort < 5.5)) tone = pattern(vSpot, abs(faceN), sort, grain);
       if (real) { vec4 shot; if (layer > 19.5) { float green = smoothstep(1.12, 1.42, vColor.g / max(vColor.r, 0.001)); vec4 under = photo(vSpot, gw, layer > 20.5 ? 12.0 : 4.0); shot = green > 0.02 ? mix(under, photo(vSpot, gw, 6.0), green) : under; } else shot = photo(vSpot, gw, layer);
-        float far = smoothstep(6.0, 18.0, eyeDist); vec3 tint = mix(shot.rgb * 2.5, vec3(1.0), far * 0.35); diffuseColor.rgb *= layer > 10.5 && layer < 11.5 ? mix(vec3(1.0), tint, 0.8) : tint; tone *= 0.35 + shot.a * 1.3; gloss *= clamp(0.5 + shot.a, 0.4, 1.25); diffuseColor.rgb /= max(0.35 + shot.a * 1.3, 0.3) * 0.5 + 0.5; }
+        float far = smoothstep(6.0, 18.0, eyeDist); vec3 tint = mix(shot.rgb * 2.5, vec3(1.0), far * 0.35); diffuseColor.rgb *= layer > 10.5 && layer < 11.5 ? mix(vec3(1.0), tint, 0.8) : tint; puddle = layer > 19.5 ? smoothstep(0.56, 0.68, texture2D(grainMap, vSpot.xz * 0.055 + 0.31).r + (0.5 - shot.a) * 0.16) * smoothstep(0.9, 0.97, faceN.y) * (1.0 - smoothstep(1.12, 1.42, vColor.g / max(vColor.r, 0.001))) : 0.0; /* rain standing in the low places */ tone *= 0.35 + shot.a * 1.3; gloss *= clamp(0.5 + shot.a, 0.4, 1.25); diffuseColor.rgb /= max(0.35 + shot.a * 1.3, 0.3) * 0.5 + 0.5; }
       if (fineDetail > 0.5) {
         vec3 fine = texture2D(grainMap, (gw.y > 0.5 ? vSpot.xz : gw.x > gw.z ? vSpot.zy : vSpot.xy) * 2.3).rgb; float near = 1.0 - smoothstep(2.0, 9.0, eyeDist); diffuseColor.rgb *= 1.0 + (fine.r - 0.5) * 0.45 * near;
-        bumped = reliefNormal(vSpot, faceN, gw, gx - 0.5, gy - 0.5, gz - 0.5, fine - 0.5, tone, near, mix(0.95, 0.07, smoothstep(0.16, 0.6, gloss))); gloss *= clamp(0.45 + grain * 0.9, 0.0, 1.0) * smoothstep(0.3, 0.75, tone);
+        bumped = reliefNormal(vSpot, faceN, gw, gx - 0.5, gy - 0.5, gz - 0.5, fine - 0.5, tone * (real && (layer < 9.5 || layer > 10.5) ? 2.0 : 1.0), near, mix(0.95, 0.07, smoothstep(0.16, 0.6, gloss))); gloss *= clamp(0.45 + grain * 0.9, 0.0, 1.0) * smoothstep(0.3, 0.75, tone);
+        if (puddle > 0.01) { bumped = normalize(mix(bumped, faceN, puddle * 0.96)); gloss = mix(gloss, 0.97, puddle); diffuseColor.rgb *= 1.0 - puddle * 0.62; }
       }
       if (real && layer > 1.5 && layer < 3.5) diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.35, 0.5, 0.15)) * vec3(1.3, 0.96, 0.62), 0.55); /* aged wood is browner than it is red */ diffuseColor.rgb *= (real ? 0.88 + grain * 0.24 : 0.72 + grain * 0.56) * tone;`);
       s.fragmentShader = inject(s.fragmentShader, 'normal_fragment_maps', 'if (fineDetail > 0.5) normal = normalize((modelViewMatrix * vec4(bumped, 0.0)).xyz);');
@@ -133,18 +134,26 @@ let glowSkin = null;
 export const setGlow = (level, on) => { if (glowSkin) { glowSkin.opacity = 0.5 * level; glowSkin.visible = on; } };
 
 /** For things that move: the player and pears. Lit by whichever lantern is closest. */
-export function actorMaterial(lamp, options = {}) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, ...options });
+/** Small overlapping feathers, drawn in rows round the body: x = how light, y and z = how the surface tilts. */
+const DOWN = `varying vec3 vDown; vec3 downy(vec3 p) { float a = atan(p.x, -p.z - 0.02), v = p.y * 40.0 + sin(a * 3.0 + p.y * 9.0) * 0.22, left = 1.0; vec3 sum = vec3(0.0);
+  for (int i = 0; i < 2; i++) { float row = floor(v) + 1.0 - float(i), turn = a * 10.5 + mod(row, 2.0) * 0.5 + sin(row * 12.9) * 0.2, c = floor(turn), odd = fract(sin(c * 41.3 + row * 17.7) * 4375.5); vec2 q = vec2(turn - c - 0.5 + (odd - 0.5) * 0.12, v - row); float reach = 0.62 + odd * 0.33, d = length(vec2(q.x * 1.86, min(q.y, 0.0) / reach)), on = i == 1 ? left : left * (1.0 - smoothstep(0.84, 1.0, d)); float shaft = smoothstep(0.07, 0.0, abs(q.x)), barb = sin(abs(q.x) * 46.0 - q.y * 15.0);
+    sum += on * vec3((0.9 + (odd - 0.5) * 0.13) * (1.0 - 0.17 * smoothstep(0.55, 1.0, d)) + 0.06 * shaft + 0.035 * barb, q.x * 1.3, 0.25 - smoothstep(0.5, 1.0, d) * 0.7); left -= on; } return sum; }`;
+/** down = true: covered in small soft feathers (the birds' heads and bodies). */
+export function actorMaterial(lamp, { down = false, ...options } = {}) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: down ? 0.85 : 0.62, metalness: 0, ...options });
   m.onBeforeCompile = s => {
     s.uniforms.lampPos = lamp.position; s.uniforms.lampColor = lamp.color;
-    s.fragmentShader = inject(s.fragmentShader, 'common', FILM + 'uniform vec3 lampPos; uniform vec3 lampColor;'); s.fragmentShader = inject(s.fragmentShader, 'opaque_fragment', 'gl_FragColor.rgb = film(gl_FragColor.rgb);');
+    if (down) { s.vertexShader = inject(s.vertexShader, 'common', 'varying vec3 vDown;'); s.vertexShader = inject(s.vertexShader, 'begin_vertex', 'vDown = position;'); s.uniforms.fineDetail = fineDetail;
+      s.fragmentShader = inject(s.fragmentShader, 'color_fragment', 'float downNear = fineDetail * (1.0 - smoothstep(1.4, 4.0, length(vViewPosition))); vec3 plume = downNear > 0.01 ? downy(vDown) : vec3(1.0, 0.0, 0.0); diffuseColor.rgb *= mix(1.0, plume.x, downNear);');
+      s.fragmentShader = inject(s.fragmentShader, 'normal_fragment_maps', 'if (downNear > 0.01) { vec3 acrossV = normalize(cross(vec3(0.0, 1.0, 0.0), normal) + vec3(0.0001)); normal = normalize(normal + (acrossV * plume.y + cross(normal, acrossV) * -plume.z) * 0.26 * downNear); }'); }
+    s.fragmentShader = inject(s.fragmentShader, 'common', FILM + (down ? DOWN + 'uniform float fineDetail;' : '') + 'uniform vec3 lampPos; uniform vec3 lampColor;'); s.fragmentShader = inject(s.fragmentShader, 'opaque_fragment', 'gl_FragColor.rgb = film(gl_FragColor.rgb);');
     s.fragmentShader = inject(s.fragmentShader, 'lights_fragment_end', `
       vec3 toLamp = (viewMatrix * vec4(lampPos, 1.0)).xyz + vViewPosition; float lampDist = length(toLamp);
       reflectedLight.indirectDiffuse += diffuseColor.rgb * lampColor * max(dot(normal, toLamp / lampDist) * 0.85 + 0.15, 0.0) / (0.25 + lampDist * lampDist * 0.5);
       vec3 toMe = normalize(vViewPosition), lampHalf = normalize(toLamp / lampDist + toMe); float edgeOn = 1.0 - max(dot(normal, toMe), 0.0);
       reflectedLight.indirectDiffuse += lampColor * pow(max(dot(normal, lampHalf), 0.0), 38.0) * 0.16 / (0.25 + lampDist * lampDist * 0.5) + (diffuseColor.rgb * 0.5 + 0.02) * vec3(0.2, 0.32, 0.46) * edgeOn * edgeOn * edgeOn; // a glint from the lantern, and a cool edge that lifts it off the dark`);
   };
-  m.customProgramCacheKey = () => 'pearrot-actor';
+  m.customProgramCacheKey = () => 'pearrot-actor' + (down ? '-down' : '');
   return m;
 }
 

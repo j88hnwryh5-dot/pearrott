@@ -1,12 +1,11 @@
 // The hunter's look, built from the project's own concept drawing: a cracked skull with
 // jagged jaws, a body half torn skin and half bare ribs, rags instead of legs, one arm
 // ending in a blade and the other in long bony claws. Half old machine, half flesh: the bare
-// side is a steel ribcage with a pump for a heart, and the eyes are human. It hauls itself along on its arms.
+// side is a steel ribcage with a pump for a heart, and where its eyes should be there is nothing. It hauls itself along on its arms.
 // It faces -Z. +X is its blade side, -X its ribs and claw side.
 import { smin, limb, ellipsoid, ball, noise, mix3, smoothstep, clamp } from './math.js';
 import { sculpt, paint, lathe, merge } from './sculpt.js';
 import { toGeometry, worldMaterial } from './materials.js';
-import { glowTexture } from './sky.js';
 
 const BONE = [0.35, 0.325, 0.285], OLD = [0.19, 0.165, 0.145], INK = [0.2, 0.022, 0.022], SKIN = [0.18, 0.14, 0.128], DARK = [0.045, 0.012, 0.012], STEEL = [0.2, 0.215, 0.225], RUST = [0.24, 0.1, 0.045];
 const UPPER = 0.78, FORE = 0.78, BLADE = 0.74, HAND = 0.5;
@@ -16,7 +15,7 @@ const hyp = Math.hypot;
 export function finish(mesh, painter, glow = () => 0) {
   paint(mesh, painter); mesh.bake = new Float32Array((mesh.pos.length / 3) * 4);
   for (let i = 0; i < mesh.pos.length / 3; i++) { const g = glow(mesh.pos[i * 3], mesh.pos[i * 3 + 1], mesh.pos[i * 3 + 2]); mesh.bake.set([0.07 + g * 5, 0.07 + g * 1.5, 0.08 + g * 0.8, 1 - g], i * 4); }
-  const n = mesh.pos.length / 3; mesh.kind = new Float32Array(n).fill(0.55 * 0.45); mesh.skin = new Float32Array(n).fill(10); // damp, leathery
+  const n = mesh.pos.length / 3; mesh.kind = Float32Array.from({ length: n }, (_, i) => (mesh.col[i * 3] + mesh.col[i * 3 + 1] + mesh.col[i * 3 + 2] < 0.012 ? 0 : 0.55 * 0.45)); /* deep hollows never glint */ mesh.skin = new Float32Array(n).fill(10); // damp, leathery
   return mesh;
 }
 /** Old bone with red scratched into it, like the pen strokes of the drawing. */
@@ -38,12 +37,6 @@ const arc = (i, n) => { const a = ((i / (n - 1)) * 2 - 1) * 1.05; return [Math.s
 
 // ---- Head. Origin is the middle of the skull; the jaw hinges separately. ----
 const CRACK = [[0.02, 0.235, -0.02], [0.05, 0.19, -0.12], [0.035, 0.14, -0.155], [0.085, 0.1, -0.16]];
-const EYE = [0.08, 0.034, -0.118], EYE_SIZE = 0.0345;
-/** Torn lids, half closed over the eye. Fixed to the skull while the eye turns underneath. */
-function makeLids() {
-  return [-1, 1].map(s => { const c = [s * EYE[0], EYE[1] + (s < 0 ? 0.006 : 0), EYE[2]], f = (x, y, z) => { const r = hyp(x - c[0], y - c[1], z - c[2]), rag = (noise(x * 120, 3, z * 120) - 0.5) * 0.008, tilt = (x - c[0]) * s * 0.36, top = y - c[1] - 0.0095 - tilt + rag, low = -(y - c[1]) - 0.0185 + rag; return Math.max(Math.abs(r - EYE_SIZE - 0.0055) - 0.0034, -Math.max(top, low), z - c[2] - 0.012); };
-    return finish(sculpt(f, { min: c.map(v => v - 0.05), max: c.map(v => v + 0.05) }, 0.0042), (x, y, z) => mix3([0.17, 0.075, 0.062], [0.07, 0.016, 0.016], noise(x * 90, y * 40, z * 90))); });
-}
 /** Rows of razor teeth, each tucked behind the last. way: -1 hangs down, 1 stands up. */
 export function toothRows(rows, way) { const list = []; rows.forEach(([n, scale, y, long, back], k) => { for (let i = 0; i < n; i++) { const [x, z] = arc(i + (k % 2) * 0.5, n + (k % 2)), l = long * [0.75, 1, 0.68, 0.95, 0.62][(i + k) % 5]; list.push([[x * scale, y, z * scale + back], [x * scale * 0.97, y + way * l, z * scale + back + way * 0.004]]); } }); return list; }
 function makeSkull() {
@@ -51,7 +44,7 @@ function makeSkull() {
   const plate = (x, y, z) => Math.max(ellipsoid(x, y, z, 0, 0.075, 0.025, 0.186, 0.173, 0.208), 0.045 - x, 0.085 - y - z * 0.25, -ellipsoid(x, y, z, 0, 0.075, 0.025, 0.165, 0.15, 0.187)); // a steel patch bolted over half the dome
   const bolts = (x, y, z) => { let d = 9; for (const [a, b, c] of [[0.07, 0.205, -0.085], [0.135, 0.145, -0.085], [0.06, 0.24, 0.03], [0.15, 0.155, 0.03], [0.17, 0.11, -0.02]]) d = Math.min(d, ball(x, y, z, a, b, c, 0.0125)); return d; };
   const crack = (x, y, z) => { let d = 9; for (let i = 0; i < 3; i++) d = Math.min(d, limb(x, y, z, CRACK[i], CRACK[i + 1], 0.007, 0.007)); return d; };
-  const socket = (x, y, z) => { const ax = Math.abs(x); return ellipsoid(x, y, z, x < 0 ? -0.08 : 0.08, 0.035 + (x < 0 ? 0.008 : 0), -0.165, 0.052 + (x < 0 ? 0 : 0.008), 0.056 - ax * 0.05, 0.085); };
+  const socket = (x, y, z) => { const ax = Math.abs(x); return ellipsoid(x, y, z, x < 0 ? -0.08 : 0.08, 0.035 + (x < 0 ? 0.008 : 0), -0.16, 0.055 + (x < 0 ? 0 : 0.01), 0.061 - ax * 0.05, 0.12); };
   const nose = (x, y, z) => limb(Math.abs(x), y, z, [0.006, -0.015, -0.17], [0.019, -0.055, -0.185], 0.008, 0.015);
   const throat = (x, y, z) => ellipsoid(x, y, z, 0, -0.16, 0.03, 0.125, 0.135, 0.035); // darkness behind the teeth
   const shape = (x, y, z) => {
@@ -62,7 +55,7 @@ function makeSkull() {
     d = Math.max(d, -socket(x, y, z), -nose(x, y, z), -crack(x, y, z)); d = Math.max(d, -ellipsoid(x, y, z, 0, -0.16, -0.04, 0.095, 0.1, 0.1));
     return Math.min(d, throat(x, y, z), plate(x, y, z), bolts(x, y, z));
   };
-  return merge([blades(upper), ...makeLids(), finish(sculpt(shape, { min: [-0.23, -0.32, -0.25], max: [0.23, 0.28, 0.27] }, 0.0122), (x, y, z) => {
+  return merge([blades(upper), finish(sculpt(shape, { min: [-0.23, -0.32, -0.25], max: [0.23, 0.28, 0.27] }, 0.0122), (x, y, z) => {
     if (plate(x, y, z) < 0.006 || bolts(x, y, z) < 0.006) return steel(x, y, z, smoothstep(0.02, 0, bolts(x, y, z))); if (throat(x, y, z) < 0.006) return DARK; if (y < -0.11) return bone(x, y, z, smoothstep(-0.15, -0.1, y) * 0.75);
     const hollow = Math.max(smoothstep(0.016, 0, socket(x, y, z)), smoothstep(0.012, 0, nose(x, y, z))), c = bone(x, y, z, smoothstep(0.022, 0.004, crack(x, y, z)) + smoothstep(0.045, 0.012, socket(x, y, z)) * 0.5); return mix3(c, DARK, hollow);
   })]);
@@ -146,7 +139,7 @@ function makeClaw() {
   return finish(sculpt(f, { min: [-0.17, -0.06, -HAND], max: [0.19, 0.08, 0.06] }, 0.0105), (x, y, z) => bone(x, y, z, smoothstep(-0.27, -0.42, z) * 0.9 + smoothstep(0.03, 0.012, Math.abs(z + 0.1)) * 0.5));
 }
 
-export const hunterParts = () => ({ skull: makeSkull(), jaw: makeJaw(), torso: makeTorso(), rags: makeRags(), neck: makeNeck(), fleshUpper: makeBone(UPPER, true), fleshFore: makeBone(FORE, true), boneUpper: makeRam(UPPER), boneFore: makeRam(FORE), eye: makeEyeball(EYE_SIZE), blade: makeBlade(), claw: makeClaw() });
+export const hunterParts = () => ({ skull: makeSkull(), jaw: makeJaw(), torso: makeTorso(), rags: makeRags(), neck: makeNeck(), fleshUpper: makeBone(UPPER, true), fleshFore: makeBone(FORE, true), boneUpper: makeRam(UPPER), boneFore: makeRam(FORE), blade: makeBlade(), claw: makeClaw() });
 
 let built = null;
 export class HunterBody {
@@ -155,11 +148,9 @@ export class HunterBody {
     const skin = worldMaterial({ light: { value: 1 } }), close = worldMaterial({ light: { value: 2.6 } }); this.skin = skin;
     close.transparent = true; close.fog = false; this.close = close; /* jumpscare skin: drawn over the darkness, lit from within */ this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group);
     const add = k => { const m = new THREE.Mesh(geo[k], skin); m.castShadow = true; m.frustumCulled = false; this.group.add(m); return m; };
-    this.head = add('skull'); this.jaw = add('jaw'); this.torso = add('torso'); this.rags = add('rags'); this.neck = add('neck'); this.eyes = [add('eye'), add('eye')];
+    this.head = add('skull'); this.jaw = add('jaw'); this.torso = add('torso'); this.rags = add('rags'); this.neck = add('neck');
     // Order matches hunter.feet: first the blade arm (+X), then the clawed arm (-X).
     this.arms = [{ side: 1, upper: add('fleshUpper'), fore: add('fleshFore'), end: add('blade'), length: BLADE, reach: 0 }, { side: -1, upper: add('boneUpper'), fore: add('boneFore'), end: add('claw'), length: HAND * 0.93, reach: 0 }];
-    const glow = glowTexture([[0, 'rgba(255,225,205,.2)'], [0.3, 'rgba(255,190,170,.06)'], [1, 'rgba(255,20,10,0)']]); // two wet glints in the mist before you see the rest
-    this.halo = [-1, 1].map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); s.scale.setScalar(0.26); this.group.add(s); return s; });
     this.v = Array.from({ length: 12 }, () => new THREE.Vector3()); this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.time = 0; this.open = 0.1; this.swing = [0, 0]; this.twitch = 0; this.pain = 0; this.scaring = false;
   }
 
@@ -177,8 +168,7 @@ export class HunterBody {
     if (!held && (this.pain -= dt) < 0) { this.pain = 0.5 + ((T * 7.3) % 1) * 2.4; this.twitch = (((T * 13.7) % 1) - 0.5) * (hunting ? 0.9 : 0.5); }
     if (idle === 'crack') this.twitch += (Math.sin(Math.min(h.idle.t, 1.2) * 2.6) * 2.6 - this.twitch) * (1 - Math.exp(-7 * dt)); if (idle === 'listen') this.twitch += (0.75 * Math.sign(Math.sin(T * 1.6)) - this.twitch) * (1 - Math.exp(-5 * dt)); if (idle === 'twitch' && !held) this.twitch = Math.sin(T * 29) * 0.5; // its neck turns much further than a neck should
     const scan = h.yaw + Math.sin(T * (idle === 'peer' ? 2.6 : 0.7)) * 0.8, low = idle === 'sniff' ? 1.6 + Math.sin(T * 11) * 0.12 : idle === 'peer' ? 0.9 : 0.3, look = hunting || h.sees ? player : [h.head[0] - Math.sin(scan), h.head[1] - low, h.head[2] - Math.cos(scan)];
-    this.open += ((fury > 0 ? 1 : fury < 0 ? 0.1 : idle === 'twitch' ? 0.5 + Math.sin(T * 31) * 0.3 : hunting ? 0.62 + Math.sin(T * 9) * 0.07 : 0.3 + Math.max(0, Math.sin(T * 1.1)) * 0.14) - this.open) * (1 - Math.exp(-9 * dt)); this.face(h.head, look, this.twitch, 1 - Math.exp(-9 * dt), this.open);
-    this.stare(hunting || h.sees ? player : look, dt, held);
+    this.open += ((h.state === 'talk' ? 0.12 + h.mouth * 0.85 : fury > 0 ? 1 : fury < 0 ? 0.1 : idle === 'twitch' ? 0.5 + Math.sin(T * 31) * 0.3 : hunting ? 0.62 + Math.sin(T * 9) * 0.07 : 0.3 + Math.max(0, Math.sin(T * 1.1)) * 0.14) - this.open) * (1 - Math.exp(-9 * dt)); this.face(h.head, look, this.twitch, 1 - Math.exp(-9 * dt), this.open);
     a.set(0, 0.42, 0.1).applyQuaternion(this.torso.quaternion).add(this.torso.position); b.set(0, -0.07, 0.09).applyQuaternion(this.head.quaternion).add(this.head.position); this.aim(this.neck, a, b, NECK, pole.set(s, 0.4, c), x, y, z);
 
     this.arms.forEach((arm, i) => {
@@ -197,18 +187,11 @@ export class HunterBody {
     const d = this.v[11]; d.set(look[0] - at[0], look[1] - at[1], look[2] - at[2]); const yaw = Math.atan2(-d.x, -d.z), pitch = clamp(Math.atan2(d.y, hyp(d.x, d.z)), -0.9, 0.9);
     this.head.position.set(...at); this.head.quaternion.slerp(this.q.setFromEuler(this.e.set(pitch, yaw, tilt)), ease);
     this.jaw.position.copy(d.set(JAW_HINGE[0], JAW_HINGE[1] - open * 0.09, JAW_HINGE[2] - open * 0.03).applyQuaternion(this.head.quaternion).add(this.head.position)); this.jaw.quaternion.copy(this.head.quaternion).multiply(this.q.setFromAxisAngle(d.set(1, 0, 0), -open));
-    this.halo.forEach((s, i) => s.position.copy(d.set((i ? 1 : -1) * EYE[0], EYE[1], EYE[2] - 0.06).applyQuaternion(this.head.quaternion).add(this.head.position)));
-  }
-
-  /** Human eyes roll in their sockets and lock on to you a moment before the head does. */
-  stare(at, dt, still = false) {
-    this.eyes.forEach((eye, i) => { const d = this.v[11]; eye.position.copy(d.set((i ? 1 : -1) * EYE[0], EYE[1] + (i ? 0 : 0.006), EYE[2]).applyQuaternion(this.head.quaternion).add(this.head.position)); d.set(at[0], at[1], at[2]).sub(eye.position); const yaw = Math.atan2(-d.x, -d.z), pitch = Math.atan2(d.y, hyp(d.x, d.z)), odd = still ? 0 : Math.sin(this.time * (i ? 3.1 : 2.3)) * 0.05; eye.quaternion.slerp(this.q.setFromEuler(this.e.set(pitch + odd, yaw + odd * (i ? 1 : -1), 0)), 1 - Math.exp(-22 * dt)); });
   }
 
   dress(scare) { // swaps between walking about and the jumpscare
-    const shown = [this.head, this.jaw, this.neck, ...this.eyes, this.arms[1].fore, this.arms[1].end]; if (scare === this.scaring) return; this.scaring = scare;
-    for (const m of this.group.children) { if (!m.geometry || m.isSprite || this.halo.includes(m)) continue; m.material = scare && shown.includes(m) ? this.close : this.skin; m.visible = !scare || shown.includes(m); m.renderOrder = scare ? 57 : 0; m.castShadow = !scare; }
-    this.halo.forEach(h => { h.visible = !scare; });
+    const shown = [this.head, this.jaw, this.neck, this.arms[1].fore, this.arms[1].end]; if (scare === this.scaring) return; this.scaring = scare;
+    for (const m of this.group.children) { if (!m.geometry) continue; m.material = scare && shown.includes(m) ? this.close : this.skin; m.visible = !scare || shown.includes(m); m.renderOrder = scare ? 57 : 0; m.castShadow = !scare; }
   }
 
   /**
@@ -220,7 +203,6 @@ export class HunterBody {
     const rush = 1 - Math.pow(1 - clamp(t / 0.22, 0, 1), 3), shake = clamp((t - 0.15) * 6, 0, 1) * 0.014, j = k => Math.sin(t * k) * shake;
     view(a, j(150), -0.5 * (1 - rush) - 0.02 + j(173), -(1.5 - 1.02 * rush) + 0.09 * clamp((t - 0.6) * 2.5, 0, 1)); // ends right in your face
     this.face([a.x, a.y, a.z], [eye.x, eye.y, eye.z], 0.3 * (1 - rush) + 0.1 + j(97) * 4, 1, 0.15 + 0.85 * clamp((t - 0.1) / 0.25, 0, 1));
-    this.stare([eye.x, eye.y, eye.z], 1);
     view(b, 0, -1.25, -(1.7 - 0.7 * rush)); this.aim(this.neck, b, d.set(0, -0.07, 0.09).applyQuaternion(this.head.quaternion).add(this.head.position), NECK, pole.set(0, 0, 1).applyQuaternion(q), x, y, z);
     const g = clamp((t - 0.12) / 0.3, 0, 1), close = g * g * (3 - 2 * g); // the hand
     const arm = this.arms[1]; view(wrist, 0.72 - 0.3 * close, -0.5 + 0.26 * close, -0.72 + 0.16 * close); view(tip, 0.6 - 0.46 * close, -0.18 + 0.3 * close + j(120), -0.58 + 0.17 * close); this.aim(arm.end, wrist, tip, arm.length, pole.set(0, 0, 1).applyQuaternion(q), x, y, z);

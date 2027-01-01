@@ -4,6 +4,7 @@
 import { MapKit } from './mapkit.js';
 import { MAP_NAMES, makeMap, MOON } from './level.js';
 import { clamp, smoothstep } from './math.js';
+import { reach } from './map-more.js';
 
 export const HUB = 7.2, HALL = 1.1, TALL = 2.5;
 // turn = which way round the lobby (degrees), hall = length of its tunnel. Worked out so that nothing overlaps.
@@ -20,7 +21,7 @@ export class World {
   constructor(maps = {}) {
     this.zones = ZONES.map((id, index) => {
       const map = maps[id] || makeMap(id), [turn, hall] = PLACES[id], a = rad(turn), c = Math.cos(a), s = Math.sin(a), [gx, gz] = map.gate, end = HUB + hall, [ex, ez] = from(turn, end);
-      return { id, index, map, name: MAP_NAMES[id], turn, yaw: a, c, s, end, at: [ex - (gx * c + gz * s), ez - (-gx * s + gz * c)], size: SIZE[id], dir: from(turn, 1), gate: [ex, ez], open: true };
+      return { id, index, map, name: MAP_NAMES[id], turn, yaw: a, c, s, end, at: [ex - (gx * c + gz * s), ez - (-gx * s + gz * c)], size: SIZE[id], long: map.long || 0, dir: from(turn, 1), gate: [ex, ez], open: true };
     });
     this.hub = this.makeHub(); this.lanterns = [...this.hub.lanterns.map(l => ({ p: l.p, power: l.power }))]; for (const z of this.zones) for (const l of z.map.lanterns) this.lanterns.push({ p: this.toWorld(z, l.p), power: l.power });
     this.solid = this.solid.bind(this);
@@ -35,11 +36,11 @@ export class World {
   solid(x, y, z) {
     let best = -1; const r = Math.hypot(x, z);
     if (r < HUB + 26) { let free = r < HUB + 2 ? Math.min(HUB - 0.15 - r, 5.6 - y, y) : -1; for (const q of this.zones) { const u = x * q.dir[0] + z * q.dir[1]; if (u < HUB - 1 || u > q.end + 1.8) continue; const v = Math.abs(x * q.dir[1] - z * q.dir[0]); if (v > HALL + 1) continue; free = Math.max(free, Math.min(HALL - v, y, TALL - y, u - HUB + 0.9, (q.open ? q.end + 1.6 : q.end - 0.5) - u)); } if (free > best) best = Math.min(free, this.hub.distance(x, y, z)); }
-    for (const q of this.zones) { if (!q.open) continue; const dx = x - q.at[0], dz = z - q.at[1]; if (dx * dx + dz * dz > q.size * q.size) continue; const d = q.map.solid(dx * q.c - dz * q.s, y, dx * q.s + dz * q.c); if (d > best) best = d; } return best;
+    for (const q of this.zones) { if (!q.open) continue; const dx = x - q.at[0], dz = z - q.at[1], lx = dx * q.c - dz * q.s, lz = dx * q.s + dz * q.c; if (reach(lx, lz, q.long) > q.size) continue; const d = q.map.solid(lx, y, lz); if (d > best) best = d; } return best;
   }
 
   /** Which area is this point in? Returns the zone, or null for the lobby and its tunnels. */
-  zoneAt(p) { for (const q of this.zones) { const u = p[0] * q.dir[0] + p[2] * q.dir[1], v = Math.abs(p[0] * q.dir[1] - p[2] * q.dir[0]); if (v < HALL + 0.3 && u < q.end + 0.4 && u > 0) continue; if ((p[0] - q.at[0]) ** 2 + (p[2] - q.at[1]) ** 2 < q.size * q.size && Math.hypot(p[0], p[2]) > HUB + 1) return q; } return null; }
+  zoneAt(p) { for (const q of this.zones) { const u = p[0] * q.dir[0] + p[2] * q.dir[1], v = Math.abs(p[0] * q.dir[1] - p[2] * q.dir[0]); if (v < HALL + 0.3 && u < q.end + 0.4 && u > 0) continue; if (this.inside(q, p) && Math.hypot(p[0], p[2]) > HUB + 1) return q; } return null; }
   /** How far along a tunnel: { zone, t } with t = 0 at the lobby and 1 at the area. */
   hallAt(p) { for (const q of this.zones) { const u = p[0] * q.dir[0] + p[2] * q.dir[1], v = Math.abs(p[0] * q.dir[1] - p[2] * q.dir[0]); if (u > HUB - 0.5 && u < q.end + 0.5 && v < HALL + 0.3) return { zone: q, t: clamp((u - HUB) / (q.end - HUB), 0, 1) }; } return null; }
 
@@ -49,7 +50,9 @@ export class World {
     const hall = this.hallAt(p); if (!hall) return hub; const t = smoothstep(0.25, 1, hall.t), b = of(hall.zone), mix = k => hub[k] + (b[k] - hub[k]) * t; return { outside: mix('outside'), ambient: mix('ambient'), fog: mix('fog'), ceiling: 2.4 };
   }
   /** Should this area be drawn? Only when you are in it or could see into it. */
-  visible(q, p) { return Math.hypot(p[0] - q.gate[0], p[2] - q.gate[1]) < 17 || (p[0] - q.at[0]) ** 2 + (p[2] - q.at[1]) ** 2 < q.size * q.size; }
+  visible(q, p) { return Math.hypot(p[0] - q.gate[0], p[2] - q.gate[1]) < 17 || this.inside(q, p); }
+  /** Is a point within an area's grounds, or `more` metres outside them? */
+  inside(q, p, more = 0) { const l = this.toLocal(q, p); return reach(l[0], l[2], q.long) < q.size + more; }
 
   /** The lobby: the inside of a huge hollow pear tree. */
   makeHub() {

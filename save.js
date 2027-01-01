@@ -19,7 +19,7 @@ const madeUp = () => Array.from({ length: 16 }, () => 'abcdefghijklmnopqrstuvwxy
 const fresh = () => ({ name: 'PEAR' + (1000 + Math.floor(Math.random() * 9000)), colour: [4, 6, 2], coins: 200, owned: ['leaf'], worn: { head: 'leaf' }, form: 'hunter', day: 0, mods: false, key: '', device: madeUp(), bans: [], settings: { turn: 'snap', turnAmount: 4, volume: 8, jumpscare: true, narrow: true, level: 'normal', which: 'both', graphics: 'high', voice: 0, gore: true }, stats: { escapes: 0, caught: 0, hits: 0, metres: 0 } });
 
 export class Save {
-  constructor(store = globalThis.localStorage) { this.store = store; this.working = true; this.data = this.load(); this.write(); this.dirty = false; this.wait = 0; this.news = []; this.daily(); }
+  constructor(store = globalThis.localStorage) { this.store = store; this.working = true; this.data = this.load(); this.write(); this.dirty = false; this.wait = 0; this.news = []; this.fresh = []; this.daily(); }
   load() {
     const d = fresh(); try { const raw = JSON.parse(this.store.getItem(KEY)); if (!raw) return d; // every field is checked, so a damaged save can never break the game
       d.name = cleanName(raw.name) || d.name; d.colour = cleanColour(raw.colour); d.coins = clamp(Math.floor(+raw.coins) || 0, 0, 1e7); d.owned = ['leaf', ...new Set((raw.owned || []).filter(i => byId[i] && i !== 'leaf'))]; const w = cleanWear(raw.worn); d.worn = {}; for (const s in w) if (d.owned.includes(w[s])) d.worn[s] = w[s]; if (!d.worn.head) d.worn.head = 'leaf'; d.day = +raw.day || 0; d.key = isOwnerKey(raw.key) ? raw.key : ''; d.mods = raw.mods === true && !!d.key; /* older saves: type the code once more */ if (/^[a-z0-9]{16}$/.test(raw.device)) d.device = raw.device; d.bans = (Array.isArray(raw.bans) ? raw.bans : []).filter(b => b && /^[a-z0-9]{16}$/.test(b.d)).slice(0, 60).map(b => ({ d: b.d, n: cleanName(b.n) || 'PEAR' })); d.form = cleanForm(raw.form); if (d.form !== 'hunter' && !d.owned.includes(d.form)) d.form = 'hunter';
@@ -29,7 +29,7 @@ export class Save {
   /** Saves small changes every few seconds; important ones are written at once. */
   update(dt) { if (this.dirty && (this.wait += dt) > 5) this.write(); }
 
-  earn(n, why) { this.data.coins = Math.min(this.data.coins + n, 1e7); this.news.push({ n, why }); this.dirty = true; }
+  earn(n, why) { this.data.coins = Math.min(this.data.coins + n, 1e7); this.news.push({ n, why }); this.fresh.push({ n, why }); this.dirty = true; }
   /** A present the first time you play each day. */
   daily(now = Date.now()) { const today = Math.floor(now / DAY); if (today > this.data.day) { this.data.day = today; this.earn(100, 'DAILY GIFT'); this.write(); return true; } return false; }
   owns(id) { return id === 'hunter' || this.data.owned.includes(id); }

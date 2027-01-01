@@ -32,6 +32,8 @@ import { PuppetHunter, PuppetMimic, packHunter, packMimic } from './puppets.js';
 const $ = id => document.getElementById(id), DEBUG = new URLSearchParams(location.search).has('debug');
 const fail = e => { console.error(e); $('status').textContent = 'Something went wrong: ' + (e && e.message ? e.message : e); $('loader').classList.add('error'); $('loader').hidden = false; };
 addEventListener('error', e => fail(e.error || e.message)); addEventListener('unhandledrejection', e => fail(e.reason));
+/** A line under each place's name as you walk in. */
+const PLACE = { orchard: 'IT WAS BEAUTIFUL ONCE', circus: 'THE SHOW NEVER ENDED', pizzeria: 'SOMEBODY IS STILL COOKING', mansion: 'NOBODY HAS LEFT SINCE 1911', forest: 'STAY NEAR THE LAMPS', carnival: 'THE RIDES STILL TURN AT NIGHT', caves: 'SOMETHING IS BREATHING DOWN HERE' };
 const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 AFRAME.registerComponent('pearrot-game', {
@@ -83,13 +85,14 @@ AFRAME.registerComponent('pearrot-game', {
   /** An area has been built: put it in the world and open its tunnel. */
   place({ id, made, nav }) {
     const z = this.world.zones.find(q => q.id === id), group = z ? this.groups[z.index] : this.hubGroup, fixed = (mesh, material) => { const m = new THREE.Mesh(toGeometry(mesh), material); m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m); return m; };
-    made.tiles.forEach(t => fixed(t, this.ground)); if (made.grass) { const m = fixed(made.grass, this.blades); m.visible = (this.quality || 0) < 4; this.grasses.push(m); } fixed(made.lanterns, this.blades); const lamps = (z ? z.map : this.world.hub).lanterns; if (lamps.length) group.add(makeGlows(lamps)); if (!z) return;
+    const tiles = made.tiles.map(t => fixed(t, this.ground)); if (z) z.tiles = tiles.map((m, i) => { const p = made.tiles[i].pos, lo = [1e9, 0, 1e9], hi = [-1e9, 0, -1e9]; for (let k = 0; k < p.length; k += 3) for (const a of [0, 2]) { lo[a] = Math.min(lo[a], p[k + a]); hi[a] = Math.max(hi[a], p[k + a]); } return { m, r: Math.hypot(hi[0] - lo[0], hi[2] - lo[2]) / 2, at: this.world.toWorld(z, [(lo[0] + hi[0]) / 2, 0, (lo[2] + hi[2]) / 2]) }; }); if (made.grass) { const m = fixed(made.grass, this.blades); m.visible = (this.quality || 0) < 4; this.grasses.push(m); } fixed(made.lanterns, this.blades); const lamps = (z ? z.map : this.world.hub).lanterns; if (lamps.length) group.add(makeGlows(lamps)); if (!z) return;
     if (z.map.water) this.flows.push(addWater(group, z.map.water, z.map.lanterns, lanternLight)); const n = Object.assign(Object.create(Nav.prototype), nav); z.map.getNav = () => n; z.open = true; if (this.pears) this.wakePears(z); if (this.doors && this.doors[z.index]) this.doors[z.index].visible = false;
   },
   wakePears(z) { this.pears.list.forEach((p, i) => { if (this.pearZone[i] === z.index) p.still = 0; }); },
 
   /** Name boards over the tunnels, and a shutter across any that are still being built. */
   signs() {
+    const t = new Board(this.hubGroup, { deg: 1.4, r: HUB - 0.85, y: 3.5, w: 2.5, h: 0.62, px: 420, clear: true }); t.draw = (g, k) => { g.clearRect(0, 0, 9999, 9999); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 ${0.5 * k}px ui-rounded, system-ui, sans-serif`; g.lineJoin = 'round'; g.lineWidth = 0.05 * k; g.strokeStyle = '#150d08'; g.strokeText('PEARROT', 1.25 * k, 0.33 * k, 2.4 * k); g.fillStyle = '#c9e07c'; g.fillText('PEARROT', 1.25 * k, 0.33 * k, 2.4 * k); }; t.paint();
     this.doors = this.world.zones.map(z => {
       const s = new Board(this.hubGroup, { deg: z.turn, r: HUB - 0.3, y: 2.86, w: 1.8, h: 0.38, px: 300 }); s.draw = (g, k) => { g.fillStyle = '#1a120c'; g.fillRect(0, 0, 999, 999); g.fillStyle = '#f3c77c'; g.font = `800 ${0.23 * k}px ui-rounded, system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(z.name.toUpperCase(), 0.9 * k, 0.2 * k); }; s.paint();
       const d = new Board(this.hubGroup, { deg: z.turn, r: z.end - 0.45, y: 1.25, w: 2.2, h: 2.5, px: 200 }); d.draw = (g, k) => { g.fillStyle = '#2a211a'; g.fillRect(0, 0, 999, 999); g.fillStyle = '#1a140f'; for (let y = 0; y < 2.5; y += 0.25) g.fillRect(0, y * k, 999, 0.02 * k); g.fillStyle = '#f3c77c'; g.font = `800 ${0.2 * k}px ui-rounded, system-ui, sans-serif`; g.textAlign = 'center'; g.fillText('OPENING SOON', 1.1 * k, 1.2 * k); }; d.paint(); d.mesh.visible = !z.open; return d.mesh; });
@@ -151,12 +154,14 @@ AFRAME.registerComponent('pearrot-game', {
   /** Copies physics results onto everything you can see. */
   present(dt, hands) {
     const b = this.body, pose = this.pose, world = this.world, yaw = this.q.setFromAxisAngle(this.axis.set(0, 1, 0), b.yaw); this.rig.position.set(...b.rig); this.rig.rotation.set(0, b.yaw, 0);
-    pose.headQuat.premultiply(yaw); pose.head = b.head; pose.velocity = b.velocity; pose.glide = b.flight.glide; const beat = b.flight.power;
+    pose.headQuat.premultiply(yaw); pose.head = b.head; pose.velocity = b.velocity; pose.glide = b.flight.glide; pose.mouth = Math.max(this.voice.own, this.modes.gasp(this.modes.me)); const beat = b.flight.power;
     pose.hands.forEach((h, i) => { h.visible = b.hands[i].active; h.pos = b.hands[i].pos; h.touching = b.hands[i].touching; h.normal = b.hands[i].normal; h.quat.copy(hands[i].quat).premultiply(yaw); h.grip = hands[i].grip; });
     // Where are you? That decides the light, the mist, how high you can fly and what is worth drawing.
     const lit = this.mods.get('bright'), air = this.modes.air(world.air(b.head)); if (lit) { air.ambient = Math.max(air.ambient, 3.4); air.fog *= 0.35; } const near = world.zones.map(z => z.open && world.visible(z, b.head)), outdoor = world.zones.find((z, i) => near[i] && !z.map.indoor); b.flight.s.ceiling = air.ceiling; this.sky.setAir(air, !!outdoor); this.groups.forEach((g, i) => { g.visible = near[i]; }); this.hubGroup.visible = Math.hypot(b.head[0], b.head[2]) < HUB + 26 && (!this.zone || gap(b.head, [this.zone.gate[0], 1, this.zone.gate[1]]) < 20);
-    this.horizon.visible = !!outdoor; if (outdoor && this.horizonAt !== outdoor) { this.horizonAt = outdoor; const k = outdoor.map.radius ? (outdoor.map.radius + 9) / 21 : 1; this.horizon.scale.set(k, 1, k); this.horizon.position.set(outdoor.at[0], 0, outdoor.at[1]); this.horizon.updateMatrix(); } if (near[this.caves === undefined ? (this.caves = world.zones.findIndex(z => z.id === 'caves')) : this.caves]) this.flows.forEach(f => f(this.time));
+    if ((this.sweep = (this.sweep || 0) + 1) % 5 === 0) { const sight = Math.min(2.25 / air.fog + 2, 78); world.zones.forEach((z, i) => { if (near[i] && z.tiles) for (const t of z.tiles) t.m.visible = Math.hypot(t.at[0] - b.head[0], t.at[2] - b.head[2]) - t.r < sight; }); } // beyond this the mist is solid
+    this.horizon.visible = !!outdoor; if (outdoor && this.horizonAt !== outdoor) { this.horizonAt = outdoor; const k = ((outdoor.map.radius || 12) + 9 + outdoor.long / 2) / 21, mid = world.toWorld(outdoor, [0, 0, -outdoor.long / 2]); this.horizon.scale.set(k, 1, k); this.horizon.position.set(...mid); this.horizon.updateMatrix(); } if (world.zones.some((z, i) => near[i] && z.map.water)) this.flows.forEach(f => f(this.time));
 
+    const fresh = this.save.fresh.splice(0); if (fresh.length && this.modes) this.toast = { n: (this.toast && this.toast.t > 0 ? this.toast.n : 0) + fresh.reduce((a, q) => a + q.n, 0), why: fresh[fresh.length - 1].why, t: 2.6 }; if (this.toast && this.toast.t > 0) { this.toast.t -= dt; }
     const held = pose.hands.map(h => { this.axis.set(0, -0.055, -0.045).applyQuaternion(h.quat); return { pos: h.pos, grab: [h.pos[0] + this.axis.x, h.pos[1] + this.axis.y, h.pos[2] + this.axis.z], grip: h.grip, active: h.visible }; }), bumps = this.pears.step(dt, held);
     b.hands.forEach((h, i) => { if (h.impact > 0.5) this.xr.pulse(i, 0.15 + h.impact * 0.14, 35); else if (bumps[i]) this.xr.pulse(i, 0.25, 20); else if (beat > 0.2) this.xr.pulse(i, Math.min(beat * 0.16, 0.5), 18); });
     const airborne = b.airTime > 0.08, motion = { velocity: b.velocity, glide: b.flight.glide, flap: beat, airborne }, s = this.sound; if (s) { b.hands.forEach((h, i) => { if (h.impact > 0.5) s.touch(i ? 1 : -1, h.impact); if (bumps[i]) s.grab(i ? 1 : -1); }); s.update(dt, motion); }
@@ -184,7 +189,7 @@ AFRAME.registerComponent('pearrot-game', {
       if (e.t === 'pear') { const [i, x, y, z, u, v, w, carried] = e.v, p = this.pears.list[i]; if (p && p.heldBy < 0) { p.pos = [x, y, z]; p.vel = [u, v, w]; p.still = 0; p.carried = !!carried; p.away = carried ? 0.5 : 0; p.mine = 0; } }
       if (e.t === 'act' && this.game && this.zone && e.z === this.zone.index) { if (e.a === 'caughtH' || e.a === 'caughtM') this.game.caughtSomeone(e.a === 'caughtM' ? 'mimic' : 'hunter'); const h = this.game.hunter; if (e.a === 'hitH' && e.v && h.hittable && h.stagger(e.v, this.near(e.id))) this.shout({ type: 'hurt', at: [...h.head] }); if (e.a === 'hitM' && e.v && this.game.mimic) { const r = this.game.mimic.hit(e.v); if (r) this.shout({ type: r === 'hurt' ? 'mimicHurt' : 'flinch', at: [...this.game.mimic.head] }); } }
     }
-    for (const [id, o] of this.others) { const p = net.players.get(id); if (p) o.update(dt, p, net.hidden.has(id) || this.modes.hides(id), me, this.voice.talking(id)); }
+    for (const [id, o] of this.others) { const p = net.players.get(id); if (p) o.update(dt, p, net.hidden.has(id) || this.modes.hides(id), me, this.voice.talking(id), Math.max(this.voice.mouth(id), this.modes.gasp(id))); }
     // Pears you are holding or have just thrown
     this.pearClock = (this.pearClock || 0) + dt; if (net.online && this.pearClock > 0.09) { this.pearClock = 0; this.pears.list.forEach((p, i) => { const have = p.heldBy >= 0; if (have || p.mine > 0) { p.mine = have ? 3 : p.still > 0.3 ? 0 : p.mine - 0.09; net.send({ t: 'pear', v: [i, ...p.pos, ...p.vel, have ? 1 : 0].map(v => Math.round(v * 1000) / 1000) }); } }); }
   },
@@ -196,7 +201,7 @@ AFRAME.registerComponent('pearrot-game', {
 
   /** Runs the monsters in the area you are in, or follows along if another player's headset is running them. */
   runGame(dt, pose, loud) {
-    const net = this.net, world = this.world, head = this.body.head, s = this.sound, zone = this.scare >= 0 ? this.zone : world.zoneAt(head); if (zone !== this.zone) { if (this.chasedBy && this.zone && !zone && this.scare < 0) this.reward('escape'); this.zone = zone; this.game = null; this.chasedBy = false; }
+    const net = this.net, world = this.world, head = this.body.head, s = this.sound, zone = this.scare >= 0 ? this.zone : world.zoneAt(head); if (zone !== this.zone) { if (this.chasedBy && this.zone && !zone && this.scare < 0) this.reward('escape'); this.zone = zone; this.game = null; this.chasedBy = false; if (zone && !this.modes.playing && this.scare < 0 && this.named !== zone) { this.named = zone; this.modes.hud.say(`${zone.name.toUpperCase()}\n${PLACE[zone.id]}`, 3.6, '#f3c77c'); } if (!zone) this.named = null; }
     let h = null, m = null; this.chased = false; const run = zone && zone.open && (!net.online || this.ownerOf(zone.index) === net.me), v = this.axis.set(0, 0, -1).applyQuaternion(pose.headQuat), look = [v.x, v.y, v.z]; if (zone && !this.scareOn()) {
       const local = p => world.toLocal(zone, p), hands = pose.hands.map(q => (q.visible ? local(q.pos) : null)), moving = this.pears.list.filter((p, i) => this.pearZone[i] === zone.index && p.heldBy < 0 && !p.carried && p.still < 0.3), copies = moving.map(p => ({ heldBy: -1, pos: local(p.pos), vel: world.turnLocal(zone, p.vel), from: p })), impacts = this.pears.impacts.filter(i => world.zoneAt(i.pos) === zone).map(i => ({ pos: local(i.pos), speed: i.speed }));
       if (run) {

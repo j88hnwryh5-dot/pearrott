@@ -116,7 +116,7 @@ export class Hunter {
     if (this.strike(dt, p, dx, dz, flat, above, events)) { /* the attack drives it */ } else {
     this.vel[0] += ((l ? wx / l : 0) * pace - this.vel[0]) * k; this.vel[1] += ((l ? wz / l : 0) * pace - this.vel[1]) * k; }
     this.pos[0] += this.vel[0] * dt; this.pos[2] += this.vel[1] * dt;
-    const r = Math.hypot(this.pos[0], this.pos[2]), edge = this.map.navRadius; if (edge && r > edge) { this.pos[0] *= edge / r; this.pos[2] *= edge / r; }
+    const edge = this.map.navRadius; if (edge) { const mid = Math.min(Math.max(this.pos[2], -(this.map.long || 0)), 0), r = Math.hypot(this.pos[0], this.pos[2] - mid); if (r > edge) { this.pos[0] *= edge / r; this.pos[2] = mid + (this.pos[2] - mid) * edge / r; } }
     // Wedged against something? It folds itself up and squeezes past.
     this.squeeze = Math.max((this.squeeze || 0) - dt, 0); if (pace > 0.5 && this.attack < 0 && !this.open) { this.stall = (this.stall || 0) + dt; if (!this.mark || Math.hypot(this.pos[0] - this.mark[0], this.pos[2] - this.mark[1]) > 0.35) { this.mark = [this.pos[0], this.pos[2]]; this.stall = 0; } if (this.stall > 1) { this.stall = 0; this.squeeze = 1.6; this.jams = (this.jams || 0) + 1; if (this.jams > 2 && this.state !== 'hunt') { this.goal = null; this.think = 0; } } else if (!this.squeeze) this.jams = 0; } else this.stall = 0;
     for (let i = 0; i < 2; i++) { const d = this.solid(...this.pos) - (this.squeeze > 0 ? (this.jams > 1 ? 0.02 : 0.2) : 0.4); if (d < 0) { gradient(this.solid, ...this.pos, 0.06, this.n); const h = Math.hypot(this.n[0], this.n[2]); if (h > 0.25) { this.pos[0] -= this.n[0] / h * d; this.pos[2] -= this.n[2] / h * d; } else this.pos[1] -= d * 0.5; } }
@@ -164,7 +164,7 @@ export class Hunter {
 
   footTarget(f) {
     const a = f.a - this.yaw; let r = 0.78 + this.stretch * 0.1; while (r > 0.3 && this.solid(this.pos[0] + Math.sin(a) * r, this.pos[1], this.pos[2] - Math.cos(a) * r) < 0.06) r *= 0.8; // tuck in beside walls
-    let x = this.pos[0] + Math.sin(a) * r + this.vel[0] * 0.24, z = this.pos[2] - Math.cos(a) * r + this.vel[1] * 0.24; const h = Math.hypot(x, z), edge = this.map.navRadius ? this.map.navRadius + 0.8 : 1e9; if (h > edge) { x *= edge / h; z *= edge / h; }
+    let x = this.pos[0] + Math.sin(a) * r + this.vel[0] * 0.24, z = this.pos[2] - Math.cos(a) * r + this.vel[1] * 0.24; const mid = Math.min(Math.max(z, -(this.map.long || 0)), 0), h = Math.hypot(x, z - mid), edge = this.map.navRadius ? this.map.navRadius + 0.8 : 1e9; if (h > edge) { x *= edge / h; z = mid + (z - mid) * edge / h; }
     for (let i = 0; i < 6 && this.solid(x, this.pos[1], z) < 0.06; i++) { x += (this.pos[0] - x) * 0.35; z += (this.pos[2] - z) * 0.35; }
     for (let i = 0; ; i++) { // find real ground; if the spot is no good, try nearer the body
       const y = this.surface(x, z, this.pos[1]); if (i > 6 || Math.abs(this.solid(x, y, z)) < 0.05) return [x, y, z];

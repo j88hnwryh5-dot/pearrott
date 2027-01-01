@@ -2,35 +2,74 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>PROJECT PEARROT</title>
+<title>PEARROT: a VR horror game</title>
+<meta name="description" content="A multiplayer VR horror game for Meta Quest. Climb, flap and hide.">
+<meta name="theme-color" content="#060d10">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 6c3 0 4 3 5 7 1 3 5 5 5 9 0 5-4 8-10 8S6 27 6 22c0-4 4-6 5-9 1-4 2-7 5-7z' fill='%23c9e07c'/%3E%3Cpath d='M16 7c0-3 1-5 4-6' stroke='%23835a2d' stroke-width='2' fill='none'/%3E%3Ccircle cx='12.500' cy='18' r='3' fill='%23060d10'/%3E%3Ccircle cx='19.500' cy='18' r='3' fill='%23060d10'/%3E%3Cpath d='M13 23h6l-3 4z' fill='%23f0a044'/%3E%3C/svg%3E">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script src="https://aframe.io/releases/1.8.0/aframe.min.js"></script>
 <script>if (!window.AFRAME) document.write('<script src="https://cdn.jsdelivr.net/npm/aframe@1.8.0/dist/aframe.min.js"><\/script>');</script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script>if (!window.Peer) document.write('<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"><\/script>');</script>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #081217; color: #e9edd8; font: 16px/1.4 ui-rounded, "SF Pro Rounded", system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+  :root { --night: #060d10; --mist: #20343a; --pear: #c9e07c; --lamp: #f0a044; --bone: #e9edd8; --quiet: #a3b3a6; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--night); color: var(--bone); font: 17px/1.5 ui-rounded, "SF Pro Rounded", system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
   [hidden] { display: none !important; }
-  #loader { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 18px; text-align: center; background: #081217; padding: 20px; overflow-y: auto; }
-  h1 { margin: 0; line-height: 1.1; font-size: clamp(38px, 9vw, 76px); letter-spacing: -.03em; font-weight: 800; color: #c9e07c; }
-  #track { width: min(300px, 70vw); height: 6px; flex: none; border-radius: 3px; background: #1b2b2f; overflow: hidden; }
-  #bar { width: 0; height: 100%; background: #f0a044; }
-  .error #track { display: none; } .error #status { color: #ffb38a; max-width: 34em; }
-  button { font: inherit; font-size: 24px; font-weight: 700; color: #0d1a14; background: #c9e07c; border: 0; border-radius: 999px; padding: 20px 44px; cursor: pointer; }
-  button:hover { background: #f0a044; } button:focus-visible { outline: 3px solid #fff; }
-  #talk { font-size: 17px; padding: 12px 26px; background: #24363a; color: #e9edd8; }
-  #credit { margin: 24px 0 0; font-size: 13px; color: #9fb0a4; } #credit a { color: inherit; }
+  #loader { position: fixed; inset: 0; z-index: 20; overflow: hidden auto; background: var(--night); }
+  #art { position: fixed; inset: 0; width: 100%; height: 100%; }
+  #front { position: relative; min-height: 100%; box-sizing: border-box; padding: clamp(24px, 6vh, 72px) clamp(20px, 6vw, 96px) 22px; display: flex; flex-direction: column; align-items: flex-start; }
+  h1 { margin: 0; line-height: .9; font-size: clamp(54px, 12.5vw, 168px); letter-spacing: -.045em; font-weight: 900; color: var(--pear); text-shadow: 0 .03em 0 #3d4f16, 0 .1em .35em #000; }
+  #go { margin: clamp(20px, 4vh, 44px) 0 auto; max-width: 30em; }
+  #status { font-size: 19px; text-wrap: balance; }
+  #track { width: min(340px, 74vw); height: 8px; margin-bottom: 14px; border-radius: 4px; background: #16262b; overflow: hidden; }
+  #bar { width: 0; height: 100%; background: var(--lamp); transition: width .25s; }
+  .error #track { display: none; } .error #status { color: #ffb38a; }
+  button { font: inherit; font-weight: 800; border: 0; border-radius: 16px; cursor: pointer; margin: 18px 12px 0 0; min-height: 52px; }
+  #vr { font-size: 26px; padding: 18px 46px; color: #10190a; background: var(--pear); box-shadow: 0 6px 0 #6f8430; }
+  #vr:hover { background: #dcef97; } #vr:active { transform: translateY(5px); box-shadow: 0 1px 0 #6f8430; }
+  #talk { font-size: 17px; padding: 12px 24px; color: var(--bone); background: #22363b; } #talk:hover { background: #2e474d; }
+  button:focus-visible, a:focus-visible { outline: 3px solid var(--lamp); outline-offset: 3px; }
+  #how { margin: 34px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px 34px; width: 100%; max-width: 1020px; }
+  #how dt { font-weight: 800; color: var(--lamp); } #how dd { margin: 0; }
+  #credit { margin: 22px 0 0; font-size: 13px; color: var(--quiet); } #credit a { color: inherit; }
+  .lamp { transform-box: fill-box; transform-origin: 50% 0; animation: sway 6s ease-in-out infinite; } .fog { animation: drift 34s ease-in-out infinite alternate; }
+  @keyframes sway { 0%, 100% { transform: rotate(-3.5deg); } 50% { transform: rotate(3.5deg); } } @keyframes drift { from { transform: translateX(-90px); } to { transform: translateX(90px); } }
+  @media (max-aspect-ratio: 1/1) { #how { grid-template-columns: 1fr 1fr; } } @media (prefers-reduced-motion: reduce) { .lamp, .fog { animation: none; } }
 </style>
 </head>
 <body>
-<div id="loader"><h1>PEARROT</h1><div id="track"><div id="bar"></div></div><div id="status">Loading</div><button id="vr" hidden>Enter VR</button><button id="talk" hidden>Turn on voice chat</button><p id="credit">Sounds: “Oculus Audio Pack 01” by Oculus VR, LLC, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, adjusted for this game. Others CC0. Surfaces: Poly Haven, CC0.</p></div>
+<div id="loader">
+<svg id="art" viewBox="0 0 1600 900" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+  <defs><radialGradient id="glow"><stop offset="0" stop-color="#f6b25c" stop-opacity=".62"/><stop offset=".4" stop-color="#c26a24" stop-opacity=".2"/><stop offset="1" stop-color="#c26a24" stop-opacity="0"/></radialGradient><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#060d10"/><stop offset=".72" stop-color="#1c3036"/><stop offset="1" stop-color="#101d21"/></linearGradient><linearGradient id="haze" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b5a5f" stop-opacity="0"/><stop offset=".5" stop-color="#3b5a5f" stop-opacity=".34"/><stop offset="1" stop-color="#3b5a5f" stop-opacity="0"/></linearGradient></defs>
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <g transform="translate(0 -128)">
+  <path d="M0 690c160-60 300-30 450-58s280-70 460-22 300 20 690-52v342H0z" fill="#15262b"/>
+  <g fill="none" stroke="#12211f" stroke-linecap="round"><path d="M940 760V330M940 520l-70-96M940 470l62-104M940 400l-34-74" stroke-width="18"/><path d="M1540 780V210M1540 470l-104-92M1540 400l70-90M1540 320l-62-84M1436 378l-30-70" stroke-width="28"/><path d="M1118 740V420M1118 560l46-66M1118 520l-50-60" stroke-width="12"/></g>
+  <circle cx="1235" cy="508" r="330" fill="url(#glow)"/>
+  <g fill="#070d0e" stroke="#070d0e" stroke-linecap="round" stroke-linejoin="round"><!-- what stands behind him, after the project's own drawing -->
+    <path d="M1392 262c-16-34-20-68-14-104 14 30 26 52 44 74zM1424 246c-8-36-22-62-48-88 38 10 70 38 88 78z" stroke="none"/><path d="M1380 290c0-38 22-58 48-58s48 20 48 58c0 26-8 40-16 52l-8 22h-48l-8-22c-8-12-16-26-16-52z" stroke="none"/><path d="M1398 372l60 0-8 62-22 26-22-26z" stroke="none"/><path d="M1394 342l-2 42 14 52M1462 342l2 42-14 52" fill="none" stroke-width="6"/>
+    <path d="M1402 364l5 24 6-24 6 30 7-30 6 32 7-32 6 28 6-28 5 24 3-24z" fill="#4b4736" stroke="none"/><path d="M1412 444l6-24 6 24 6-28 7 28 6-22 4 22z" fill="#4b4736" stroke="none"/><path d="M1396 290c6-12 22-12 26 2-2 16-20 18-26-2zM1436 292c4-14 20-14 26-2-6 20-24 18-26 2z" fill="#2c1d12" stroke="none"/>
+    <path d="M1342 462l-10-40 46 42 50 8 50-8 50-58-12 64-40 104-48 92-48-92z" stroke="none"/><path d="M1346 470l-62 92-22 92M1512 470l58 96 14 92" fill="none" stroke-width="15"/><path d="M1262 654l-18 70M1262 654l-4 78M1262 654l10 74M1584 658l-8 72M1584 658l6 78M1584 658l20 70" fill="none" stroke-width="5"/><path d="M1416 640l-34 90-6 120M1440 640l38 92 2 118" fill="none" stroke-width="17"/>
+  </g>
+  <rect class="fog" x="-140" y="610" width="1900" height="270" fill="url(#haze)"/>
+  <path d="M0 800c200-46 380-24 560-16s420-44 640-18 260 2 400-14v420H0z" fill="#0a1315"/>
+  <g><!-- a small bird with a lantern --><path d="M1126 800c-62 0-96-34-96-76 0-34 22-54 40-70-6-10-10-22-10-36 0-40 30-66 66-66s66 26 66 66c0 14-4 26-10 36 18 16 40 36 40 70 0 42-34 76-96 76z" fill="#7f9a3b"/><path d="M1126 786c-40 0-62-22-62-52s24-54 62-54 62 24 62 54-22 52-62 52z" fill="#e7deb0"/><path d="M1128 552c-2-18 4-28 16-36 20-10 40-8 54 4-16 16-40 24-64 32" fill="#5b8a26"/><circle cx="1102" cy="610" r="19" fill="#f4f2df"/><circle cx="1150" cy="610" r="19" fill="#f4f2df"/><circle cx="1108" cy="611" r="10" fill="#14100a"/><circle cx="1156" cy="611" r="10" fill="#14100a"/><path d="M1112 630h30l-13 26z" fill="#f0a044"/><path d="M1206 700c26-20 40-60 36-108l-18 4c0 36-14 62-40 78z" fill="#6c8632"/></g>
+  <g class="lamp"><path d="M1233 578v-28" stroke="#1a120c" stroke-width="5"/><path d="M1233 540c-17 20-27 36-27 54 0 17 12 27 27 27s27-10 27-27c0-18-10-34-27-54z" fill="#ffd791"/><path d="M1218 622h30v8h-30zM1222 538h22v7h-22z" fill="#1a120c"/></g>
+  </g>
+</svg>
+<main id="front">
+  <h1>PEARROT</h1>
+  <div id="go"><div id="track"><div id="bar"></div></div><div id="status" role="status">Loading</div><button id="vr" hidden>Enter VR</button><button id="talk" hidden>Turn on voice chat</button></div>
+  <dl id="how"><div><dt>Move</dt><dd>Push off the floor and walls with your hands.</dd></div><div><dt>Fly</dt><dd>Flap both arms. Hold them out wide to glide.</dd></div><div><dt>Fight back</dt><dd>Squeeze to pick up a pear, then throw it at the monster.</dd></div><div><dt>Play together</dt><dd>Type a room code on the computer in the lobby.</dd></div></dl>
+  <p id="credit">Sounds: “Oculus Audio Pack 01” by Oculus VR, LLC, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, adjusted for this game. Others CC0. Surface photos: Poly Haven, CC0.</p>
+</main></div>
 <a-scene xr-mode-ui="enabled: false" loading-screen="enabled: false" light="defaultLightsEnabled: false"
   renderer="antialias: true; colorManagement: true; precision: high" webxr="requiredFeatures: local-floor; optionalFeatures: hand-tracking">
   <a-entity id="rig"><a-entity id="camera" camera="active: true; near: 0.04; far: 80; fov: 75" position="0 1.6 0"></a-entity></a-entity>
 </a-scene>
 <script type="module">
   // Ask for the newest copy of every file first, so a headset never mixes old files with new ones.
-  const files = 'avatar beasts bird blocks board build computer cosmetics extras fade flight game gore grip haunt hunter hud hunterbody input items level locomotion main map-fair map-indoor map-orchard map-wild mapkit match materials math mimic mimicbody modes modmenu mods nav net owner pears photos players puppets save scenery sculpt settings sky sound tricks voice worker world'.split(' '), status = document.getElementById('status');
+  const files = 'avatar beasts bird blind blocks board build computer cosmetics extras fade flight game gore grip haunt hunter hud hunterbody input items level locomotion main map-fair map-indoor map-more map-orchard map-wild mapkit match materials math mimic mimicbody modes modmenu mods nav net owner pears photos players puppets save scenery sculpt settings sky sound tricks voice worker world'.split(' '), status = document.getElementById('status');
   const got = await Promise.all(files.map(f => fetch(`./${f}.js`, { cache: 'no-cache' }).then(r => r.ok, () => false))), lost = files.filter((f, i) => !got[i]);
   if (!window.AFRAME) status.textContent = 'The A-Frame library did not download. Check your internet connection and reload.';
   else if (lost.length) status.textContent = 'These files are missing from the website: ' + lost.map(f => f + '.js').join(', ');

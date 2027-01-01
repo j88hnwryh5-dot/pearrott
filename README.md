@@ -32,6 +32,8 @@ If the host leaves, the match ends. The host's headset is the referee, so a chea
 ## Voice chat
 Off until you turn it on. NEARBY reaches about 20 metres; WHOLE ROOM reaches everyone. Two people only connect when both have it on, and they connect directly, like a video call. During a match it is always NEARBY, except in meetings. Ghosts are heard only by ghosts. Hiding a player on the PLAYERS page also silences them.
 
+Mouths move with how loud each person is talking. The Mimic moves its mouth too, but no voice comes out.
+
 ## Graphics
 The GRAPHICS page has low, medium, high (the start setting) and ultra. Sharpness changes the next time you enter VR; the rest changes at once. If the headset cannot keep up, the game turns some detail off by itself. The numbers are in `settings.js` under `quality`.
 
@@ -65,7 +67,8 @@ GORE can be turned off on the computer's COMFORT page. Public servers only ever 
 | `index.html`, `main.js` | The page and the game loop |
 | `settings.js` | Every number worth changing, including each difficulty |
 | `world.js` | The lobby, the tunnels, and where each area sits |
-| `level.js`, `map-*.js`, `mapkit.js`, `nav.js` | The areas, their building pieces, and where enemies can walk |
+| `level.js`, `map-*.js`, `mapkit.js`, `nav.js` | The areas, their building pieces, and where enemies can walk. `map-more.js` holds the far half of each map |
+| `blind.js` | The Blind One's model |
 | `worker.js` | Builds areas in the background while you play |
 | `net.js`, `players.js`, `puppets.js` | Online rooms, other players, shared monsters |
 | `owner.js`, `grip.js`, `gore.js`, `photos.js` | Owner page, grabbing rules, gore, surface photos |

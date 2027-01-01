@@ -1,5 +1,5 @@
 // Assembles the bird and poses it every frame from your real head and hands.
-import { makeBirdParts, ARM, LEAF_PIVOT } from './bird.js';
+import { makeBirdParts, ARM, LEAF_PIVOT, JAW_PIVOT } from './bird.js';
 import { toGeometry, actorMaterial } from './materials.js';
 import { shapeOf, hidesLeaf, leafTint, recolour } from './cosmetics.js';
 
@@ -15,12 +15,12 @@ export class Avatar {
   /** other = someone else's body: you can see its head, and it has no reflection. geo = ready-made parts to share. */
   constructor(scene, lamp, { other = false, mirrors = [] } = {}) {
     const base = shared(), geo = {}; for (const k in base) geo[k] = paintable(base[k]); this.geo = geo; this.other = other; this.worn = {}; this.extras = []; this.colour = '';
-    const skin = actorMaterial(lamp), leafy = actorMaterial(lamp, { roughness: 0.45 });
+    const skin = actorMaterial(lamp), downy = actorMaterial(lamp, { down: true }), leafy = actorMaterial(lamp, { roughness: 0.45 });
     // Your own head would block your view, so it is invisible to you but still casts a shadow.
     const ghost = actorMaterial(lamp, { colorWrite: false, depthWrite: false });
     this.parts = []; this.scene = scene; this.skin = skin; this.ghost = ghost;
     const add = (name, material, hidden) => { const m = new THREE.Mesh(geo[name], material); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; if (hidden && !other) { m.userData.trueMaterial = material; m.material = ghost; } scene.add(m); this.parts.push(m); return m; };
-    this.body = add('body', skin); this.head = add('head', skin, true); this.leaf = add('leaf', leafy, true);
+    this.body = add('body', downy); this.head = add('head', downy, true); this.face = add('face', skin, true); this.jaw = add('jaw', skin, true); this.mouth = 0; this.blink = 0; this.leaf = add('leaf', leafy, true);
     this.arms = [-1, 1].map(side => ({ side, upper: add('upper', skin), fore: add('fore', skin), wrist: add('wrist', skin), flight: add('flight', skin), curl: 0, flat: 0, spread: 0, quat: new THREE.Quaternion() }));
     // The reflection: the same meshes, flipped across the glass inside a real alcove.
     // mirrors = [{ at: [x, y, z], facing: [x, z], width }] in the world.
@@ -36,6 +36,7 @@ export class Avatar {
     const [fwd, shoulder, hand, pole, elbow, a, b, c] = this.v;
     this.head.position.set(0, -0.02, EYES).applyQuaternion(pose.headQuat); this.head.position.x += pose.head[0]; this.head.position.y += pose.head[1]; this.head.position.z += pose.head[2]; this.head.quaternion.copy(pose.headQuat);
 
+    this.face.position.copy(this.head.position); this.face.quaternion.copy(this.head.quaternion); this.mouth += ((pose.mouth || 0) - this.mouth) * (1 - Math.exp(-28 * dt)); this.jaw.position.set(...JAW_PIVOT).applyQuaternion(pose.headQuat).add(this.head.position); this.jaw.quaternion.copy(pose.headQuat).multiply(this.q.setFromAxisAngle(a.set(1, 0, 0), -this.mouth * 0.62)); // talking
     fwd.copy(FORWARD).applyQuaternion(pose.headQuat); if (Math.abs(fwd.y) > 0.8) fwd.copy(UP).applyQuaternion(pose.headQuat).multiplyScalar(fwd.y > 0 ? -1 : 1);
     const yaw = Math.atan2(-fwd.x, -fwd.z); let turn = yaw - this.bodyYaw; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); this.bodyYaw += turn * (1 - Math.exp(-8 * dt));
     const cy = Math.cos(this.bodyYaw), sy = Math.sin(this.bodyYaw), vx = pose.velocity[0] * cy - pose.velocity[2] * sy, vz = pose.velocity[0] * sy + pose.velocity[2] * cy, k = 1 - Math.exp(-7 * dt), lim = v => Math.max(-0.3, Math.min(0.3, v));
@@ -88,7 +89,7 @@ export class Avatar {
     const leaf = this.geo.leaf.attributes.color, from = library.leaf.attributes.color.array, t = leafTint(look.w.head) || [1, 1, 1]; for (let i = 0; i < from.length; i++) leaf.array[i] = Math.min(from[i] * t[i % 3], 1); leaf.needsUpdate = true; this.leafShown = !hidesLeaf(look.w.head);
   }
   attach() {
-    this.leaf.visible = this.leafShown !== false && this.bare !== true; const head = this.head;
+    if (this.bare !== this.wasBare) { this.wasBare = this.bare; this.face.visible = this.jaw.visible = !this.bare; } this.leaf.visible = this.leafShown !== false && this.bare !== true; const head = this.head;
     for (const { mesh, slot, side } of this.extras) { if (slot === 'hands') { const a = this.arms[side].wrist; mesh.visible = a.visible; mesh.position.copy(a.position); mesh.quaternion.copy(a.quaternion); mesh.scale.set(a.scale.x, 1, 1); } else { const p = slot === 'neck' ? this.body : head; mesh.visible = !(this.bare && slot !== 'neck'); mesh.position.copy(p.position); mesh.quaternion.copy(p.quaternion); } }
   }
 
