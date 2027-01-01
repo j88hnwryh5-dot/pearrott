@@ -1,6 +1,6 @@
-# PROJECT PEARROT (Stage 1)
+# PROJECT PEARROT (Stage 2)
 
-VR movement prototype for Meta Quest 3S. A-Frame 1.8.0, Three.js and WebXR. No build step: upload the files and open the page.
+VR movement and flight prototype for Meta Quest 3S. A-Frame 1.8.0, Three.js and WebXR. No build step: upload the files and open the page.
 
 | File | Job |
 | --- | --- |
@@ -8,6 +8,7 @@ VR movement prototype for Meta Quest 3S. A-Frame 1.8.0, Three.js and WebXR. No b
 | `main.js` | Connects everything, runs each frame |
 | `settings.js` | Every number worth tuning |
 | `locomotion.js` | Arm movement and body collision |
+| `flight.js` | Flapping and gliding |
 | `pears.js` | Grab, throw and roll physics |
 | `input.js` | Headset, controller and hand tracking input |
 | `level.js` | The level: shapes, colours, lantern positions |
@@ -16,6 +17,6 @@ VR movement prototype for Meta Quest 3S. A-Frame 1.8.0, Three.js and WebXR. No b
 | `materials.js` / `sky.js` | Shaders / sky, moon, shadows |
 | `tests.mjs` | Physics checks: `node tests.mjs` |
 
-Controls in VR: push off surfaces with your hands. Grip or trigger grabs. Right stick snap-turns.
+Controls in VR: push off surfaces with your hands. Hold your arms out and sweep both down to flap. Keep them out to glide, and dip one to steer. Grip or trigger grabs. Right stick snap-turns.
 VR only: there is no flat-screen mode.
 Add `?debug` to the address to show the frame rate inside the headset.

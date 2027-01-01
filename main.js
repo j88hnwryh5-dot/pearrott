@@ -1,8 +1,9 @@
-// PROJECT PEARROT, Stage 1. Connects A-Frame, input, physics and visuals.
+// PROJECT PEARROT, Stage 2. Connects A-Frame, input, physics and visuals.
 import { SETTINGS } from './settings.js';
 import { buildScenery } from './scenery.js';
 import { solidDistance, groundHeight, PEAR_SPOTS } from './level.js';
 import { Locomotion } from './locomotion.js';
+import { Flight } from './flight.js';
 import { PearPhysics } from './pears.js';
 import { makePear } from './bird.js';
 import { worldMaterial, actorMaterial, toGeometry, NearestLamp } from './materials.js';
@@ -33,7 +34,7 @@ AFRAME.registerComponent('pearrot-game', {
     data.tiles.forEach(t => fixed(t, ground)); fixed(data.grass, blades); fixed(data.lanterns, blades);
     this.sky = makeSky(scene, g); this.lamp = new NearestLamp(); this.avatar = new Avatar(scene, this.lamp);
 
-    this.body = new Locomotion(solidDistance, SETTINGS.move);
+    this.body = new Locomotion(solidDistance, SETTINGS.move); this.body.flight = new Flight(SETTINGS.fly);
     this.pears = new PearPhysics(solidDistance, PEAR_SPOTS.map(([x, z]) => [x, groundHeight(x, z) + 0.4, z]), SETTINGS.hands);
     const pearGeo = toGeometry(makePear()), pearSkin = actorMaterial(this.lamp, { roughness: 0.5 });
     this.pearMeshes = this.pears.list.map((p, i) => { const m = new THREE.Mesh(pearGeo, pearSkin); m.castShadow = m.receiveShadow = true; m.rotation.set(0, i * 1.7, i % 2 ? 1.3 : 0.15); scene.add(m); return m; });
@@ -77,11 +78,11 @@ AFRAME.registerComponent('pearrot-game', {
   present(dt, hands) {
     const b = this.body, pose = this.pose, yaw = this.q.setFromAxisAngle(this.axis.set(0, 1, 0), b.yaw);
     this.rig.position.set(...b.rig); this.rig.rotation.set(0, b.yaw, 0);
-    pose.headQuat.premultiply(yaw); pose.head = b.head; pose.velocity = b.velocity;
+    pose.headQuat.premultiply(yaw); pose.head = b.head; pose.velocity = b.velocity; pose.glide = b.flight.glide; const beat = b.flight.power;
     pose.hands.forEach((h, i) => { h.visible = b.hands[i].active; h.pos = b.hands[i].pos; h.touching = b.hands[i].touching; h.normal = b.hands[i].normal; h.quat.copy(hands[i].quat).premultiply(yaw); h.grip = hands[i].grip; });
     const held = pose.hands.map(h => { this.axis.set(0, -0.055, -0.045).applyQuaternion(h.quat); return { pos: h.pos, grab: [h.pos[0] + this.axis.x, h.pos[1] + this.axis.y, h.pos[2] + this.axis.z], grip: h.grip, active: h.visible }; });
     const bumps = this.pears.step(dt, held);
-    b.hands.forEach((h, i) => { if (h.impact > 0.5) this.xr.pulse(i, 0.15 + h.impact * 0.14, 35); else if (bumps[i]) this.xr.pulse(i, 0.25, 20); });
+    b.hands.forEach((h, i) => { if (h.impact > 0.5) this.xr.pulse(i, 0.15 + h.impact * 0.14, 35); else if (bumps[i]) this.xr.pulse(i, 0.25, 20); else if (beat > 0.2) this.xr.pulse(i, Math.min(beat * 0.16, 0.5), 18); });
     this.pears.list.forEach((p, i) => { const m = this.pearMeshes[i], s = Math.hypot(...p.spin); m.position.set(...p.pos); if (p.heldBy >= 0) m.quaternion.slerp(pose.hands[p.heldBy].quat, 0.3); else if (s > 0.05) m.quaternion.premultiply(this.q.setFromAxisAngle(this.axis.set(p.spin[0] / s, p.spin[1] / s, p.spin[2] / s), Math.min(s * dt, 0.5))); });
     this.lamp.update(b.head, dt); this.avatar.update(dt, pose); this.sky.update(this.time, b.head);
   },

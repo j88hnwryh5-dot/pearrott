@@ -2,6 +2,7 @@
 import { SETTINGS as S } from './settings.js';
 import { solidDistance, worldDistance, groundHeight, MIRROR, PEAR_SPOTS } from './level.js';
 import { Locomotion } from './locomotion.js';
+import { Flight } from './flight.js';
 import { PearPhysics } from './pears.js';
 
 // A pretend player whose arms make running and hopping strokes. Used by these tests only.
@@ -37,7 +38,7 @@ class SimulatedPlayer {
 let failed = 0;
 const check = (name, ok, info = '') => { console.log((ok ? 'PASS  ' : 'FAIL  ') + name + (info !== '' ? '  [' + info + ']' : '')); if (!ok) failed++; };
 const HEAD = [0, 1.6, 0], rest = { head: HEAD, hands: [null, null] }, f2 = v => +v.toFixed(2);
-function spawn(solid = solidDistance, x = S.spawn.x, z = S.spawn.z, yaw = 0, h = 1.1) { const l = new Locomotion(solid, S.move); l.teleport([x, (solid === solidDistance ? groundHeight(x, z) : 0) + h, z], yaw, HEAD); return l; }
+function spawn(solid = solidDistance, x = S.spawn.x, z = S.spawn.z, yaw = 0, h = 1.1) { const l = new Locomotion(solid, S.move); l.flight = new Flight(S.fly); l.teleport([x, (solid === solidDistance ? groundHeight(x, z) : 0) + h, z], yaw, HEAD); return l; }
 const run = (l, n, t, hz = 72) => { for (let i = 0; i < n; i++) l.step(1 / hz, typeof t === 'function' ? t(i) : t); };
 const flat = (x, y) => y, wallWorld = (x, y, z) => Math.min(y, z + 2);
 
@@ -67,6 +68,24 @@ for (const hz of [72, 90, 120]) { const l = spawn(flat, 0, 0), sim = new Simulat
       const a = performance.now(); l.step(1 / 72, sim.update(1 / 72)); t += performance.now() - a; frames++;
       worst = Math.min(worst, solidDistance(l.head[0], l.head[1], l.head[2])); far = Math.max(far, Math.hypot(l.head[0], l.head[2])); fast = Math.max(fast, Math.hypot(...l.velocity)); if (!isFinite(l.head[0])) { check('finite', false); break; } } }
   check('8 minutes of random play: head never inside a wall', worst > 0.1, f2(worst) + ' m closest'); check('player never escapes the arena', far < 13.5, f2(far) + ' m'); check('speed stays under control', fast < 12, f2(fast) + ' m/s'); console.log('      physics cost', (t / frames).toFixed(3), 'ms per frame on this machine'); }
+// ---- Flight. half = half the distance between the hands; rate = flaps per second ----
+const wings = (half, t, rate, size = 0.3) => { const p = (t * rate) % 1, y = p < 0.4 ? size - (p / 0.4) * 2 * size : -size + ((p - 0.4) / 0.6) * 2 * size; return { head: HEAD, hands: [[-half, 1.45 + y, -0.05], [half, 1.45 + y, -0.05]] }; };
+const out = (half, tilt = 0) => ({ head: HEAD, hands: [[-half, 1.42 + tilt, 0], [half, 1.42 - tilt, 0]] });
+const fly = (l, secs, pose, hz = 72) => { for (let i = 0; i < secs * hz; i++) l.step(1 / hz, pose(i / hz)); };
+for (const [who, half, size] of [['adult', 0.72, 0.32], ['child', 0.45, 0.24], ['small child', 0.4, 0.2]]) { const l = spawn(flat, 0, 0); run(l, 60, rest); const y = l.head[1]; fly(l, 4, t => wings(half, t, 1.5, size)); check(`${who} arms: flapping flies up from the ground`, l.head[1] - y > 2, f2(l.head[1] - y) + ' m after 4 s'); }
+for (const hz of [72, 120]) { const l = spawn(flat, 0, 0); run(l, 60, rest); fly(l, 3, t => wings(0.65, t, 1.5), hz); console.log(`      height after 3 s of flapping at ${hz} Hz: ${f2(l.head[1])} m`); }
+{ const l = spawn(flat, 0, 0); run(l, 60, rest); let top = 0; fly(l, 30, t => { top = Math.max(top, l.head[1]); return wings(0.72, t, 2.2, 0.35); }); check('frantic flapping cannot pass the ceiling', top < 10.5, f2(top) + ' m'); }
+for (const [who, half] of [['adult', 0.72], ['child', 0.47]]) { const l = spawn(flat, 0, 0, 0, 6); fly(l, 3, () => out(half)); check(`${who} arms: gliding sinks gently and moves forwards`, l.velocity[1] > -1.4 && -l.head[2] > 4, `${f2(-l.velocity[1])} m/s down, ${f2(-l.head[2])} m forwards in 3 s`); }
+{ const l = spawn(flat, 0, 0, 0, 6); fly(l, 0.8, () => ({ head: HEAD, hands: [[-0.2, 1.2, -0.1], [0.2, 1.2, -0.1]] })); check('tucking your arms in makes you drop', l.velocity[1] < -6, f2(-l.velocity[1]) + ' m/s down'); }
+{ const l = spawn(flat, 0, 0), sim = new SimulatedPlayer(); let most = 0; for (let i = 0; i < 300; i++) { if (i % 60 === 0) sim.hop = true; l.step(1 / 72, sim.update(1 / 72)); most = Math.max(most, l.head[1]); } check('an ordinary jump stays an ordinary jump', most < 1.3, f2(most) + ' m'); }
+{ const a = spawn(flat, 0, 0, 0, 6), b = spawn(flat, 0, 0, 0, 6); fly(a, 2, () => out(0.7, -0.2)); fly(b, 2, () => out(0.7, 0.2)); check('dipping a wing steers that way', a.head[0] < -0.8 && b.head[0] > 0.8, f2(a.head[0]) + ' / ' + f2(b.head[0]) + ' m'); }
+{ const l = spawn(flat, 0, 0, 0, 6); l.yaw = Math.PI / 2; fly(l, 2, () => out(0.7)); check('gliding follows the way you face after turning', l.head[0] < -2, f2(l.head[0]) + ' m'); }
+{ const l = spawn(flat, 0, 0), sim = new SimulatedPlayer(); sim.move = [0, 1]; let lift = 0, glide = 0, high = 0; for (let i = 0; i < 600; i++) { l.step(1 / 72, sim.update(1 / 72)); lift += l.flight.power / 72 * S.fly.flapLift; glide = Math.max(glide, l.flight.glide); high = Math.max(high, l.head[1]); } check('ordinary running does not turn into flying', lift < 0.3 && glide < 0.1 && high < 1.2, `lift ${f2(lift)}, glide ${f2(glide)}`); }
+{ let worst = 9, far = 0, high = 0, seed = 9; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let n = 0; n < 24; n++) { const l = spawn(solidDistance, 0, 6, rnd() * 6.28); let mode = 0, tilt = 0;
+    for (let i = 0; i < 72 * 20; i++) { if (i % 90 === 0) { mode = rnd(); tilt = (rnd() - 0.5) * 0.5; } if (i % 100 === 0) l.turn((rnd() - 0.5) * 2, HEAD); l.step(1 / 72, mode < 0.6 ? wings(0.65, i / 72, 1.6) : out(0.65, tilt)); worst = Math.min(worst, solidDistance(...l.head)); far = Math.max(far, Math.hypot(l.head[0], l.head[2])); high = Math.max(high, l.head[1]); } }
+  check('8 minutes of random flying: never inside walls, never escapes', worst > 0.1 && far < 13.5 && high < 10.5, `closest ${f2(worst)} m, furthest ${f2(far)} m, highest ${f2(high)} m`); }
+
 { const l = spawn(), d = [l.head, [0, 0, 0]][0], at = [1.3, 1.4, 0.2], before = l.toWorld(at); l.turn(0.8, at); const after = l.toWorld(at); check('snap turn pivots on your head', Math.hypot(...before.map((v, i) => v - after[i])) < 1e-9); }
 { const p = new PearPhysics(solidDistance, PEAR_SPOTS.map(([x, z]) => [x, groundHeight(x, z) + 0.5, z]), S.hands), none = [{ active: false }, { active: false }]; for (let i = 0; i < 72 * 12; i++) p.step(1 / 72, none);
   check('pears settle on the ground and sleep', p.list.every(q => q.still > 0.6 && solidDistance(...q.pos) > 0.06), p.list.filter(q => q.still > 0.6).length + '/8');

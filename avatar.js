@@ -15,7 +15,7 @@ export class Avatar {
     this.parts = []; this.scene = scene;
     const add = (name, material, hidden) => { const m = new THREE.Mesh(geo[name], material); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; if (hidden) { m.userData.trueMaterial = material; m.material = ghost; } scene.add(m); this.parts.push(m); return m; };
     this.body = add('body', skin); this.head = add('head', skin, true); this.leaf = add('leaf', leafy, true);
-    this.arms = [-1, 1].map(side => ({ side, upper: add('upper', skin), fore: add('fore', skin), wrist: add('wrist', skin), flight: add('flight', skin), curl: 0, flat: 0, quat: new THREE.Quaternion() }));
+    this.arms = [-1, 1].map(side => ({ side, upper: add('upper', skin), fore: add('fore', skin), wrist: add('wrist', skin), flight: add('flight', skin), curl: 0, flat: 0, spread: 0, quat: new THREE.Quaternion() }));
     // The reflection: the same meshes, flipped across the glass inside a real alcove.
     this.flip = new THREE.Matrix4().set(-1, 0, 0, 2 * MIRROR.x, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
     this.twin = new THREE.Group(); this.twin.visible = false; scene.add(this.twin);
@@ -47,6 +47,9 @@ export class Avatar {
       // Against a surface the wing lies flat on it, instead of stabbing through.
       arm.flat += ((h.touching ? 1 : 0) - arm.flat) * (1 - Math.exp(-(h.touching ? 30 : 12) * dt)); arm.quat.copy(h.quat);
       if (arm.flat > 0.01) { a.set(...h.normal); b.set(0, 0, 1).applyQuaternion(h.quat); b.addScaledVector(a, -b.dot(a)); if (b.length() > 0.15) { b.normalize(); c.crossVectors(a, b); arm.quat.slerp(this.q.setFromRotationMatrix(this.m.makeBasis(c, a, b)), arm.flat); } }
+      // Gliding: wings open flat, tips outwards and feathers trailing behind.
+      arm.spread += (pose.glide * (1 - arm.flat) - arm.spread) * (1 - Math.exp(-14 * dt));
+      if (arm.spread > 0.01) { b.set(arm.side * 0.16, -0.22, 0).applyQuaternion(this.body.quaternion); b.x = pose.head[0] + b.x - h.pos[0]; b.y = (pose.head[1] - 0.22 - h.pos[1]) * 0.8; b.z = pose.head[2] + b.z - h.pos[2]; b.normalize(); a.copy(UP).addScaledVector(b, -b.y); if (a.length() > 0.2) { a.normalize(); c.crossVectors(a, b); arm.quat.slerp(this.q.setFromRotationMatrix(this.m.makeBasis(c, a, b)), arm.spread); } }
       hand.set(...h.pos).addScaledVector(a.set(...h.normal), -0.028 * arm.flat); shoulder.set(ARM.shoulder[0] * arm.side, ARM.shoulder[1], ARM.shoulder[2]).applyMatrix4(this.body.matrixWorld);
       // Wrist sits behind the palm.
       a.set(0, 0, 0.07).applyQuaternion(arm.quat).add(hand);
@@ -54,6 +57,7 @@ export class Avatar {
       b.normalize(); const along = Math.max(Math.min((U * U - F * F + reach * reach) / (2 * Math.max(reach, 0.01)), U), -U), out = Math.sqrt(Math.max(U * U - along * along, 0));
       pole.set(arm.side * 0.75, -0.45, 0.65).applyQuaternion(this.body.quaternion); pole.addScaledVector(b, -pole.dot(b)).normalize();
       elbow.copy(shoulder).addScaledVector(b, along).addScaledVector(pole, out);
+      c.set(arm.side, 0, 0).applyQuaternion(arm.quat); pole.addScaledVector(c, arm.spread * 3).normalize(); // open the whole wing, not just the tip
       this.aim(arm.upper, shoulder, elbow, pole, ARM.upper, arm.side); pole.multiplyScalar(0.5).add(c.set(arm.side, 0, 0).applyQuaternion(arm.quat)); // forearm feathers line up with the wing tip
       this.aim(arm.fore, elbow, a, pole, ARM.fore, arm.side);
       arm.wrist.position.copy(hand); arm.wrist.quaternion.copy(arm.quat); arm.wrist.scale.set(arm.side, 1, 1);

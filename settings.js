@@ -18,6 +18,20 @@ export const SETTINGS = {
     bodyDrop: 0.3,
     snapTurnDegrees: 45,
   },
+  fly: {
+    flapLift: 11.5,         // raise this if flapping feels too tiring
+    flapThreshold: 0.5,     // hands slower than this (m/s) do not count as a flap
+    flapForward: 0.3,       // share of each flap that pushes you forwards
+    flapSpan: [0.45, 0.65], // distance between your hands where flapping starts / is at full power
+    maxClimb: 3,          // fastest upward speed
+    glideSpan: [0.58, 0.78],// distance between your hands where gliding starts / is full
+    wingSupport: 0.62,      // share of your weight open wings carry
+    sinkSpeed: 0.9,         // how fast you drift down while gliding
+    glideSpeed: 3.2,
+    glideGrip: 1.1,         // how quickly you pick up speed and turn
+    steer: 2.2,             // how strongly dipping a wing turns you
+    ceiling: 9,
+  },
   hands: {
     // Roll of the wing when holding a controller. If your wings look
     // twisted in the headset, change this one number.

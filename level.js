@@ -3,7 +3,7 @@
 import { noise, smin, lerp, smoothstep, limb, roundBox, ellipsoid, mix3, makeRandom } from './math.js';
 
 export const MIRROR = { x: -9.3, z: 4.2, width: 1.7, height: 2.05, depth: 3.6 };
-export const BOUNDS = { min: [-14.4, -1, -13.6], max: [13.6, 8.2, 13.6] };
+export const BOUNDS = { min: [-14.4, -1, -14.4], max: [14.4, 8.2, 14.4] };
 export const ARENA_RADIUS = 11.6;
 export const MOON = (() => { const v = [0.5, 0.74, 0.45], l = Math.hypot(...v); return v.map(n => n / l); })();
 export const LANTERNS = [

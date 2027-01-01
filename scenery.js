@@ -10,7 +10,7 @@ function trim(mesh) {
   const keep = [], { pos, idx } = mesh;
   for (let t = 0; t < idx.length; t += 3) {
     const p = idx[t] * 3, x = pos[p], y = pos[p + 1], z = pos[p + 2];
-    if (y < -0.85 || (Math.hypot(x, z) > 12.9 && !(x < -9 && Math.abs(z - MIRROR.z) < 1.6 && y < 2.6))) continue;
+    if (y < -0.85 || (Math.hypot(x, z) > 13.9 && !(x < -9 && Math.abs(z - MIRROR.z) < 1.6 && y < 2.6))) continue;
     keep.push(idx[t], idx[t + 1], idx[t + 2]);
   }
   const map = new Int32Array(pos.length / 3).fill(-1), out = { pos: [], nor: [], idx: new Uint32Array(keep.length) }; let n = 0;

@@ -9,6 +9,7 @@ export class Locomotion {
     this.rig = [0, 0, 0]; this.yaw = 0;
     this.velocity = [0, 0, 0]; this.grounded = false; this.airTime = 0;
     this.hands = [0, 1].map(() => ({ pos: [0, 0, 0], target: [0, 0, 0], touching: false, impact: 0, active: false, normal: [0, 1, 0] }));
+    this.flight = null; // optional: see flight.js
     this.head = [0, 0, 0]; this.samples = []; this.n = [0, 0, 0];
   }
 
@@ -25,6 +26,7 @@ export class Locomotion {
     const h = this.toWorld(trackedHead); this.rig = head.map((v, i) => v - h[i]);
     this.velocity.fill(0); this.samples.length = 0; this.head = [...head];
     for (const h of this.hands) h.active = false;
+    if (this.flight) this.flight.reset();
   }
 
   /** Turns around the player's head rather than the play-space centre. */
@@ -72,7 +74,7 @@ export class Locomotion {
           const y = head[1] - (part ? s.bodyDrop : 0), r = part ? s.bodyRadius : s.headRadius, d = this.solid(head[0], y, head[2]) - r;
           if (d >= 0) continue;
           clear = false; gradient(this.solid, head[0], y, head[2], 0.05, n);
-          const resting = n[1] > 0.7 && !held && Math.hypot(this.velocity[0], this.velocity[2]) < 0.3;
+          const resting = n[1] > 0.7 && !held && this.velocity[1] <= 0 && Math.hypot(this.velocity[0], this.velocity[2]) < 0.3;
           if (resting) { // settle straight down, so you do not creep along slopes
             head[1] -= d / n[1]; this.velocity.fill(0); this.grounded = true; continue;
           }
@@ -92,7 +94,8 @@ export class Locomotion {
    */
   step(dt, tracked) {
     const s = this.s, start = [...this.rig]; dt = clamp(dt, 0.001, 1 / 30);
-    this.velocity[1] -= s.gravity * dt;
+    if (this.flight) this.flight.update(dt, tracked, this);
+    this.velocity[1] -= s.gravity * (this.flight ? this.flight.weight : 1) * dt;
     if (this.hands.some(h => h.touching)) this.rig[1] -= 2 * s.gravity * dt * dt; // hanging: just enough weight to keep hands pressed
     else for (let a = 0; a < 3; a++) this.rig[a] += this.velocity[a] * dt;
 
