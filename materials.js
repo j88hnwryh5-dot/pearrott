@@ -1,7 +1,7 @@
 // Materials. Both start from standard Three.js shaders, so fog, shadows and VR all
 // keep working, then add PEARROT's baked light, surface grain and lantern glow.
 import { grainPixels } from './scenery.js';
-import { LANTERN_COLOR, MAP } from './level.js';
+import { LANTERN_COLOR } from './level.js';
 
 export function toGeometry(mesh) {
   const g = new THREE.BufferGeometry();
@@ -78,11 +78,12 @@ export function actorMaterial(lamp, options = {}) {
 
 /** Smoothly hands the player over from one lantern to the next. */
 export class NearestLamp {
-  constructor() { this.position = { value: new THREE.Vector3(...MAP.lanterns[0].p) }; this.color = { value: new THREE.Vector3() }; this.index = 0; this.level = 0; }
+  /** lanterns = every lantern in the world: [{ p, power }]. */
+  constructor(lanterns) { this.list = lanterns; this.position = { value: new THREE.Vector3(...lanterns[0].p) }; this.color = { value: new THREE.Vector3() }; this.index = 0; this.level = 0; }
   update(p, dt) {
-    let best = 0, bd = Infinity; MAP.lanterns.forEach((l, i) => { const d = Math.hypot(l.p[0] - p[0], l.p[1] - p[1], l.p[2] - p[2]) - (i === this.index ? 0.4 : 0); if (d < bd) { bd = d; best = i; } });
-    const want = best === this.index ? MAP.lanterns[best].power : 0; this.level += (want - this.level) * (1 - Math.exp(-9 * dt));
-    if (best !== this.index && this.level < 0.1) { this.index = best; this.position.value.set(...MAP.lanterns[best].p); }
+    let best = 0, bd = Infinity; this.list.forEach((l, i) => { const d = Math.hypot(l.p[0] - p[0], l.p[1] - p[1], l.p[2] - p[2]) - (i === this.index ? 0.4 : 0); if (d < bd) { bd = d; best = i; } });
+    const want = best === this.index ? this.list[best].power : 0; this.level += (want - this.level) * (1 - Math.exp(-9 * dt));
+    if (best !== this.index && this.level < 0.1) { this.index = best; this.position.value.set(...this.list[best].p); }
     this.color.value.set(...LANTERN_COLOR).multiplyScalar(this.level * lanternLight.value);
   }
 }

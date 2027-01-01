@@ -1,0 +1,24 @@
+// Everything the shop sells. No graphics here: the shapes are in cosmetics.js.
+export const SLOTS = ['head', 'face', 'neck', 'hands'];
+export const ITEMS = [
+  { id: 'leaf', slot: 'head', name: 'PEAR LEAF', price: 0, rank: 'CLASSIC' },
+  { id: 'autumn', slot: 'head', name: 'AUTUMN LEAF', price: 120, rank: 'COMMON' },
+  { id: 'party', slot: 'head', name: 'PARTY HAT', price: 180, rank: 'COMMON' },
+  { id: 'flower', slot: 'head', name: 'NIGHT BLOOM', price: 260, rank: 'COMMON' },
+  { id: 'phones', slot: 'head', name: 'HEADPHONES', price: 350, rank: 'RARE' },
+  { id: 'hat', slot: 'head', name: 'TOP HAT', price: 450, rank: 'RARE' },
+  { id: 'gold', slot: 'head', name: 'GOLDEN LEAF', price: 1000, rank: 'EPIC' },
+  { id: 'crown', slot: 'head', name: 'ORCHARD CROWN', price: 2000, rank: 'LEGENDARY' },
+  { id: 'nose', slot: 'face', name: 'CLOWN NOSE', price: 120, rank: 'COMMON' },
+  { id: 'glasses', slot: 'face', name: 'ROUND GLASSES', price: 220, rank: 'COMMON' },
+  { id: 'shades', slot: 'face', name: 'SHADES', price: 380, rank: 'RARE' },
+  { id: 'mask', slot: 'face', name: 'BONE MASK', price: 900, rank: 'EPIC' },
+  { id: 'bowtie', slot: 'neck', name: 'BOW TIE', price: 200, rank: 'COMMON' },
+  { id: 'scarf', slot: 'neck', name: 'STRIPED SCARF', price: 300, rank: 'RARE' },
+  { id: 'pack', slot: 'neck', name: 'BACKPACK', price: 500, rank: 'RARE' },
+  { id: 'medal', slot: 'neck', name: 'SURVIVOR MEDAL', price: 1200, rank: 'EPIC' },
+  { id: 'bands', slot: 'hands', name: 'WRIST BANDS', price: 160, rank: 'COMMON' },
+  { id: 'watch', slot: 'hands', name: 'OLD WATCH', price: 420, rank: 'RARE' },
+  { id: 'bangles', slot: 'hands', name: 'GOLD BANGLES', price: 1100, rank: 'EPIC' },
+];
+export const byId = Object.fromEntries(ITEMS.map(i => [i.id, i]));

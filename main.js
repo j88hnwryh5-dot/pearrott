@@ -1,25 +1,32 @@
-// PROJECT PEARROT. Connects A-Frame, input, physics and visuals.
+// PROJECT PEARROT. Connects A-Frame, input, physics, the world, other players and visuals.
 import { SETTINGS } from './settings.js';
-import { buildScenery } from './scenery.js';
-import { MAP, MAPS, MAP_NAMES, loadMap, solidDistance, groundHeight } from './level.js';
+import { World, SPOTS, HUB, from } from './world.js';
+import { Nav } from './nav.js';
 import { Locomotion } from './locomotion.js';
 import { Flight } from './flight.js';
 import { PearPhysics } from './pears.js';
 import { makePear } from './bird.js';
 import { worldMaterial, actorMaterial, toGeometry, NearestLamp, lanternLight } from './materials.js';
-import { makeSky, fogColor } from './sky.js';
+import { makeSky, addGlass, addWater } from './sky.js';
 import { Avatar } from './avatar.js';
 import { Sound, fetchSounds } from './sound.js';
 import { makeHorizon, ComfortTunnel } from './extras.js';
-import { Game, tuned } from './game.js';
+import { Game, tuned, danger } from './game.js';
 import { HunterBody } from './hunterbody.js';
 import { MimicBody } from './mimicbody.js';
 import { Fade } from './fade.js';
 import { XRInput } from './input.js';
+import { Save } from './save.js';
+import { Net } from './net.js';
+import { Computer } from './computer.js';
+import { ComputerDesk, Shop, Board } from './board.js';
+import { RemotePlayer, packPose } from './players.js';
+import { PuppetHunter, PuppetMimic, packHunter, packMimic } from './puppets.js';
 
 const $ = id => document.getElementById(id), DEBUG = new URLSearchParams(location.search).has('debug');
 const fail = e => { console.error(e); $('status').textContent = 'Something went wrong: ' + (e && e.message ? e.message : e); $('loader').classList.add('error'); $('loader').hidden = false; };
 addEventListener('error', e => fail(e.error || e.message)); addEventListener('unhandledrejection', e => fail(e.reason));
+const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 AFRAME.registerComponent('pearrot-game', {
   init() { this.ready = false; this.time = 0; this.start().catch(fail); },
@@ -28,48 +35,63 @@ AFRAME.registerComponent('pearrot-game', {
   async start() {
     const ok = navigator.xr && await navigator.xr.isSessionSupported('immersive-vr').catch(() => false);
     if (!ok) { $('track').hidden = true; $('status').textContent = 'PEARROT is a VR game. Open this page in the browser on your Meta Quest.'; return; }
-    this.menu();
+    await this.build();
   },
-
-  /** The title screen: pick a place, how hard it is and what hunts you. Choices are remembered on this headset. */
-  menu() {
-    const saved = (() => { try { return JSON.parse(localStorage.getItem('pearrot-choices')) || {}; } catch (e) { return {}; } })(), keep = () => { try { localStorage.setItem('pearrot-choices', JSON.stringify(this.choices)); } catch (e) { /* private browsing: simply not remembered */ } };
-    const asked = new URLSearchParams(location.search).get('map'); this.choices = { level: SETTINGS.difficulty[saved.level] ? saved.level : 'normal', which: ['both', 'monster', 'mimic', 'none'].includes(saved.which) ? saved.which : 'both' };
-    const row = (id, key, after) => { const all = [...$(id).querySelectorAll('button')], show = () => all.forEach(b => b.setAttribute('aria-pressed', String(b.value === this.choices[key]))); all.forEach(b => { b.onclick = () => { this.choices[key] = b.value; keep(); show(); after && after(); }; }); show(); };
-    row('levels', 'level', () => this.applyChoices()); row('enemies', 'which', () => this.applyChoices());
-    for (const id of Object.keys(MAPS)) { const b = document.createElement('button'); b.textContent = MAP_NAMES[id]; b.value = id; b.onclick = () => this.pick(id).catch(fail); $('maps').append(b); }
-    $('track').hidden = true; $('choices').hidden = false; $('status').textContent = 'Choose where to go'; $('another').onclick = () => { location.search = ''; };
-    if (asked && MAPS[asked]) return this.pick(asked).catch(fail);
-  },
-  async pick(id) { if (this.picked) return; this.picked = id; $('maps').hidden = true; $('track').hidden = false; $('status').textContent = 'Building the ' + MAP_NAMES[id]; await new Promise(go => setTimeout(go, 30)); loadMap(id); await this.build(); $('another').hidden = false; },
-  /** New enemies take effect the next time you enter VR. */
-  applyChoices() { if (!this.ready) return; const t = tuned(SETTINGS, this.choices.level, this.choices.which); this.rules = t; this.game = new Game(solidDistance, t.hunter, t.mimic); },
-
 
   async build() {
-    this.soundFiles = fetchSounds();
-    const scene = this.el.object3D, g = SETTINGS.graphics, renderer = this.el.renderer;
-    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.setClearColor(fogColor(), 1);
-    const data = await buildScenery(g.worldCell, p => { $('bar').style.width = Math.round(p * 100) + '%'; });
-    const ground = worldMaterial(), blades = worldMaterial({ grain: false, doubleSided: true });
-    const fixed = (mesh, material) => { const m = new THREE.Mesh(toGeometry(mesh), material); m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); return m; };
-    data.tiles.forEach(t => fixed(t, ground)); this.grass = data.grass ? fixed(data.grass, blades) : { visible: false }; fixed(data.lanterns, blades);
-    this.sky = makeSky(scene, g); if (!MAP.indoor) { const far = makeHorizon(), k = MAP.radius ? (MAP.radius + 9) / 21 : 1; far.scale.set(k, 1, k); far.updateMatrix(); scene.add(far); } this.lamp = new NearestLamp(); this.avatar = new Avatar(scene, this.lamp);
+    $('status').textContent = 'Building the lobby'; this.soundFiles = fetchSounds(); this.save = new Save(); const save = this.save.data;
+    const scene = (this.scene = this.el.object3D), g = SETTINGS.graphics, renderer = this.el.renderer; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+    const world = (this.world = new World()); for (const z of world.zones) z.open = false; // each tunnel opens once its area has been built
+    this.ground = worldMaterial(); this.blades = worldMaterial({ grain: false, doubleSided: true }); this.sky = makeSky(scene, g, renderer); this.lamp = new NearestLamp(world.lanterns); this.grasses = []; this.flows = [];
+    this.horizon = makeHorizon(); scene.add(this.horizon); this.hubGroup = new THREE.Group(); scene.add(this.hubGroup); this.groups = world.zones.map(z => { const q = new THREE.Group(); q.position.set(z.at[0], 0, z.at[1]); q.rotation.set(0, z.yaw, 0); q.visible = false; scene.add(q); return q; });
+    await this.grow(); // waits for the lobby only
 
-    this.body = new Locomotion(solidDistance, SETTINGS.move, SETTINGS.speed); this.body.flight = new Flight({ ...SETTINGS.fly, ceiling: MAP.ceiling }, SETTINGS.speed);
-    this.pears = new PearPhysics(solidDistance, MAP.pears.map(([x, z, y]) => [x, y, z]), SETTINGS.hands);
-    const pearGeo = toGeometry(makePear()), pearSkin = actorMaterial(this.lamp, { roughness: 0.5 });
-    this.pearMeshes = this.pears.list.map((p, i) => { const m = new THREE.Mesh(pearGeo, pearSkin); m.castShadow = m.receiveShadow = true; m.rotation.set(0, i * 1.7, i % 2 ? 1.3 : 0.15); scene.add(m); return m; });
+    // Mirrors: one in the lobby, one in the orchard.
+    const [mx, mz] = from(SPOTS.mirror, HUB - 0.06), face = from(SPOTS.mirror, -1), orchard = world.zones.find(z => z.id === 'orchard'), M = orchard.map.mirror, w = world.turnWorld(orchard, [1, 0, 0]), mirrors = [{ at: [mx, 0, mz], facing: face, width: 1.7, height: 2.05 }, { at: world.toWorld(orchard, [M.x, 0, M.z]), facing: [w[0], w[2]], width: M.width, height: M.height }]; mirrors.forEach(m => addGlass(scene, m));
+    this.avatar = new Avatar(scene, this.lamp, { mirrors }); this.avatar.dress(this.save.look);
+    this.body = new Locomotion(world.solid, SETTINGS.move, SETTINGS.speed); this.body.flight = new Flight({ ...SETTINGS.fly, ceiling: 4 }, SETTINGS.speed);
+    const spots = world.hub.pears.map(([x, z, y]) => [x, y, z]); this.pearZone = spots.map(() => -1); for (const z of world.zones) for (const [x, q, y] of z.map.pears) { spots.push(world.toWorld(z, [x, y, q])); this.pearZone.push(z.index); } this.pears = new PearPhysics(world.solid, spots, SETTINGS.hands); this.pears.list.forEach((p, i) => { if (this.pearZone[i] >= 0) p.still = 9; }); // waits for its area to open
+    const pearGeo = toGeometry(makePear()), pearSkin = actorMaterial(this.lamp, { roughness: 0.5 }); this.pearMeshes = this.pears.list.map((p, i) => { const m = new THREE.Mesh(pearGeo, pearSkin); m.castShadow = m.receiveShadow = true; m.rotation.set(0, i * 1.7, i % 2 ? 1.3 : 0.15); scene.add(m); return m; });
 
-    this.ready = true; this.applyChoices(); this.ready = false; this.hunterBody = new HunterBody(scene); this.mimicBody = new MimicBody(scene, this.lamp); this.scare = -1;
-    this.xr = new XRInput(SETTINGS);
-    this.rig = $('rig').object3D; this.camera = $('camera').object3D; this.tunnel = new ComfortTunnel(this.camera, SETTINGS.comfort); this.fade = new Fade(this.camera); this.mode = 'menu'; this.pose = { head: [0, 0, 0], headQuat: new THREE.Quaternion(), velocity: [0, 0, 0], hands: [0, 1].map(() => ({ pos: [0, 0, 0], quat: new THREE.Quaternion(), grip: 0, visible: false })) };
-    this.q = new THREE.Quaternion(); this.axis = new THREE.Vector3();
-    this.el.addEventListener('exit-vr', () => { this.mode = 'menu'; $('loader').hidden = false; if (this.sound) this.sound.context.suspend(); });
+    // Online
+    this.net = new Net(window.Peer, { look: () => this.save.look, rules: () => ({ level: save.settings.level, which: save.settings.which }) }); this.others = new Map(); this.puppets = world.zones.map(z => ({ hunter: new PuppetHunter(z.map.solid), mimic: new PuppetMimic(z.map.solid) })); this.monClock = 0; this.sendEvents = [];
+    // Machines in the lobby
+    this.computer = new Computer(this.save, this.net, what => this.changed(what)); this.desk = new ComputerDesk(this.hubGroup, this.computer); this.shop = new Shop(this.hubGroup, this.save, this.lamp, () => this.changed('look')); this.signs();
+    this.hunterBody = new HunterBody(scene); this.mimicBody = new MimicBody(scene, this.lamp); this.scare = -1; this.zone = null; this.game = null;
+    this.xr = new XRInput(SETTINGS); this.rig = $('rig').object3D; this.camera = $('camera').object3D; this.tunnel = new ComfortTunnel(this.camera, SETTINGS.comfort); this.fade = new Fade(this.camera); this.mode = 'menu'; this.pose = { head: [0, 0.6, 0], headQuat: new THREE.Quaternion(), velocity: [0, 0, 0], hands: [0, 1].map(() => ({ pos: [0, 0, 0], quat: new THREE.Quaternion(), grip: 0, visible: false })) };
+    this.q = new THREE.Quaternion(); this.axis = new THREE.Vector3(); this.q2 = new THREE.Quaternion(); this.changed('turn'); this.changed('comfort'); this.tips = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.009, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd070, fog: false })); m.visible = false; scene.add(m); return m; });
+    this.el.addEventListener('exit-vr', () => { this.mode = 'menu'; this.save.write(); this.net.leave(); $('loader').hidden = false; if (this.sound) this.sound.context.suspend(); }); addEventListener('pagehide', () => { this.save.write(); this.net.leave(); });
     this.ready = true; $('track').hidden = true; $('status').textContent = 'Stand up and clear some space around you.';
-    const b = $('vr'); b.hidden = false;
-    b.onclick = () => { this.startSound(); const p = this.el.enterVR(); if (p && p.catch) p.catch(e => { $('status').textContent = 'VR did not start: ' + e.message; }); };
+    const b = $('vr'); b.hidden = false; b.onclick = () => { this.startSound(); const p = this.el.enterVR(); if (p && p.catch) p.catch(e => { $('status').textContent = 'VR did not start: ' + e.message; }); };
   },
+
+  /** Builds the lobby, then every area, in the background while you play. Resolves when the lobby is ready. */
+  grow() {
+    const world = this.world, order = ['hub', 'mansion', 'orchard', 'pizzeria', 'circus', 'carnival', 'caves', 'forest']; let next = 0;
+    return new Promise((done, bad) => { const start = () => { const k = new Worker('./worker.js', { type: 'module' }), go = () => { if (next < order.length) k.postMessage({ id: order[next++], cell: SETTINGS.graphics.worldCell }); else k.terminate(); };
+      k.onerror = e => { const err = new Error(e.message || 'The world could not be built'); this.ready ? console.error(err) : bad(err); }; k.onmessage = ({ data: d }) => { if (d.error) { const e = new Error(d.error); this.ready ? console.error(e) : bad(e); return go(); } if (d.progress !== undefined) { if (d.id === 'hub') $('bar').style.width = Math.round(d.progress * 100) + '%'; return; } this.place(d); if (d.id === 'hub') { done(); start(); } go(); }; go(); }; start(); }); // a second worker joins in once the lobby is done
+  },
+  /** An area has been built: put it in the world and open its tunnel. */
+  place({ id, made, nav }) {
+    const z = this.world.zones.find(q => q.id === id), group = z ? this.groups[z.index] : this.hubGroup, fixed = (mesh, material) => { const m = new THREE.Mesh(toGeometry(mesh), material); m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m); return m; };
+    made.tiles.forEach(t => fixed(t, this.ground)); if (made.grass) { const m = fixed(made.grass, this.blades); m.visible = (this.quality || 0) < 3; this.grasses.push(m); } fixed(made.lanterns, this.blades); if (!z) return;
+    if (z.map.water) this.flows.push(addWater(group, z.map.water)); const n = Object.assign(Object.create(Nav.prototype), nav); z.map.getNav = () => n; z.open = true; if (this.pears) this.wakePears(z); if (this.doors && this.doors[z.index]) this.doors[z.index].visible = false;
+  },
+  wakePears(z) { this.pears.list.forEach((p, i) => { if (this.pearZone[i] === z.index) p.still = 0; }); },
+
+  /** Name boards over the tunnels, and a shutter across any that are still being built. */
+  signs() {
+    this.doors = this.world.zones.map(z => {
+      const s = new Board(this.hubGroup, { deg: z.turn, r: HUB - 0.3, y: 2.86, w: 1.8, h: 0.38, px: 300 }); s.draw = (g, k) => { g.fillStyle = '#1a120c'; g.fillRect(0, 0, 999, 999); g.fillStyle = '#f3c77c'; g.font = `800 ${0.23 * k}px ui-rounded, system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(z.name.toUpperCase(), 0.9 * k, 0.2 * k); }; s.paint();
+      const d = new Board(this.hubGroup, { deg: z.turn, r: z.end - 0.45, y: 1.25, w: 2.2, h: 2.5, px: 200 }); d.draw = (g, k) => { g.fillStyle = '#2a211a'; g.fillRect(0, 0, 999, 999); g.fillStyle = '#1a140f'; for (let y = 0; y < 2.5; y += 0.25) g.fillRect(0, y * k, 999, 0.02 * k); g.fillStyle = '#f3c77c'; g.font = `800 ${0.2 * k}px ui-rounded, system-ui, sans-serif`; g.textAlign = 'center'; g.fillText('OPENING SOON', 1.1 * k, 1.2 * k); }; d.paint(); d.mesh.visible = !z.open; return d.mesh; });
+  },
+
+  /** Something was changed on the computer or in the shop. */
+  changed(what) {
+    const o = this.save.data.settings; if (what === 'look') { this.avatar.dress(this.save.look); this.net.send({ t: 'look', look: this.save.look }); } if (what === 'turn') this.xr.turning = { kind: o.turn, amount: o.turnAmount }; if (what === 'sound' && this.sound) this.sound.master.gain.value = (o.volume / 9) * SETTINGS.sound.volume * 1.15; if (what === 'comfort') this.tunnel.calm = o.narrow ? SETTINGS.comfort.calmView : 0; if (what === 'rules') { this.net.send({ t: 'rules', rules: { level: o.level, which: o.which } }); this.zone = undefined; }
+  },
+  /** Difficulty and monsters: the host's choice when you are online. */
+  theRules() { const o = this.save.data.settings, r = this.net.online && !this.net.host && this.net.roomRules; return r && SETTINGS.difficulty[r.level] && ['both', 'monster', 'mimic', 'none'].includes(r.which) ? r : { level: o.level, which: o.which }; },
 
   /** Browsers only allow sound to begin from a real button press. */
   startSound() {
@@ -85,10 +107,9 @@ AFRAME.registerComponent('pearrot-game', {
     if (rates && Array.from(rates).includes(want) && session.updateTargetFrameRate) session.updateTargetFrameRate(want).catch(() => {});
   },
 
-  /** Starts you facing into the map, whichever way you are standing in your room. */
+  /** Everyone starts in the lobby, facing into the middle. */
   respawn(trackedHead, quat) {
-    const s = MAP.spawn, f = new THREE.Vector3(0, 0, -1).applyQuaternion(quat), facing = Math.atan2(-f.x, -f.z);
-    this.body.teleport([s.x, groundHeight(s.x, s.z) + 0.65, s.z], s.yaw - facing, trackedHead);
+    const f = new THREE.Vector3(0, 0, -1).applyQuaternion(quat), facing = Math.atan2(-f.x, -f.z), a = this.net.me * 1.3, x = Math.sin(a) * 0.9, z = 2.2 + Math.cos(a) * 0.9; this.body.teleport([x, 0.65, z], -facing, trackedHead);
   },
 
   tick(time, delta) {
@@ -96,49 +117,96 @@ AFRAME.registerComponent('pearrot-game', {
     if (this.mode === 'menu') { if (this.el.is('vr-mode')) this.enterVR(); if (this.mode === 'menu') return; } // waits until the headset session is truly running
     const frame = this.el.frame, space = this.el.renderer.xr.getReferenceSpace(), xr = this.xr; if (!frame || !space || !frame.session) return;
     xr.read(frame, space, dt); if (!xr.trackedOnce) return;
-    if (this.mode === 'waiting') { this.respawn(xr.head, xr.headQuat); this.game.restart(); this.fade.to(0, 0.5); this.mode = 'xr'; }
-    if (xr.turn) this.body.turn(xr.turn, xr.head);
-    const tracked = { head: xr.head, hands: xr.hands.map(h => (h.tracked ? h.pos : null)) }; this.pose.headQuat.copy(xr.headQuat);
-    if (SETTINGS.graphics.autoQuality) this.watchSpeed(delta);
-    if (this.game.phase === 'caught') { this.body.velocity.fill(0); this.body.head = this.body.toWorld(xr.head); } else this.body.step(dt, tracked); // it has hold of you
-    if (this.body.head[1] < -4) this.respawn(xr.head, xr.headQuat);
-    this.present(dt, xr.hands); if (DEBUG) this.report(delta);
+    if (this.mode === 'waiting') { this.respawn(xr.head, xr.headQuat); this.zone = null; this.game = null; this.fade.to(0, 0.5); this.mode = 'xr'; this.changed('sound'); }
+    if (xr.turn) this.body.turn(xr.turn, xr.head, xr.turning.kind === 'smooth');
+    const tracked = { head: xr.head, hands: xr.hands.map(h => (h.tracked ? h.pos : null)) }; this.pose.headQuat.copy(xr.headQuat); if (SETTINGS.graphics.autoQuality) this.watchSpeed(delta);
+    if (this.scare >= 0) { this.body.velocity.fill(0); this.body.head = this.body.toWorld(xr.head); } else this.body.step(dt, tracked); // it has hold of you
+    if (this.body.head[1] < -6) this.respawn(xr.head, xr.headQuat);
+    this.present(dt, xr.hands); this.save.update(dt); if (DEBUG) this.report(delta);
   },
 
   /** If the headset keeps missing frames, give up a little detail. Smooth beats pretty in VR. */
   watchSpeed(delta) {
     if (delta > 200) return; // a pause, not slowness
     const r = this.el.renderer, limit = (1000 / SETTINGS.graphics.targetFrameRate) * 1.15; this.average = this.average ? this.average + (delta - this.average) * 0.02 : delta; this.slowFor = this.average > limit ? (this.slowFor || 0) + delta : 0;
-    if (this.slowFor > 2500 && (this.quality || 0) < 3) { this.quality = (this.quality || 0) + 1; this.slowFor = 0; if (this.quality === 1) r.xr.setFoveation(1); if (this.quality === 2) r.shadowMap.autoUpdate = false; if (this.quality === 3) this.grass.visible = false; }
+    if (this.slowFor > 2500 && (this.quality || 0) < 3) { this.quality = (this.quality || 0) + 1; this.slowFor = 0; if (this.quality === 1) r.xr.setFoveation(1); if (this.quality === 2) r.shadowMap.autoUpdate = false; if (this.quality === 3) this.grasses.forEach(m => { m.visible = false; }); }
     if (this.quality >= 2) { this.tickCount = ((this.tickCount || 0) + 1) % 3; if (!this.tickCount) r.shadowMap.needsUpdate = true; }
   },
 
   /** Copies physics results onto everything you can see. */
   present(dt, hands) {
-    const b = this.body, pose = this.pose, yaw = this.q.setFromAxisAngle(this.axis.set(0, 1, 0), b.yaw);
-    this.rig.position.set(...b.rig); this.rig.rotation.set(0, b.yaw, 0);
+    const b = this.body, pose = this.pose, world = this.world, yaw = this.q.setFromAxisAngle(this.axis.set(0, 1, 0), b.yaw); this.rig.position.set(...b.rig); this.rig.rotation.set(0, b.yaw, 0);
     pose.headQuat.premultiply(yaw); pose.head = b.head; pose.velocity = b.velocity; pose.glide = b.flight.glide; const beat = b.flight.power;
     pose.hands.forEach((h, i) => { h.visible = b.hands[i].active; h.pos = b.hands[i].pos; h.touching = b.hands[i].touching; h.normal = b.hands[i].normal; h.quat.copy(hands[i].quat).premultiply(yaw); h.grip = hands[i].grip; });
-    const held = pose.hands.map(h => { this.axis.set(0, -0.055, -0.045).applyQuaternion(h.quat); return { pos: h.pos, grab: [h.pos[0] + this.axis.x, h.pos[1] + this.axis.y, h.pos[2] + this.axis.z], grip: h.grip, active: h.visible }; });
-    const bumps = this.pears.step(dt, held);
+    // Where are you? That decides the light, the mist, how high you can fly and what is worth drawing.
+    const air = world.air(b.head), near = world.zones.map(z => z.open && world.visible(z, b.head)), outdoor = world.zones.find((z, i) => near[i] && !z.map.indoor); b.flight.s.ceiling = air.ceiling; this.sky.setAir(air, !!outdoor); this.groups.forEach((g, i) => { g.visible = near[i]; }); this.hubGroup.visible = Math.hypot(b.head[0], b.head[2]) < HUB + 26 && (!this.zone || gap(b.head, [this.zone.gate[0], 1, this.zone.gate[1]]) < 20);
+    this.horizon.visible = !!outdoor; if (outdoor && this.horizonAt !== outdoor) { this.horizonAt = outdoor; const k = outdoor.map.radius ? (outdoor.map.radius + 9) / 21 : 1; this.horizon.scale.set(k, 1, k); this.horizon.position.set(outdoor.at[0], 0, outdoor.at[1]); this.horizon.updateMatrix(); } if (near[this.caves === undefined ? (this.caves = world.zones.findIndex(z => z.id === 'caves')) : this.caves]) this.flows.forEach(f => f(this.time));
+
+    const held = pose.hands.map(h => { this.axis.set(0, -0.055, -0.045).applyQuaternion(h.quat); return { pos: h.pos, grab: [h.pos[0] + this.axis.x, h.pos[1] + this.axis.y, h.pos[2] + this.axis.z], grip: h.grip, active: h.visible }; }), bumps = this.pears.step(dt, held);
     b.hands.forEach((h, i) => { if (h.impact > 0.5) this.xr.pulse(i, 0.15 + h.impact * 0.14, 35); else if (bumps[i]) this.xr.pulse(i, 0.25, 20); else if (beat > 0.2) this.xr.pulse(i, Math.min(beat * 0.16, 0.5), 18); });
-    const airborne = b.airTime > 0.08, motion = { velocity: b.velocity, glide: b.flight.glide, flap: beat, airborne };
-    if (this.sound) { b.hands.forEach((h, i) => { if (h.impact > 0.5) this.sound.touch(i ? 1 : -1, h.impact); if (bumps[i]) this.sound.grab(i ? 1 : -1); }); this.sound.update(dt, motion); }
-    this.tunnel.update(dt, b.velocity, airborne, (this.game.hunter.state === 'hunt' || (this.game.mimic && this.game.mimic.state === 'attack')) && this.game.phase === 'play');
-    this.pears.list.forEach((p, i) => { const m = this.pearMeshes[i], s = Math.hypot(...p.spin); m.position.set(...p.pos); if (p.heldBy >= 0) m.quaternion.slerp(pose.hands[p.heldBy].quat, 0.3); else if (s > 0.05) m.quaternion.premultiply(this.q.setFromAxisAngle(this.axis.set(p.spin[0] / s, p.spin[1] / s, p.spin[2] / s), Math.min(s * dt, 0.5))); });
-    this.lamp.update(b.head, dt); this.avatar.update(dt, pose); this.sky.update(this.time, b.head);
-    this.runGame(dt, pose, Math.max(...b.hands.map(h => h.impact)), beat);
+    const airborne = b.airTime > 0.08, motion = { velocity: b.velocity, glide: b.flight.glide, flap: beat, airborne }, s = this.sound; if (s) { b.hands.forEach((h, i) => { if (h.impact > 0.5) s.touch(i ? 1 : -1, h.impact); if (bumps[i]) s.grab(i ? 1 : -1); }); s.update(dt, motion); }
+    this.pears.list.forEach((p, i) => { const m = this.pearMeshes[i], spin = Math.hypot(...p.spin); m.visible = this.pearZone[i] < 0 ? this.hubGroup.visible || p.heldBy >= 0 : gap(p.pos, b.head) < 26 && world.zones[this.pearZone[i]].open; if (!m.visible) return; m.position.set(...p.pos); if (p.heldBy >= 0) m.quaternion.slerp(pose.hands[p.heldBy].quat, 0.3); else if (spin > 0.05) m.quaternion.premultiply(this.q.setFromAxisAngle(this.axis.set(p.spin[0] / spin, p.spin[1] / spin, p.spin[2] / spin), Math.min(spin * dt, 0.5))); });
+    const loud = Math.max(Math.max(...b.hands.map(h => h.impact)) > 1 ? Math.max(...b.hands.map(h => h.impact)) / 5 : 0, beat * 0.45); this.lamp.update(b.head, dt); this.avatar.update(dt, pose); this.sky.update(this.time, b.head);
+    this.machines(dt); this.online(dt, loud); this.runGame(dt, pose, loud); this.tunnel.update(dt, b.velocity, airborne, this.chased);
   },
 
-  /** Runs the rules, then turns what happened into sound, touch and visuals. */
-  runGame(dt, pose, impact, beat) {
-    const game = this.game, h = game.hunter, s = this.sound, head = this.body.head, v = this.axis.set(0, 0, -1).applyQuaternion(pose.headQuat), look = [v.x, v.y, v.z], shake = (power, ms) => { this.xr.pulse(0, power, ms); this.xr.pulse(1, power, ms); };
-    const loud = Math.max(impact > 1 ? impact / 5 : 0, beat * 0.45);
-    for (const e of game.update(dt, { head, look, loud, pears: this.pears, hands: pose.hands.map(q => (q.visible ? q.pos : null)) })) {
-      if (e.type === 'caught') { this.scare = 0; this.scarer = e.by === 'mimic' ? this.mimicBody : this.hunterBody; (e.by === 'mimic' ? this.hunterBody : this.mimicBody).group.visible = false; this.fade.to(SETTINGS.hunter.jumpscare ? 0.94 : 1, SETTINGS.hunter.jumpscare ? 0.12 : 0.35); shake(1, 700); }
-      if (e.type === 'resume') this.fade.to(0, 1.2);
-      if (e.type === 'spot' || e.type === 'mimicScream') shake(0.7, 180);
-      if (!s) continue;
+  /** The computer and the shop: pressed with the tips of your wings. */
+  machines(dt) {
+    const h = this.body.head, close = d => { const [x, z] = from(SPOTS[d], HUB - 0.6); return Math.hypot(h[0] - x, h[2] - z); }, c = close('computer'), p = close('shop'), any = Math.min(c, p) < 2.3, tips = this.pose.hands.map((q, i) => { const m = this.tips[i]; m.visible = any && q.visible; if (!m.visible) return null; this.axis.set(0, 0, -0.1).applyQuaternion(q.quat); m.position.set(q.pos[0] + this.axis.x, q.pos[1] + this.axis.y, q.pos[2] + this.axis.z); return [m.position.x, m.position.y, m.position.z]; }), click = hand => { this.xr.pulse(hand, 0.5, 25); if (this.sound) this.sound.play('soft', { level: 0.5, rate: 2.2, pan: hand ? 0.4 : -0.4 }); };
+    this.computer.rules = this.theRules(); if (Math.hypot(h[0], h[2]) < HUB + 6) { this.desk.update(dt, c < 2.3 ? tips : [null, null], click); this.shop.update(dt, p < 2.3 ? tips : [null, null], click, true); }
+  },
+
+  /** Sends where you are, and draws everyone else where they are. */
+  online(dt, loud) {
+    const net = this.net, me = this.body.head, zone = this.world.zoneAt(me); net.update(dt, packPose(this.pose, zone ? zone.index : -1, loud));
+    for (const e of net.takeEvents()) {
+      if (e.t === 'joined' || e.t === 'left') { for (const o of this.others.values()) o.remove(); this.others.clear(); this.zone = undefined; if (e.t === 'joined') for (const id of net.players.keys()) this.meet(id); }
+      if (e.t === 'add') this.meet(e.id); if (e.t === 'gone' && this.others.has(e.id)) { this.others.get(e.id).remove(); this.others.delete(e.id); } if (e.t === 'look' && this.others.has(e.id)) this.others.get(e.id).dress(net.players.get(e.id).look); if (e.t === 'rules') this.zone = undefined;
+      if (e.t === 'mon' && this.puppets[e.z] && this.ownerOf(e.z) === e.id) { const p = this.puppets[e.z]; if (e.h) p.hunter.take(e.h); if (e.m) p.mimic.take(e.m, e.k); if (this.zone && this.zone.index === e.z) for (const v of e.ev) if (v && typeof v.type === 'string') this.react(v, this.zone, false); }
+      if (e.t === 'pear') { const [i, x, y, z, u, v, w, carried] = e.v, p = this.pears.list[i]; if (p && p.heldBy < 0) { p.pos = [x, y, z]; p.vel = [u, v, w]; p.still = 0; p.carried = !!carried; p.away = carried ? 0.5 : 0; p.mine = 0; } }
+      if (e.t === 'act' && this.game && this.zone && e.z === this.zone.index) { if (e.a === 'caughtH' || e.a === 'caughtM') this.game.caughtSomeone(e.a === 'caughtM' ? 'mimic' : 'hunter'); const h = this.game.hunter; if (e.a === 'hitH' && e.v && h.hittable && h.stagger(e.v, this.near(e.id))) this.shout({ type: 'hurt', at: [...h.head] }); if (e.a === 'hitM' && e.v && this.game.mimic) { const r = this.game.mimic.hit(e.v); if (r) this.shout({ type: r === 'hurt' ? 'mimicHurt' : 'flinch', at: [...this.game.mimic.head] }); } }
+    }
+    for (const [id, o] of this.others) { const p = net.players.get(id); if (p) o.update(dt, p, net.hidden.has(id), me); }
+    // Pears you are holding or have just thrown
+    this.pearClock = (this.pearClock || 0) + dt; if (net.online && this.pearClock > 0.09) { this.pearClock = 0; this.pears.list.forEach((p, i) => { const have = p.heldBy >= 0; if (have || p.mine > 0) { p.mine = have ? 3 : p.still > 0.3 ? 0 : p.mine - 0.09; net.send({ t: 'pear', v: [i, ...p.pos, ...p.vel, have ? 1 : 0].map(v => Math.round(v * 1000) / 1000) }); } }); }
+  },
+  meet(id) { if (this.others.has(id)) return; const o = new RemotePlayer(this.scene, this.world.lanterns); o.dress(this.net.players.get(id).look); this.others.set(id, o); },
+  near(id) { const o = this.others.get(id); return this.zone && o ? this.world.toLocal(this.zone, o.pose.head) : [0, 0, 0]; },
+  /** The player whose headset runs the monsters in an area: whoever there has been in the room longest. */
+  ownerOf(z) { let best = this.zone && this.zone.index === z ? this.net.me : Infinity; for (const [id, o] of this.others) if (o.zone === z && id < best) best = id; return best; },
+  shout(e) { this.react(e, this.zone, true); this.sendEvents.push(e); },
+
+  /** Runs the monsters in the area you are in, or follows along if another player's headset is running them. */
+  runGame(dt, pose, loud) {
+    const net = this.net, world = this.world, head = this.body.head, s = this.sound, zone = this.scare >= 0 ? this.zone : world.zoneAt(head); if (zone !== this.zone) { if (this.chasedBy && this.zone && !zone && this.scare < 0) this.reward('escape'); this.zone = zone; this.game = null; this.chasedBy = false; }
+    let h = null, m = null; this.chased = false; const run = zone && zone.open && (!net.online || this.ownerOf(zone.index) === net.me), v = this.axis.set(0, 0, -1).applyQuaternion(pose.headQuat), look = [v.x, v.y, v.z]; if (zone && !this.scareOn()) {
+      const local = p => world.toLocal(zone, p), hands = pose.hands.map(q => (q.visible ? local(q.pos) : null)), moving = this.pears.list.filter((p, i) => this.pearZone[i] === zone.index && p.heldBy < 0 && !p.carried && p.still < 0.3), copies = moving.map(p => ({ heldBy: -1, pos: local(p.pos), vel: world.turnLocal(zone, p.vel), from: p })), impacts = this.pears.impacts.filter(i => world.zoneAt(i.pos) === zone).map(i => ({ pos: local(i.pos), speed: i.speed }));
+      if (run) {
+        if (!this.game) { const r = this.theRules(), t = tuned(SETTINGS, r.level, r.which); this.game = new Game(zone.map.solid, t.hunter, t.mimic, zone.map); if (this.game.mimic) this.game.mimic.borrow = () => this.borrow(zone.index); } const others = []; for (const [id, o] of this.others) if (o.zone === zone.index && o.seen) others.push({ id, head: local(o.pose.head), look: world.turnLocal(zone, o.look), loud: o.loud, hands: o.pose.hands.map(q => local(q.pos)) });
+        const was = copies.map(c => c.vel), events = this.game.update(dt, { id: net.me, head: local(head), look: world.turnLocal(zone, look), loud, hands, pears: { list: copies, impacts } }, others); copies.forEach((c, i) => { if (c.vel !== was[i]) c.from.vel = world.turnWorld(zone, c.vel); }); h = this.game.hunter; m = this.game.mimic; for (const e of events) { this.react(e, zone, true); if (e.type !== 'caught' && e.type !== 'resume' && e.type !== 'omen') this.sendEvents.push(e); }
+        if (net.online && (this.monClock += dt) > 0.085) { this.monClock = 0; if (others.length) net.send({ t: 'mon', z: zone.index, h: packHunter(h), m: m ? packMimic(m) : null, k: m ? m.guise : null, ev: this.sendEvents.map(e => ({ type: e.type, kind: e.kind, at: e.at && e.at.map(n => Math.round(n * 100) / 100), who: e.who, speed: e.speed })) }); this.sendEvents = []; }
+      } else if (zone.open) {
+        this.game = null; const p = this.puppets[zone.index], me = local(head); h = p.hunter.update(dt); m = p.mimic.update(dt); for (const c of copies) if (c.from.mine > 0 && Math.hypot(...c.vel) > 2.5) { const act = h.hittable && h.gap(c.pos, 0.12, true) < 0 ? 'hitH' : m.here && m.gapTo3(c.pos) < 0.07 ? 'hitM' : ''; if (act) { net.send({ t: 'act', a: act, z: zone.index, v: c.vel }); c.from.vel = c.from.vel.map(q => q * -0.25); this.reward('hit'); } }
+        if (h.state === 'hunt' && h.touches(me) && h.clear(h.head, me)) this.react({ type: 'caught', by: 'hunter' }, zone, false); else if (m.state === 'attack' && m.reveal >= 1 && m.gap(me) < 0 && m.clear(m.head, me)) this.react({ type: 'caught', by: 'mimic' }, zone, false);
+      }
+      this.chased = !!(h && h.state === 'hunt' && (!net.online || gap(h.pos, local(head)) < 12)) || !!(m && m.state === 'attack'); this.stay = (this.stay || 0) + dt; if (this.stay > 30) { this.stay = 0; this.reward('time'); } // braving it pays, slowly
+    }
+    for (const b of [this.hunterBody, this.mimicBody]) if (zone) { b.group.position.set(zone.at[0], 0, zone.at[1]); b.group.rotation.set(0, zone.yaw, 0); }
+    if (this.scare >= 0) this.playScare(dt, pose, zone); else { const me = zone ? world.toLocal(zone, head) : null; if (h) this.hunterBody.update(dt, h, me); else this.hunterBody.group.visible = false; if (m && m.here) { this.mimicBody.update(dt, m, me); if (s) s.footfalls({ here: true, vel: m.vel, reveal: m.reveal, hands: m.hands.map(q => ({ touching: q.touching, pos: world.toWorld(zone, q.pos) })) }); } else this.mimicBody.group.visible = false; }
+    const risk = zone && h && this.scare < 0 ? danger(world.toLocal(zone, head), h, m) : 0, dim = (1 - risk * (0.72 + 0.1 * Math.sin(this.time * 4.5))) * (1 - 0.93 * (this.game ? this.game.dark : 0)); lanternLight.value += (dim - lanternLight.value) * (1 - Math.exp(-5 * dt)); // dims slowly: never a fast flash
+    if (s) { const up = this.camUp || (this.camUp = new THREE.Vector3()); s.listen(head, this.axis.set(0, 0, -1).applyQuaternion(pose.headQuat), up.set(0, 1, 0).applyQuaternion(pose.headQuat)); s.dread(dt, risk, h && h.state !== 'buried' && zone ? world.toWorld(zone, h.head) : null, h ? h.frozen : false); }
+    this.fade.update(dt);
+  },
+  scareOn() { return this.scare >= 0; },
+  /** The Mimic passes itself off as somebody who is really in the room, but somewhere else. */
+  borrow(z) { const away = [...this.others].filter(([, o]) => o.zone !== z).map(([id]) => this.net.players.get(id)).filter(Boolean); return away.length && Math.random() < 0.7 ? away[Math.floor(Math.random() * away.length)].look : null; },
+
+  /** Turns something that happened into sound, touch and coins. Places are in the area's own coordinates. mine = this headset is running it. */
+  react(event, zone, mine) {
+    const s = this.sound, net = this.net, good = Array.isArray(event.at) && event.at.length === 3 && event.at.every(Number.isFinite), e = { ...event, at: good ? this.world.toWorld(zone, event.at) : undefined }, shake = (power, ms) => { this.xr.pulse(0, power, ms); this.xr.pulse(1, power, ms); }, scary = this.save.data.settings.jumpscare;
+    if (e.type === 'caught') { this.scare = 0; this.scarer = e.by === 'mimic' ? this.mimicBody : this.hunterBody; (e.by === 'mimic' ? this.hunterBody : this.mimicBody).group.visible = false; this.fade.to(scary ? 0.94 : 1, scary ? 0.12 : 0.35); shake(1, 700); this.save.data.stats.caught++; this.chasedBy = false; net.send({ t: 'act', a: e.by === 'mimic' ? 'caughtM' : 'caughtH', z: zone.index, v: [0, 0, 0] }); if (s) { if (scary) s.caught(); else s.play('groan', { level: 0.5 }); } return; }
+    const me = !net.online || e.who === undefined || e.who === net.me; if (e.type === 'spot' && me) { shake(0.7, 180); this.chasedBy = true; } if (e.type === 'mimicScream') { shake(0.7, 180); this.chasedBy = true; } if ((e.type === 'lose' && me) || e.type === 'mimicFlee') { if (this.chasedBy) this.reward('escape'); this.chasedBy = false; } if ((e.type === 'hurt' || e.type === 'mimicHurt') && mine) this.reward('hit');
+    if (!s || (!e.at && e.type !== 'blackout')) return;
       if (e.type === 'wake') { s.play('howl', { at: e.at, level: 1.6 }); s.play('bones', { at: e.at, level: 1.2, delay: 0.6 }); }
       if (e.type === 'sink') s.play('groan', { at: e.at, level: 1.2, rate: 0.8 });
       if (e.type === 'step') s.step(e.at);
@@ -155,21 +223,18 @@ AFRAME.registerComponent('pearrot-game', {
       if (e.type === 'mimicHurt') { s.play('hurt', { at: e.at, level: 1.6, rate: 1.4 }); s.play('hard', { at: e.at, level: 1 }); }
       if (e.type === 'flinch' || (e.type === 'slip' && e.kind === 'glitch')) s.play('bones', { at: e.at, level: 0.5, rate: 1.3 });
       if (e.type === 'mimicFlee') s.play('whisper', { at: e.at, level: 1 });
-      if (e.type === 'thud') s.thud(e.at, e.speed);
-      if (e.type === 'omen') s.play(e.kind, { at: e.at, level: e.kind === 'howl' ? 0.5 : 1.1 });
+      if (e.type === 'thud') s.thud(e.at, +e.speed || 2);
+      if (e.type === 'omen') s.play(String(e.kind), { at: e.at, level: e.kind === 'howl' ? 0.5 : 1.1 });
       if (e.type === 'blackout') s.play('boom', { level: 0.35, rate: 0.7 });
-      if (e.type === 'caught') { if (SETTINGS.hunter.jumpscare) s.caught(); else s.play('groan', { level: 0.5 }); }
-    }
-    if (this.scare >= 0) { // the orchard goes dark, it bursts into your face, a hard cut to black, then the start again
-      const was = this.scare, long = SETTINGS.hunter.jumpscare ? 1.15 : 0.5; this.scare += dt;
-      if (this.scare < long) { if (SETTINGS.hunter.jumpscare) { if (!this.eye) this.eye = new THREE.Vector3(); this.scarer.lunge(this.scare / long, this.eye.set(...head), pose.headQuat); } }
-      else if (was < long) { this.scarer.endLunge(); this.fade.to(1, 0.04); }
-      else if (was < long + 0.3 && this.scare >= long + 0.3) this.respawn(this.xr.head, this.xr.headQuat);
-      if (this.scare > long + 0.4) this.scare = -1;
-    } else { this.hunterBody.update(dt, h, head); const m = game.mimic; if (m) { this.mimicBody.update(dt, m, head); if (s) s.footfalls(m); } else this.mimicBody.group.visible = false; }
-    const danger = game.danger(head), dim = (1 - danger * (0.72 + 0.1 * Math.sin(this.time * 4.5))) * (1 - 0.93 * game.dark); lanternLight.value += (dim - lanternLight.value) * (1 - Math.exp(-5 * dt)); // dims slowly: never a fast flash
-    if (s) { const up = this.camUp || (this.camUp = new THREE.Vector3()); s.listen(head, this.axis.set(0, 0, -1).applyQuaternion(pose.headQuat), up.set(0, 1, 0).applyQuaternion(pose.headQuat)); s.dread(dt, danger, h.state === 'buried' ? null : h.head, h.frozen); }
-    this.fade.update(dt);
+  },
+  /** PEAR COINS. */
+  reward(why) { const [n, text] = { escape: [30, 'ESCAPED'], hit: [15, 'GOOD THROW'], time: [10, 'STILL ALIVE'] }[why], st = this.save.data.stats; this.save.earn(n, text); if (why === 'escape') st.escapes++; if (why === 'hit') st.hits++; },
+
+  /** The area goes dark, it bursts into your face, a hard cut to black, then you wake up in the lobby. */
+  playScare(dt, pose, zone) {
+    const scary = this.save.data.settings.jumpscare, was = this.scare, long = scary ? 1.15 : 0.5; this.scare += dt;
+    if (this.scare < long) { if (scary && zone) { if (!this.eye) this.eye = new THREE.Vector3(); this.q2.setFromAxisAngle(this.axis.set(0, 1, 0), -zone.yaw).multiply(pose.headQuat); this.scarer.lunge(this.scare / long, this.eye.set(...this.world.toLocal(zone, this.body.head)), this.q2); } }
+    else if (was < long) { this.scarer.endLunge(); this.fade.to(1, 0.04); } else if (was < long + 0.4 && this.scare >= long + 0.4) { this.respawn(this.xr.head, this.xr.headQuat); this.zone = null; this.game = null; this.fade.to(0, 1.2); } if (this.scare > long + 0.5) this.scare = -1;
   },
 
   /** Add ?debug to the address to see measured performance. */

@@ -38,5 +38,5 @@ export function horizonMesh() {
 }
 export function makeHorizon() {
   const d = horizonMesh(), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(d.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(d.col, 3)); g.setIndex(new THREE.BufferAttribute(d.idx, 1));
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide })); m.frustumCulled = false; m.matrixAutoUpdate = false; return m;
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide, depthTest: false, depthWrite: false })); m.renderOrder = -7; /* a backdrop: everything else is drawn over it */ m.frustumCulled = false; m.matrixAutoUpdate = false; return m;
 }

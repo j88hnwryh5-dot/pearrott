@@ -1,28 +1,31 @@
 // Assembles the bird and poses it every frame from your real head and hands.
 import { makeBirdParts, ARM, LEAF_PIVOT } from './bird.js';
 import { toGeometry, actorMaterial } from './materials.js';
-import { MAP } from './level.js';
+import { shapeOf, hidesLeaf, leafTint, recolour } from './cosmetics.js';
+
+const library = {}; // shapes shared by every bird in the game
+const shared = () => { if (!library.body) for (const [k, m] of Object.entries(makeBirdParts())) library[k] = toGeometry(m); return library; };
+/** The same shape with its own copy of the colours. */
+function paintable(g) { const n = new THREE.BufferGeometry(); for (const k of ['position', 'normal']) n.setAttribute(k, g.attributes[k]); n.setAttribute('color', new THREE.BufferAttribute(g.attributes.color.array.slice(), 3)); n.setIndex(g.index); n.boundingSphere = g.boundingSphere; return n; }
 
 const EYES = 0.1; // your view is at the front of the face, so the head and neck sit this far behind it
 const UP = new THREE.Vector3(0, 1, 0), FORWARD = new THREE.Vector3(0, 0, -1);
 
 export class Avatar {
   /** other = someone else's body: you can see its head, and it has no reflection. geo = ready-made parts to share. */
-  constructor(scene, lamp, { other = false, geo = {} } = {}) {
-    if (!geo.body) for (const [k, m] of Object.entries(makeBirdParts())) geo[k] = toGeometry(m);
+  constructor(scene, lamp, { other = false, mirrors = [] } = {}) {
+    const base = shared(), geo = {}; for (const k in base) geo[k] = paintable(base[k]); this.geo = geo; this.other = other; this.worn = {}; this.extras = []; this.colour = '';
     const skin = actorMaterial(lamp), leafy = actorMaterial(lamp, { roughness: 0.45 });
     // Your own head would block your view, so it is invisible to you but still casts a shadow.
     const ghost = actorMaterial(lamp, { colorWrite: false, depthWrite: false });
-    this.parts = []; this.scene = scene;
+    this.parts = []; this.scene = scene; this.skin = skin; this.ghost = ghost;
     const add = (name, material, hidden) => { const m = new THREE.Mesh(geo[name], material); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; if (hidden && !other) { m.userData.trueMaterial = material; m.material = ghost; } scene.add(m); this.parts.push(m); return m; };
     this.body = add('body', skin); this.head = add('head', skin, true); this.leaf = add('leaf', leafy, true);
     this.arms = [-1, 1].map(side => ({ side, upper: add('upper', skin), fore: add('fore', skin), wrist: add('wrist', skin), flight: add('flight', skin), curl: 0, flat: 0, spread: 0, quat: new THREE.Quaternion() }));
     // The reflection: the same meshes, flipped across the glass inside a real alcove.
-    const M = other ? null : MAP.mirror; this.mirror = M; if (M) {
-      this.flip = new THREE.Matrix4().set(-1, 0, 0, 2 * M.x, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
-      this.twin = new THREE.Group(); this.twin.visible = false; scene.add(this.twin);
-      this.twinParts = this.parts.map(p => { const m = new THREE.Mesh(p.geometry, p.userData.trueMaterial || p.material); m.matrixAutoUpdate = false; m.frustumCulled = false; this.twin.add(m); return m; });
-    }
+    // mirrors = [{ at: [x, y, z], facing: [x, z], width }] in the world.
+    this.mirrors = mirrors.map(m => { const [nx, nz] = m.facing, d = 2 * (m.at[0] * nx + m.at[2] * nz); return { ...m, flip: new THREE.Matrix4().set(1 - 2 * nx * nx, 0, -2 * nx * nz, d * nx, 0, 1, 0, 0, -2 * nx * nz, 0, 1 - 2 * nz * nz, d * nz, 0, 0, 0, 1) }; });
+    this.twin = new THREE.Group(); this.twin.visible = false; this.twinParts = []; if (this.mirrors.length) { scene.add(this.twin); this.parts.forEach(p => this.reflect(p)); }
     this.bodyYaw = 0; this.sway = new THREE.Vector2(); this.swayV = new THREE.Vector2(); this.lastVel = [0, 0, 0]; this.tilt = new THREE.Vector2();
     this.v = Array.from({ length: 8 }, () => new THREE.Vector3()); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.m = new THREE.Matrix4();
   }
@@ -36,7 +39,7 @@ export class Avatar {
     const yaw = Math.atan2(-fwd.x, -fwd.z); let turn = yaw - this.bodyYaw; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); this.bodyYaw += turn * (1 - Math.exp(-8 * dt));
     const cy = Math.cos(this.bodyYaw), sy = Math.sin(this.bodyYaw), vx = pose.velocity[0] * cy - pose.velocity[2] * sy, vz = pose.velocity[0] * sy + pose.velocity[2] * cy, k = 1 - Math.exp(-7 * dt), lim = v => Math.max(-0.3, Math.min(0.3, v));
     this.tilt.x += (lim(-vz * 0.07) - this.tilt.x) * k; this.tilt.y += (lim(vx * 0.07) - this.tilt.y) * k; // body trails behind your motion
-    this.body.position.set(pose.head[0] + sy * EYES, pose.head[1] - 0.01 - (pose.drop || 0), pose.head[2] + cy * EYES); this.e.set(-this.tilt.x, this.bodyYaw, -this.tilt.y); this.body.quaternion.setFromEuler(this.e); this.body.updateMatrixWorld();
+    this.body.position.set(pose.head[0] + sy * EYES, pose.head[1] - 0.01 - (pose.drop || 0), pose.head[2] + cy * EYES); this.e.set(-this.tilt.x, this.bodyYaw, -this.tilt.y); this.body.quaternion.setFromEuler(this.e); this.body.updateMatrix();
 
     // The leaf is a small spring pulled around by acceleration.
     const ax = Math.max(-25, Math.min(25, (pose.velocity[0] - this.lastVel[0]) / dt)), ay = Math.max(-25, Math.min(25, (pose.velocity[1] - this.lastVel[1]) / dt)); this.lastVel = [...pose.velocity];
@@ -53,7 +56,7 @@ export class Avatar {
       // Gliding: wings open flat, tips outwards and feathers trailing behind.
       arm.spread += (pose.glide * (1 - arm.flat) - arm.spread) * (1 - Math.exp(-14 * dt));
       if (arm.spread > 0.01) { b.set(arm.side * 0.16, -0.22, 0).applyQuaternion(this.body.quaternion); b.x = pose.head[0] + b.x - h.pos[0]; b.y = (pose.head[1] - 0.22 - h.pos[1]) * 0.8; b.z = pose.head[2] + b.z - h.pos[2]; b.normalize(); a.copy(UP).addScaledVector(b, -b.y); if (a.length() > 0.2) { a.normalize(); c.crossVectors(a, b); arm.quat.slerp(this.q.setFromRotationMatrix(this.m.makeBasis(c, a, b)), arm.spread); } }
-      hand.set(...h.pos).addScaledVector(a.set(...h.normal), -0.028 * arm.flat); shoulder.set(ARM.shoulder[0] * arm.side, ARM.shoulder[1], ARM.shoulder[2]).applyMatrix4(this.body.matrixWorld);
+      hand.set(...h.pos).addScaledVector(a.set(...h.normal), -0.028 * arm.flat); shoulder.set(ARM.shoulder[0] * arm.side, ARM.shoulder[1], ARM.shoulder[2]).applyMatrix4(this.body.matrix);
       // Wrist sits behind the palm.
       a.set(0, 0, 0.07).applyQuaternion(arm.quat).add(hand);
       const reach = b.copy(a).sub(shoulder).length(), stretch = Math.max(1, reach / ((ARM.upper + ARM.fore) * 0.985)), U = ARM.upper * stretch, F = ARM.fore * stretch;
@@ -68,9 +71,24 @@ export class Avatar {
       arm.flight.position.copy(c.set(0, 0, -0.03).applyQuaternion(arm.quat).add(hand)); arm.flight.quaternion.copy(arm.quat).multiply(this.q.setFromAxisAngle(c.set(1, 0, 0), -arm.curl)); arm.flight.scale.set(arm.side, 1, 1);
     });
 
-    if (!this.mirror) return; const M = this.mirror, near = Math.hypot(pose.head[0] - M.x, pose.head[2] - M.z) < 7 && pose.head[0] > M.x && pose.head[0] < M.x + M.depth;
-    this.twin.visible = near;
-    if (near) this.twinParts.forEach((t, i) => { const p = this.parts[i]; p.updateMatrixWorld(); t.visible = p.visible; t.matrix.multiplyMatrices(this.flip, p.matrixWorld); t.matrixWorldNeedsUpdate = true; });
+    this.attach();
+    let near = null, best = 7; for (const m of this.mirrors) { const dx = pose.head[0] - m.at[0], dz = pose.head[2] - m.at[2], out = dx * m.facing[0] + dz * m.facing[1], d = Math.hypot(dx, dz); if (out > 0 && d < best && Math.abs(dx * m.facing[1] - dz * m.facing[0]) < m.width * 0.5 + out * 1.1) { near = m; best = d; } }
+    this.twin.visible = !!near;
+    if (near) this.twinParts.forEach((t, i) => { const p = this.parts[i]; p.updateMatrixWorld(); t.visible = p.visible; t.matrix.multiplyMatrices(near.flip, p.matrixWorld); t.matrixWorldNeedsUpdate = true; });
+  }
+  reflect(p) { const m = new THREE.Mesh(p.geometry, p.userData.trueMaterial || p.material); m.matrixAutoUpdate = false; m.frustumCulled = false; this.twin.add(m); this.twinParts.push(m); }
+
+  /** look = { c: [r, g, b] 0-9, w: { head, face, neck, hands } }. Changes colour and cosmetics. */
+  dress(look) {
+    const key = look.c.join(); if (key !== this.colour) { this.colour = key; for (const k in this.geo) if (k !== 'leaf') { const a = this.geo[k].attributes.color; recolour(library[k].attributes.color.array, a.array, look.c); a.needsUpdate = true; } }
+    const w = JSON.stringify(look.w); if (w === this.wearing) return; this.wearing = w; this.worn = { ...look.w };
+    for (const e of this.extras) { const i = this.parts.indexOf(e.mesh); this.parts.splice(i, 1); this.scene.remove(e.mesh); if (this.twinParts[i]) { this.twin.remove(this.twinParts[i]); this.twinParts.splice(i, 1); } } this.extras = [];
+    for (const [slot, id] of Object.entries(look.w)) { const shape = shapeOf(id); if (!shape) continue; const g = library['item-' + id] || (library['item-' + id] = toGeometry(shape)); for (const side of slot === 'hands' ? [0, 1] : [0]) { const onHead = slot === 'head' || slot === 'face', m = new THREE.Mesh(g, onHead && !this.other ? this.ghost : this.skin); if (onHead && !this.other) m.userData.trueMaterial = this.skin; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.scene.add(m); this.parts.push(m); this.extras.push({ mesh: m, slot, side }); if (this.mirrors.length) this.reflect(m); } }
+    const leaf = this.geo.leaf.attributes.color, from = library.leaf.attributes.color.array, t = leafTint(look.w.head) || [1, 1, 1]; for (let i = 0; i < from.length; i++) leaf.array[i] = Math.min(from[i] * t[i % 3], 1); leaf.needsUpdate = true; this.leafShown = !hidesLeaf(look.w.head);
+  }
+  attach() {
+    this.leaf.visible = this.leafShown !== false && this.bare !== true; const head = this.head;
+    for (const { mesh, slot, side } of this.extras) { if (slot === 'hands') { const a = this.arms[side].wrist; mesh.visible = a.visible; mesh.position.copy(a.position); mesh.quaternion.copy(a.quaternion); mesh.scale.set(a.scale.x, 1, 1); } else { const p = slot === 'neck' ? this.body : head; mesh.visible = !(this.bare && slot !== 'neck'); mesh.position.copy(p.position); mesh.quaternion.copy(p.quaternion); } }
   }
 
   aim(part, from, to, pole, length, side) {

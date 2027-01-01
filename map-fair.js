@@ -3,8 +3,9 @@ import { MapKit, groundPanel, meadow } from './mapkit.js';
 import { noise, smoothstep } from './math.js';
 
 function grounds(radius, flat = () => 1) {
-  const k = new MapKit(), ground = (x, z) => ((noise(x * 0.25 + 3, 0, z * 0.25) - 0.5) * 0.5 + (noise(x * 1.2, 5, z * 1.2) - 0.5) * 0.07) * flat(x, z); k.ground = ground; k.base = (x, y, z) => (y - ground(x, z)) * 0.95;
-  const n = Math.round(radius * 2.2); for (let i = 0; i < n; i++) { const a = (i / n) * 6.28319, x = Math.cos(a) * radius, z = Math.sin(a) * radius; k.box([x, ground(x, z) + 1.2, z], [(radius * 6.28319) / n * 0.96, 2.8 + (i % 3) * 0.12, 0.12], { yaw: -a + Math.PI / 2, mat: i % 7 === 3 ? 'rust' : 'wood' }); }
+  const k = new MapKit(), path = (x, z) => smoothstep(1.3, 2.8, Math.abs(x)) + (1 - smoothstep(1.3, 2.8, Math.abs(x))) * smoothstep(radius - 3, radius - 6, z), ground = (x, z) => path(x, z) * ((noise(x * 0.25 + 3, 0, z * 0.25) - 0.5) * 0.5 + (noise(x * 1.2, 5, z * 1.2) - 0.5) * 0.07) * flat(x, z) - (z > radius - 0.9 && Math.abs(x) < 1.6 ? 0.025 : 0); k.ground = ground; k.base = (x, y, z) => (y - ground(x, z)) * 0.95;
+  const n = Math.round(radius * 2.2); for (let i = 0; i < n; i++) { const a = (i / n) * 6.28319, x = Math.cos(a) * radius, z = Math.sin(a) * radius; if (z > 0 && Math.abs(x) < 2.9) continue; k.box([x, ground(x, z) + 1.2, z], [(radius * 6.28319) / n * 0.96, 2.8 + (i % 3) * 0.12, 0.12], { yaw: -a + Math.PI / 2, mat: i % 7 === 3 ? 'rust' : 'wood' }); }
+  for (const s of [-1, 1]) k.wall(s * 1.1, radius, s * 4.2, radius - 0.35, { y: -0.2, h: 2.8, t: 0.14, mat: 'wood' }); // either side of the way out
   return k;
 }
 const FULL = Math.PI * 2;
@@ -25,12 +26,12 @@ export function circus() {
   // Backstage: dark canvas corridors with a low roof
   const C = (a, b, c, d, doors = []) => k.wall(a, b, c, d, { h: 2.6, t: 0.14, mat: 'canvas', doors }); C(-13, 7, -4, 7, [[1.5, 1.4, 2.2]]); C(-4, 7, -4, 14, [[1.5, 1.4, 2.2]]); C(-13, 14, -4, 14); C(-13, 7, -13, 14); C(-10, 7, -10, 11.5); C(-7, 9.5, -7, 14); k.slab(-13.1, 6.9, -3.9, 14.1, 2.7, { t: 0.1, mat: 'canvas' }); k.lamp([-8.5, 1.9, 12.8], 1.5, 0.6); k.lamp([-5.4, 1.9, 12.2], 1.3, 0.6); k.crate(-11.9, 13.2, 0, 0.8, 0.3); k.crate(-5.2, 13.3, 0, 0.7, 0.7); k.box([-12.5, 1, 10], [0.6, 2, 1.4], { mat: 'darkwood' });
   // Rides, stalls, caravans
-  k.carousel(10.5, 9.5, 3.1); k.stall(4.6, 14.3, Math.PI, 'yellow'); k.stall(0.4, 15, Math.PI, 'teal'); k.bar([14, 0, -6], [14, 6.2, -6], 1.15, 0.75, { mat: 'cream', sides: 16 }); k.shell([14, 0, -6], [[1.3, 6], [0.02, 7.6]], 0.06, { mat: 'red', stripe: true, sides: 12 });
+  k.carousel(10.5, 9.5, 3.1); k.stall(5.4, 14, Math.PI, 'yellow'); k.bar([14, 0, -6], [14, 6.2, -6], 1.15, 0.75, { mat: 'cream', sides: 16 }); k.shell([14, 0, -6], [[1.3, 6], [0.02, 7.6]], 0.06, { mat: 'red', stripe: true, sides: 12 });
   for (let i = 0; i < 26; i++) { const a = i * 0.48, y = 5.4 - i * 0.2, r = 1.75 - y * 0.06; k.box([14 + Math.cos(a) * r, y, -6 + Math.sin(a) * r], [0.95, 0.1, 1], { yaw: -a, mat: 'yellow' }); }
   const van = (x, z, yaw, mat) => { const c = Math.cos(yaw), s = Math.sin(yaw), P = (a, b) => [x + a * c + b * s, z - a * s + b * c], W = (a, b, d, e, doors) => k.wall(...P(a, b), ...P(d, e), { y: 0.02, h: 2.4, t: 0.12, mat, doors }); W(-2.6, -1.4, 2.6, -1.4); W(-2.6, 1.4, 2.6, 1.4, [[2, 1.4, 2.1]]); W(-2.6, -1.4, -2.6, 1.4); W(2.6, -1.4, 2.6, 1.4); k.box([x, 2.48, z], [5.5, 0.14, 3.1], { yaw, mat: 'cream' }); k.box([x, 0.02, z], [5.2, 0.06, 2.8], { yaw, mat: 'floorboards' }); k.box([P(1.8, -0.7)[0], 0.35, P(1.8, -0.7)[1]], [1.3, 0.5, 1.1], { yaw, mat: 'cloth' }); }; van(-14.2, -3, 1.45, 'teal'); van(3, -15.2, 0.1, 'blue');
   k.post(3.2, 9.3); k.post(-2.6, 10.2); k.post(12.6, 5, 0, 2.6); k.post(-13, 2.8, 0, 2.6); k.post(7, -13.6, 0, 2.4); k.post(-7.6, -14.4, 0, 2.2); k.lamp([-2.7, 3.2, -1.4], 4, 2.6); k.lamp([2.7, 3.2, -5], 4, 2.4);
   k.pears = [[1, 11, 0.5], [-1, 12, 0.5], [2, 7.6, 0.5], [0, -1.6, 0.4], [-3, -3, 0.4], [6.3, -3, 0.4], [10.5, 5.5, 0.5], [-8.5, 9, 0.3], [-14, 1.5, 0.5]]; k.hides = [[-5, 0, -10], [5, 0, -10], [-11.5, 0, 12], [-5.5, 0, 11.5], [-14, 0, -3], [3, 0, -15], [13, 0, -9], [11, 0, 14]];
-  return { id: 'circus', name: 'Circus', kit: k, spawn: { x: 0.8, z: 12.4, yaw: 0 }, radius: R - 0.2, extras: [groundPanel(k.ground, 20, 0.5, meadow)], grass: { count: 500, radius: 17.5 }, nav: { min: [-19, -1, -19], max: [19, 2.4, 19] }, ceiling: 9.5, ambient: 1, fog: 0.04 };
+  return { id: 'circus', name: 'Circus', kit: k, spawn: { x: 0.8, z: 12.4, yaw: 0 }, gate: [0, 18.5], radius: R - 0.2, extras: [groundPanel(k.ground, 20, 0.5, meadow, 19.2)], grass: { count: 500, radius: 17.5 }, nav: { min: [-19, -1, -19], max: [19, 2.4, 19] }, ceiling: 9.5, ambient: 1, fog: 0.04 };
 }
 
 /** Carnival at the end of the line: a Ferris wheel you can climb, rides, stalls, tents and a fun house. */
@@ -51,6 +52,6 @@ export function carnival() {
   k.bar([3.6, -0.2, 13.6], [3.6, 4, 13.6], 0.11, 0.09, { mat: 'red' }); k.disc([3.6, 0.15, 13.6], 0.55, 0.3, { mat: 'yellow' }); k.ball([3.6, 4.2, 13.6], 0.28, { mat: 'yellow' }); for (const [x, z, s] of [[7.9, 12.4, 0.9], [8.7, 13.1, 0.8], [-4.3, -8.6, 0.9], [-7.5, 14.6, 0.8]]) k.crate(x, z, 0, s, x); k.box([7.8, 0.45, 15], [2.2, 0.1, 0.5], { mat: 'wood', yaw: 0.3 });
   for (const [x, z, p] of [[2.4, 11, 3], [-3, 6.6, 3], [2.6, 2.5, 3], [-2.8, -2.2, 3], [3.6, -7, 3], [-7, -11.5, 2.6], [8, -12.6, 2.4], [-9, 7.6, 2.4], [8.1, 11, 2.2]]) k.post(x, z, 0, p);
   k.pears = [[0.8, 12, 0.5], [-0.8, 13, 0.5], [0, 7, 0.5], [0, 2, 0.5], [0, -4, 0.5], [0, -11.4, 1], [-11, -3.6, 0.5], [10.7, 7.5, 0.6], [-12.6, 4.6, 0.4], [14, 12, 0.5]]; k.hides = [[-7.6, 0, 2.6], [-7.6, 0, 6.6], [7.6, 0, 0.5], [14.4, 0.3, 7.6], [-13, 0, 2], [-11, 0, 11], [-3, 0, -14.5], [11.5, 0, -12.4]];
-  return { id: 'carnival', name: 'Carnival', kit: k, spawn: { x: 0, z: 14.5, yaw: 0 }, radius: R - 0.2, extras: [groundPanel(k.ground, 20.5, 0.5, meadow)], grass: { count: 600, radius: 18 }, nav: { min: [-20, -1, -20], max: [20, 2.4, 20] }, ceiling: 13, ambient: 1, fog: 0.036 };
+  return { id: 'carnival', name: 'Carnival', kit: k, spawn: { x: 0, z: 14.5, yaw: 0 }, gate: [0, 19], radius: R - 0.2, extras: [groundPanel(k.ground, 20.5, 0.5, meadow, 19.7)], grass: { count: 600, radius: 18 }, nav: { min: [-20, -1, -20], max: [20, 2.4, 20] }, ceiling: 13, ambient: 1, fog: 0.036 };
 }
 function S2(i) { return Math.PI * i * 0.5; }

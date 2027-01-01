@@ -31,10 +31,11 @@ export class Locomotion {
   }
 
   /** Turns around the player's head rather than the play-space centre. */
-  turn(angle, trackedHead) {
+  turn(angle, trackedHead, smooth = false) {
     const before = this.toWorld(trackedHead); this.yaw += angle; const after = this.toWorld(trackedHead);
     for (let a = 0; a < 3; a++) this.rig[a] += before[a] - after[a];
-    for (const h of this.hands) h.active = false;
+    if (!smooth) { for (const h of this.hands) h.active = false; return; }
+    const c = Math.cos(angle), s = Math.sin(angle), o = before; for (const h of this.hands) for (const p of [h.pos, h.target]) { const x = p[0] - o[0], z = p[2] - o[2]; p[0] = o[0] + x * c + z * s; p[2] = o[2] - x * s + z * c; } // planted hands swing round with you
   }
 
   /** Slides a hand from a to b, stopping at the first surface. Returns true on contact. */

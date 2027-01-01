@@ -8,13 +8,13 @@ export function pizzeria() {
   k.slab(-12.1, -1, 4, 10.1, 0, { mat: 'tiles', t: 0.3 }); k.slab(4, -1, 12.1, 10.1, 0, { mat: 'tiles', t: 0.3 }); k.slab(-12.1, -4, 12.1, -1, 0, { mat: 'floorboards', t: 0.3 }); k.slab(-12.1, -10, -5, -4, 0, { mat: 'stone', t: 0.3 }); k.slab(-5, -10, 4, -4, 0, { mat: 'carpet', t: 0.3 }); k.slab(4, -10, 12.1, -4, 0, { mat: 'metal', t: 0.3 });
   k.slab(-13.7, -11.7, 12.1, -10, 0, { mat: 'metal', t: 0.3 }); k.slab(-13.7, -10, -12.1, 8.2, 0, { mat: 'metal', t: 0.3 }); k.slab(-12.2, -10.2, 12.2, 10.2, H + 0.24, { mat: 'plaster' });
   // Outer walls, then rooms. Openings 0.95 high are vents.
-  wall(-12, 10, 12, 10, [], 'brick'); wall(12, -11.5, 12, 10, [], 'brick'); wall(-12, -10, 12, -10, [[3, 1, 0.95], [11, 1, 0.95], [20, 1, 0.95]], 'brick'); wall(-12, -10, -12, 10, [[16, 1, 0.95]], 'brick');
+  wall(-12, 10, 12, 10, [[13, 2.2, 2.5]], 'brick'); wall(12, -11.5, 12, 10, [], 'brick'); wall(-12, -10, 12, -10, [[3, 1, 0.95], [11, 1, 0.95], [20, 1, 0.95]], 'brick'); wall(-12, -10, -12, 10, [[16, 1, 0.95]], 'brick');
   wall(-12, -1, 12, -1, [[4, 1.6, 2.3], [12, 1.8, 2.3], [20, 1.6, 2.3]], 'greenpaper'); wall(-12, -4, 12, -4, [[3, 1.5, 2.3], [11, 1.6, 2.3], [20, 1.5, 2.3]], 'greenpaper'); wall(4, -1, 4, 10, [[3, 1.5, 2.3], [7.5, 2.6, 1.1, 1.05]]); wall(-5, -10, -5, -4, [[3, 1.5, 2.3]]); wall(4, -10, 4, -4);
   // Vent passages
   k.wall(-13.5, -11.5, 12, -11.5, { h: 1.4, mat: 'metal' }); k.wall(-13.5, -11.5, -13.5, 8, { h: 1.4, mat: 'metal' }); k.wall(-13.5, 8, -12, 8, { h: 1.4, mat: 'metal' }); k.slab(-13.6, -11.6, 12, -10, 1.4, { mat: 'metal' }); k.slab(-13.6, -10, -12, 8.1, 1.4, { mat: 'metal' });
   // Dining room
   for (const [x, z, n] of [[-9, 2, 4], [-5, 3, 3], [-1, 2, 4], [-8.5, 6, 3], [-4, 7, 4], [0.5, 6, 3]]) { k.table(x, z, 0, 0.62, 'red'); for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + x; k.chair(x + Math.sin(a) * 1.05, z + Math.cos(a) * 1.05, 0, a + (i === 2 ? 0.5 : 0), 'darkwood'); } }
-  k.box([-3.5, 0.25, 9.55], [12, 0.5, 0.6], { mat: 'red' }); k.box([-3.5, 0.8, 9.8], [12, 0.7, 0.14], { mat: 'red' }); k.box([-2, 0.42, 0.2], [1.3, 0.1, 1.3], { mat: 'red', pitch: 1.3 }); // booths, and one table on its side
+  k.box([-5.4, 0.25, 9.55], [9, 0.5, 0.6], { mat: 'red' }); k.box([-5.4, 0.8, 9.8], [9, 0.7, 0.14], { mat: 'red' }); k.box([-2, 0.42, 0.2], [1.3, 0.1, 1.3], { mat: 'red', pitch: 1.3 }); // booths, and one table on its side
   for (const z of [0, 1.1]) { k.box([3.45, 0.9, z + 8], [0.75, 1.8, 0.7], { mat: 'blue' }); k.box([3.05, 1.25, z + 8], [0.06, 0.5, 0.5], { mat: 'black' }); } k.box([-11.4, 0.5, -0.1], [1, 1, 1.4], { mat: 'wood' });
   k.box([3.5, 1.06, 6.5], [1.1, 0.07, 2.7], { mat: 'wood' });
   // Kitchen: oven, island, counters, fridge
@@ -31,7 +31,7 @@ export function pizzeria() {
   for (const [x, z] of [[11.3, -9], [11.3, -7.2], [5, -9], [11.3, -5]]) k.box([x, 1, z], [0.9, 2, 1.2], { mat: 'metal' }); for (const z of [-8.6, -6.6]) { k.bar([8, 3.2, z], [8, 2.2, z], 0.02, 0.02, { mat: 'steel', sides: 5 }); k.ball([8, 1.75, z], [0.22, 0.5, 0.18], { mat: 'red', lumps: 0.3 }); }
   for (const [x, z, p] of [[-8, 4, 3.4], [-2, 4.5, 3.6], [8, 4, 3.4], [-8, -2.5, 1.8], [4, -2.5, 2], [-8.5, -7, 2], [-0.5, -7, 2.4], [8, -6.9, 1.8]]) k.lamp([x, 2.45, z], p, 0.55); k.lamp([-3, 1, -10.9], 0.7); k.lamp([-12.8, 1, 2], 0.7);
   k.pears = [[-1, 8, 0.2], [1, 8, 0.2], [-3, 5, 0.2], [-9, 2, 0.9], [7.5, 4.6, 1.1], [8.5, 4.6, 1.1], [-8, -6, 0.2], [8, -2.5, 0.2], [-0.5, -6, 0.9], [-10, -2.5, 0.2]]; k.hides = [[-11, 0, -7], [-6.5, 0, -8], [2.5, 0, -8.5], [9.5, 0, -8.5], [9.8, 0, 6.3], [-10.5, 0, 8.3], [5, 0, 8], [-3.5, 0, -5]];
-  return { id: 'pizzeria', name: 'Pizzeria', kit: k, spawn: { x: 1, z: 8.6, yaw: 0.5 }, box: [[-13.7, -0.5, -11.7], [12.2, 3.4, 10.2]], nav: { min: [-14, -0.5, -12], max: [12, 2.6, 10] }, indoor: true, ceiling: 2.6, ambient: 0.5, fog: 0.05 };
+  return { id: 'pizzeria', name: 'Pizzeria', kit: k, spawn: { x: 1, z: 8.6, yaw: 0.5 }, gate: [1, 10.12], box: [[-13.7, -0.5, -11.7], [12.2, 3.4, 10.2]], nav: { min: [-14, -0.5, -12], max: [12, 2.6, 10] }, indoor: true, ceiling: 2.6, ambient: 0.5, fog: 0.05 };
 }
 
 /** Huge abandoned house: grand hall with twin staircases, eight rooms on two floors, and hidden passages. */
@@ -39,7 +39,7 @@ export function mansion() {
   const k = new MapKit(), F = 3.4, low = (...w) => k.wall(w[0], w[1], w[2], w[3], { h: F, doors: w[4] || [], mat: w[5] || 'paper' }), up = (...w) => k.wall(w[0], w[1], w[2], w[3], { y: F, h: F, doors: w[4] || [], mat: w[5] || 'greenpaper' });
   // Shell: ground, upper floor with a hole for the hall, roof, outer walls
   k.slab(-13.2, -11.2, 13.2, 11.2, 0, { mat: 'floorboards', t: 0.3 }); k.slab(-13, -11, 13, 2, F, { mat: 'floorboards' }); k.slab(-13, 2, -4, 11, F, { mat: 'floorboards' }); k.slab(4, 2, 13, 11, F, { mat: 'floorboards' }); k.slab(-13.2, -11.2, 13.2, 11.2, F * 2 + 0.24, { mat: 'plaster' });
-  for (const [a, b, c, d] of [[-13, 11, 13, 11], [-13, -11, 13, -11], [-13, -11, -13, 11], [13, -11, 13, 11]]) k.wall(a, b, c, d, { h: F * 2, t: 0.34, mat: 'paper' });
+  k.wall(-13, 11, 13, 11, { h: F * 2, t: 0.34, mat: 'paper', doors: [[13, 2.2, 2.5]] }); for (const [a, b, c, d] of [[-13, -11, 13, -11], [-13, -11, -13, 11], [13, -11, 13, 11]]) k.wall(a, b, c, d, { h: F * 2, t: 0.34, mat: 'paper' });
   // Ground floor rooms
   low(-4, -11, -4, 11, [[4, 1.5, 2.4], [20, 1.5, 2.4]]); low(4, -11, 4, 11, [[4, 1.5, 2.4], [20, 1.5, 2.4]]); low(-4, -3, 4, -3, [[4, 1.8, 2.5]]); low(-11.5, 2, -4, 2, [[4.5, 1.5, 2.4]]); low(4, 3, 13, 3, [[5, 1.5, 2.4]]);
   // Secret passage inside the west wall, entered by low holes behind bookcases
@@ -50,7 +50,7 @@ export function mansion() {
   up(-4, -11, -4, -2, [[5, 1.5, 2.4]]); up(4, -11, 4, -2, [[5, 1.5, 2.4]]); up(-13, -2, 13, -2, [[5, 1.5, 2.4], [13, 1.5, 2.4], [21, 1.5, 2.4]]); up(-13, 2, -4, 2, [[5, 1.5, 2.4]]); up(4, 2, 13, 2, [[4, 1.5, 2.4]]); up(-4, 2, -4, 11, [[6, 1.8, 1.3, 0.9]]); up(4, 2, 4, 11, [[6, 1.8, 1.3, 0.9]]); up(10.5, -11, 10.5, -2, [[2, 0.95, 0.95]]);
   // Hall
   k.box([0, 0.012, 4], [1.9, 0.02, 13], { mat: 'carpet' }); k.disc([0, 5.2, 6.4], 0.95, 0.09, { mat: 'black' }); k.bar([0, 5.2, 6.4], [0, 6.8, 6.4], 0.03, 0.03, { mat: 'black' }); for (let i = 0; i < 6; i++) { const a = i * 1.047; k.bar([Math.cos(a) * 0.9, 5.2, 6.4 + Math.sin(a) * 0.9], [Math.cos(a) * 0.9, 5.5, 6.4 + Math.sin(a) * 0.9], 0.04, 0.03, { mat: 'cream', sides: 6 }); } k.lamp([0, 4.85, 6.4], 7.4);
-  k.box([0, 1.35, 10.75], [2.3, 2.7, 0.2], { mat: 'darkwood' }); for (const x of [-0.5, 0.5]) k.ball([x * 0.3, 1.2, 10.6], 0.06, { mat: 'yellow' }); k.box([-1.6, 1.1, -2.6], [0.6, 2.2, 0.45], { mat: 'darkwood' }); k.disc([-1.6, 1.85, -2.4], 0.2, 0.1, { mat: 'cream' });
+  for (const s of [-1, 1]) { k.box([s * 1.2, 1.3, 10.78], [0.16, 2.6, 0.14], { mat: 'darkwood' }); k.box([s * 1.75, 1.25, 10.3], [0.08, 2.4, 1], { mat: 'darkwood', yaw: s * 0.35 }); } k.box([0, 2.62, 10.78], [2.7, 0.18, 0.16], { mat: 'darkwood' }); k.box([-1.6, 1.1, -2.6], [0.6, 2.2, 0.45], { mat: 'darkwood' }); k.disc([-1.6, 1.85, -2.4], 0.2, 0.1, { mat: 'cream' });
   // Library: shelves (two hide the passage), desk, armchair
   const shelf = (x, z, w, yaw = 0, y = 0) => { // a case of old books, some fallen over, some missing
     const c = Math.cos(yaw), n = Math.sin(yaw), at = (a, h, b) => [x + a * c + b * n, y + h, z - a * n + b * c], B = (p, size, mat, more = {}) => k.box(at(...p), size, { yaw, mat, ghost: true, ...more }); k.box([x, y + 1.2, z], [w, 2.4, 0.4], { yaw, mat: 'darkwood', unseen: true }); B([0, 1.2, -0.17], [w, 2.4, 0.05], 'darkwood'); for (const q of [-1, 1]) B([q * (w / 2 - 0.03), 1.2, 0], [0.06, 2.4, 0.4], 'darkwood');
@@ -68,5 +68,5 @@ export function mansion() {
   k.box([-2.4, F + 0.5, -9.8], [1.2, 0.1, 0.7], { mat: 'cream' }); for (let i = 0; i < 6; i++) k.bar([-2.95 + i * 0.22, F + 0.5, -9.48], [-2.95 + i * 0.22, F + 1, -9.48], 0.018, 0.018, { mat: 'cream', sides: 4 }); k.clown([2.3, F + 0.5, -10], 0.34, 0.5); k.crate(2.8, -5, F, 0.5, 0.3, 'red'); k.crate(3, -5.7, F, 0.35, 0.9, 'blue'); k.ball([1.6, F + 0.17, -5.4], 0.17, { mat: 'yellow' });
   for (const [x, z, p] of [[-8.5, 6.5, 2.4], [8.5, 6.5, 2.4], [-8.5, -6.5, 2], [7, -6, 2], [0, -6.5, 2.2], [-8, 0, 1.6], [8, 0, 1.6]]) k.lamp([x, F + 2.4, z], p * 1.6, 0.7); k.lamp([11.8, F + 1.6, -5], 1.6);
   k.pears = [[1, 8, 0.2], [-1.2, 9, 0.2], [0, 1, 0.2], [-7.3, -2, 1], [-7.3, 5.6, 0.9], [8.5, -4, 1.1], [0, -5, 0.2], [0, 0, F + 0.2], [-8, 5, F + 0.2], [8, -5, F + 0.2], [-1, -5, F + 0.2]]; k.hides = [[-6, 0, 9], [-9, 0, -9.3], [5.3, 0, 9.5], [10.5, 0, -8.5], [-3.2, 0, 2.8], [3.2, 0, 2.8], [-11, 3.4, 7], [11.3, 3.4, 7.5], [-11, 3.4, -7.5], [5, 3.4, -4], [-3, 3.4, -4]];
-  return { id: 'mansion', name: 'Mansion', kit: k, spawn: { x: 0, z: 9.5, yaw: 0 }, box: [[-13.2, -0.5, -11.2], [13.2, 7, 11.2]], nav: { min: [-14, -0.5, -12], max: [14, 6.2, 12] }, indoor: true, ceiling: 6.2, ambient: 0.75, fog: 0.045 };
+  return { id: 'mansion', name: 'Mansion', kit: k, spawn: { x: 0, z: 9.5, yaw: 0 }, gate: [0, 11.17], box: [[-13.2, -0.5, -11.2], [13.2, 7, 11.2]], nav: { min: [-14, -0.5, -12], max: [14, 6.2, 12] }, indoor: true, ceiling: 6.2, ambient: 0.75, fog: 0.045 };
 }

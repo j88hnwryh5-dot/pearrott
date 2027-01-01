@@ -1,0 +1,8 @@
+// stand-in for PeerJS: same API and error names, with delays
+const ids=new Map();let n=0;class E{constructor(){this.h={}}on(k,f){(this.h[k]=this.h[k]||[]).push(f)}emit(k,...a){(this.h[k]||[]).forEach(f=>f(...a))}}
+class Conn extends E{constructor(o){super();this.owner=o;this.open=false}send(m){if(!this.open)throw Error('closed');const s=JSON.stringify(m);Conn.bytes=(Conn.bytes||0)+s.length;setTimeout(()=>this.other.open&&this.other.emit('data',JSON.parse(s)),20)}close(){if(!this.open)return;this.open=false;this.other.open&&(this.other.open=false,setTimeout(()=>this.other.emit('close'),20));setTimeout(()=>this.emit('close'),5)}}
+export class Peer extends E{constructor(id){super();this.conns=[];setTimeout(()=>{if(this.destroyed)return;this.id=id||'auto'+(++n);if(ids.has(this.id)){const e=Error('ID "'+id+'" is taken');e.type='unavailable-id';this.emit('error',e);return}ids.set(this.id,this);this.emit('open',this.id)},30)}
+connect(id){const a=new Conn(this),b=new Conn();a.other=b;b.other=a;this.conns.push(a);setTimeout(()=>{const p=ids.get(id);if(!p||p.destroyed){const e=Error('Could not connect to peer '+id);e.type='peer-unavailable';this.emit('error',e);return}b.owner=p;p.conns.push(b);p.emit('connection',b);setTimeout(()=>{a.open=b.open=true;b.emit('open');a.emit('open')},20)},40);return a}
+destroy(){if(this.destroyed)return;this.destroyed=true;if(ids.get(this.id)===this)ids.delete(this.id);this.conns.forEach(c=>c.close())}reconnect(){}
+crash(){/* headset switched off: no goodbye */this.destroyed=true;ids.delete(this.id);this.conns.forEach(c=>{c.send=()=>{};c.open=false;c.other&&(c.other.send=()=>{})})}}
+export const bytes=()=>Conn.bytes;

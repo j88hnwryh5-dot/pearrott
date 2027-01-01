@@ -15,10 +15,11 @@ function trim(mesh, seen) {
   return out;
 }
 
+let moon = MOON;
 async function bake(mesh, progress) {
   const count = mesh.pos.length / 3; mesh.bake = new Float32Array(count * 4); let last = performance.now();
   for (let i = 0; i < count; i++) {
-    bakeVertex(mesh, i, worldDistance, MOON, MAP.lanterns, LANTERN_COLOR);
+    bakeVertex(mesh, i, worldDistance, moon, MAP.lanterns, LANTERN_COLOR);
     if ((i & 255) === 0 && performance.now() - last > 40) { progress(i / count); await breathe(); last = performance.now(); }
   }
   return mesh;
@@ -82,8 +83,8 @@ function makeFlame(at) {
 }
 
 /** progress(0..1) is called while building. Returns plain mesh data. */
-export async function buildScenery(cell, progress = () => {}) {
-  await breathe(); const parts = [], carve = MAP.sculpt, plain = m => { m.kind = new Float32Array(m.pos.length / 3); return m; };
+export async function buildScenery(cell, progress = () => {}, moonlight = MOON) {
+  moon = moonlight; await breathe(); const parts = [], carve = MAP.sculpt, plain = m => { m.kind = new Float32Array(m.pos.length / 3); return m; };
   if (carve) parts.push(plain(paint(trim(sculpt(carve.field || MAP.kit.base, carve, carve.cell || cell), carve.keep), carve.color)));
   for (const [field, box, size] of MAP.fine || []) parts.push(plain(paint(sculpt(field, box, size), carve.color)));
   if (MAP.kit) parts.push(MAP.kit.mesh(MAP.extras));

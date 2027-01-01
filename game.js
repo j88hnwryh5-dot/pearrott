@@ -12,28 +12,35 @@ export function tuned(settings, level = 'normal', which = 'both') {
 
 export class Game {
   /** settings = hunter numbers; mimic = mimic numbers, or nothing for no mimic. */
-  constructor(solid, settings, mimic = null) { this.s = settings; this.hunter = new Hunter(solid, settings); this.mimic = mimic && mimic.enabled ? new Mimic(solid, mimic) : null; this.rnd = makeRandom(4242); this.restart(); }
+  constructor(solid, settings, mimic = null, map = undefined) { this.s = settings; this.hunter = new Hunter(solid, settings, map); this.mimic = mimic && mimic.enabled ? new Mimic(solid, mimic, map) : null; this.rnd = makeRandom(4242); this.restart(); }
 
   restart() { this.phase = 'play'; this.caught = 0; this.noise = 0; this.calm = this.s.firstWake; this.first = true; this.rage = 0; this.stillness = 0; this.last = null; this.omen = 12; this.blackout = 80; this.dark = 0; this.hunter.bury(); if (this.mimic) this.mimic.leave(this.mimic.s.arriveAfter); }
 
-  /** player = { head, look:[x,y,z]|undefined, loud, pears: PearPhysics|undefined } -> events for sound and visuals. */
-  update(dt, player) {
-    const events = [], h = this.hunter, s = this.s, p = player.head; this.noise = Math.max(this.noise - dt * 1.6, Math.min(player.loud, 1), 0);
+  /**
+   * me = { id, head, look, loud, hands, pears }. others = the real players here with you: [{ id, head, look, loud, hands }].
+   * Everything is in this area's own coordinates. Returns events for sound and visuals.
+   */
+  update(dt, me, others = []) {
+    const events = [], h = this.hunter, s = this.s, p = me.head; this.noise = Math.max(this.noise - dt * 1.6, Math.min(me.loud, 1), 0);
     if (this.phase === 'caught') { if ((this.pause -= dt) <= 0) { this.phase = 'play'; this.calm = s.wakeAfterCatch; events.push({ type: 'resume' }); } return events; }
     // Holding still makes you much harder to spot.
     const moved = this.last ? Math.hypot(...p.map((v, i) => v - this.last[i])) / dt : 0; this.last = [...p]; this.stillness = moved > 0.35 || this.noise > 0.15 ? Math.max(this.stillness - dt * 3, 0) : Math.min(this.stillness + dt / 1.5, 1);
-    this.haunt(dt, p, events); if (player.pears) this.pears(player.pears, p, events);
-    if (this.mimic) for (const e of this.mimic.update(dt, [{ head: p, look: player.look, noise: this.noise, hands: player.hands }], s.enabled ? h : null)) { if (e.type === 'catch') return this.catch('mimic', events); events.push(e); }
+    this.haunt(dt, p, events); const mine = { id: me.id, head: p, look: me.look, noise: this.noise, hands: me.hands, stillness: this.stillness }, all = [mine, ...others.map(o => ({ ...o, noise: o.loud || 0, stillness: 0 }))]; if (me.pears) this.pears(me.pears, p, events);
+    if (this.mimic) for (const e of this.mimic.update(dt, all, s.enabled ? h : null)) { if (e.type === 'catch') { if (this.mimic.target.id === mine.id) return this.catch('mimic', events); continue; } events.push(e); }
     if (!s.enabled) return events;
 
-    if (h.state === 'buried' && (this.calm -= dt) <= 0) { h.wake(p, this.first ? null : player.look); this.first = false; events.push({ type: 'wake', at: [h.pos[0], h.dug, h.pos[2]] }); }
+    const target = this.choose(all); if (h.state === 'buried' && (this.calm -= dt) <= 0) { h.wake(target.head, this.first ? null : target.look); this.first = false; events.push({ type: 'wake', at: [h.pos[0], h.dug, h.pos[2]] }); }
     if (h.state !== 'buried') this.rage = Math.min(this.rage + dt / s.rageTime, 1); // it gets faster the longer you last
-    for (const e of h.update(dt, { head: p, look: player.look, noise: this.noise, stillness: this.stillness }, this.rage)) {
-      if (e.type === 'catch') return this.catch('hunter', events);
-      if (e.type === 'sunk') this.calm = 5 + this.rnd() * 9; events.push(e);
+    for (const e of h.update(dt, target, this.rage)) {
+      if (e.type === 'catch') { if (target === mine) return this.catch('hunter', events); continue; } // everybody else is caught on their own headset, where it is fair
+      if (e.type === 'sunk') this.calm = 5 + this.rnd() * 9; if (e.type === 'spot' || e.type === 'lose') e.who = target.id; events.push(e);
     }
-    return events;
+    if (target !== mine && h.state === 'hunt' && h.touches(p) && h.clear(h.head, p)) return this.catch('hunter', events); return events;
   }
+  /** Who the monster is after: whoever is closest, but it does not drop a chase lightly. */
+  choose(all) { const h = this.hunter; let best = all[0], top = 1e9; for (const q of all) { const d = Math.hypot(...q.head.map((v, i) => v - h.pos[i])) - (q.id === this.after ? (h.state === 'hunt' ? 5 : 1.5) : 0) - q.noise * 2; if (d < top) { top = d; best = q; } } this.after = best.id; return best; }
+  /** Somebody else was caught: whatever got them goes away for a while. */
+  caughtSomeone(by) { if (by === 'mimic') { if (this.mimic) this.mimic.leave(this.mimic.s.arriveAfter + 12); } else { this.hunter.bury(); this.calm = this.s.wakeAfterCatch; } }
 
   catch(by, events) { this.phase = 'caught'; this.caught++; this.rage = 0; this.pause = this.s.catchPause; this.hunter.bury(); if (this.mimic) this.mimic.leave(this.mimic.s.arriveAfter + 12); this.last = null; events.push({ type: 'caught', by }); return events; }
 
@@ -54,5 +61,6 @@ export class Game {
   }
 
   /** 0 = far away or asleep, 1 = on top of you. Drives lanterns, heartbeat and dread. */
-  danger(head) { const h = this.hunter, m = this.mimic; if (this.phase !== 'play') return 0; if (m && m.state === 'attack') return Math.max(0.55, 1 - Math.hypot(...m.head.map((v, i) => v - head[i])) / 9); if (h.state === 'buried') return 0; return Math.max(0, 1 - Math.hypot(...h.pos.map((v, i) => v - head[i])) / 9) * (h.state === 'hunt' ? 1 : 0.7); }
+  danger(head) { return this.phase === 'play' ? danger(head, this.hunter, this.mimic) : 0; }
 }
+export function danger(head, h, m) { if (m && m.state === 'attack') return Math.max(0.55, 1 - Math.hypot(...m.head.map((v, i) => v - head[i])) / 9); if (h.state === 'buried') return 0; return Math.max(0, 1 - Math.hypot(...h.pos.map((v, i) => v - head[i])) / 9) * (h.state === 'hunt' ? 1 : 0.7); }

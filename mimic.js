@@ -3,13 +3,17 @@
 // Pure logic, no graphics. `players` is a list, ready for real multiplayer.
 import { clamp, makeRandom, noise } from './math.js';
 import { MAP } from './level.js';
+import { ITEMS, SLOTS } from './items.js';
 
 const EYES = 0.54, turnTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)), dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 export const STATES = ['away', 'disguised', 'explore', 'follow', 'hide', 'wait', 'suspicious', 'attack', 'escape'];
 
+/** A look any new player could have. */
+export function randomGuise(rnd) { const w = { head: 'leaf' }; for (const s of SLOTS) if (rnd() < (s === 'head' ? 0.5 : 0.3)) { const list = ITEMS.filter(i => i.slot === s && i.price < 600); w[s] = list[Math.floor(rnd() * list.length)].id; } return { n: 'PEAR' + (1000 + Math.floor(rnd() * 9000)), c: [0, 1, 2].map(() => Math.floor(rnd() * 10)), w }; }
+
 export class Mimic {
-  constructor(solid, settings, seed = 991) {
-    this.solid = solid; this.s = settings; this.rnd = makeRandom(seed); this.nav = MAP.getNav(); this.field = new Float32Array(this.nav.nodes.length).fill(1e9); this.outfit = 0; this.time = 0;
+  constructor(solid, settings, map = MAP, seed = 991) {
+    this.map = map;    this.solid = solid; this.s = settings; this.rnd = makeRandom(seed); this.nav = this.map.getNav(); this.field = new Float32Array(this.nav.nodes.length).fill(1e9); this.outfit = 0; this.time = 0;
     this.pos = [0, -6, 0]; this.head = [0, -6, 0]; this.hands = [0, 1].map(() => ({ pos: [0, -6, 0], from: [0, -6, 0], spot: null, touching: false, raise: 0 })); this.leave(settings.arriveAfter);
   }
   span([a, b]) { return a + this.rnd() * (b - a); }
@@ -21,7 +25,7 @@ export class Mimic {
   arrive(players) {
     let best = 0, top = -1e9; for (let i = 0; i < 70; i++) { const n = this.nav.random(this.rnd), p = this.nav.point(n); p[1] += EYES; let score = this.rnd() * 3; for (const q of players) { const d = dist3(p, q.head); score += -Math.abs(d - 11) * 0.5 - (d < 6 ? 30 : 0) - (d < 24 && this.clear(p, q.head) ? 60 : 0); } if (score > top) { top = score; best = n; } }
     if (top < -45) return false; // somebody would see it appear: wait for a better moment
-    this.pos = this.nav.point(best); this.head = [this.pos[0], this.pos[1] + EYES, this.pos[2]]; this.lift = EYES; this.yaw = this.face = this.rnd() * 6.283; this.pitch = this.tilt = 0; this.pace = 0; this.phase = 0; this.node = best; this.goal = null; this.think = 0; this.outfit++;
+    this.pos = this.nav.point(best); this.head = [this.pos[0], this.pos[1] + EYES, this.pos[2]]; this.lift = EYES; this.yaw = this.face = this.rnd() * 6.283; this.pitch = this.tilt = 0; this.pace = 0; this.phase = 0; this.node = best; this.goal = null; this.think = 0; this.outfit++; this.guise = (this.borrow && this.borrow()) || randomGuise(this.rnd); // online it can pass itself off as somebody who is in another area
     this.honest = this.span(this.s.honestFor); this.age = 0; this.mistake = this.span(this.s.mistakeEvery); this.slip = null; this.act = null; this.glance = { at: null, t: 0 }; this.met = 0; this.stared = 0; this.nerve = 0; this.reveal = 0; this.waveLag = 0; this.hands.forEach(h => { h.pos = [...this.head]; h.spot = null; }); this.enter(this.rnd() < 0.7 ? 'explore' : 'disguised'); return true;
   }
 
@@ -31,9 +35,9 @@ export class Mimic {
 
   enter(state) {
     this.state = state; this.timer = 4 + this.rnd() * 6; this.goal = null; const near = this.memory && this.memory.at; if (state !== 'escape') this.fear = null;
-    if (state === 'explore') { const pear = this.rnd() < 0.3 && MAP.pears.length, q = pear && MAP.pears[Math.floor(this.rnd() * MAP.pears.length)]; this.go(q ? [q[0], q[2], q[1]] : this.nav.point(this.nav.random(this.rnd)), 1.25 + this.rnd() * 0.9); this.timer = 12 + this.rnd() * 14; if (!this.memory && this.target && this.rnd() < (this.age > this.honest ? 0.75 : 0.35)) { const q = this.target.head, a = this.rnd() * 6.283; this.go(this.nav.point(this.nav.nearest(q[0] + Math.cos(a) * 3, q[1] - EYES, q[2] + Math.sin(a) * 3)), 1.7); this.timer = 40; } } // players drift back together
+    if (state === 'explore') { const pear = this.rnd() < 0.3 && this.map.pears.length, q = pear && this.map.pears[Math.floor(this.rnd() * this.map.pears.length)]; this.go(q ? [q[0], q[2], q[1]] : this.nav.point(this.nav.random(this.rnd)), 1.25 + this.rnd() * 0.9); this.timer = 12 + this.rnd() * 14; if (!this.memory && this.target && this.rnd() < (this.age > this.honest ? 0.75 : 0.35)) { const q = this.target.head, a = this.rnd() * 6.283; this.go(this.nav.point(this.nav.nearest(q[0] + Math.cos(a) * 3, q[1] - EYES, q[2] + Math.sin(a) * 3)), 1.7); this.timer = 40; } } // players drift back together
     if (state === 'follow') { this.timer = 9 + this.rnd() * 16; this.gapTo = 1.7 + this.rnd() * 1.5; }
-    if (state === 'hide') { const list = MAP.hides.map(h => [h, Math.hypot(h[0] - this.pos[0], h[2] - this.pos[2]) * (0.7 + this.rnd() * 0.6)]).sort((a, b) => a[1] - b[1]); this.go(list[0][0], 1.9); this.timer = 16 + this.rnd() * 14; }
+    if (state === 'hide') { const list = this.map.hides.map(h => [h, Math.hypot(h[0] - this.pos[0], h[2] - this.pos[2]) * (0.7 + this.rnd() * 0.6)]).sort((a, b) => a[1] - b[1]); this.go(list[0][0], 1.9); this.timer = 16 + this.rnd() * 14; }
     if (state === 'wait' && near) { let best = null, top = -1e9; for (let i = 0; i < 24; i++) { const a = this.rnd() * 6.283, r = 3 + this.rnd() * 4, p = this.nav.point(this.nav.nearest(near[0] + Math.cos(a) * r, near[1] - EYES, near[2] + Math.sin(a) * r)), v = this.rnd() - Math.hypot(p[0] - this.pos[0], p[2] - this.pos[2]) * 0.08; if (v > top) { top = v; best = p; } } this.go(best, 1.5); this.timer = 9 + this.rnd() * 10; }
     if (state === 'suspicious') { this.timer = 5 + this.rnd() * 3; this.away(near || this.head, 1.5, 7); }
     if (state === 'escape') { this.timer = 14; this.away(this.fear || near || this.head, this.flee ? 2.7 : 2.3, 14); }
@@ -45,7 +49,7 @@ export class Mimic {
   /** Who to go for: someone close, on their own, looking the other way, and not freshly suspicious of it. */
   chooseTarget(players) {
     let best = null, top = -1e9; for (const q of players) {
-      const d = dist3(q.head, this.head), lonely = Math.min(...players.filter(o => o !== q).map(o => dist3(o.head, q.head)), 9), look = this.watchedBy(q); const v = -d * 0.5 + lonely * 0.8 - (look ? 2 : 0) + (q === this.target ? 0.8 : 0); if (v > top) { top = v; best = q; } }
+      const d = dist3(q.head, this.head), lonely = Math.min(...players.filter(o => o !== q).map(o => dist3(o.head, q.head)), 9), look = this.watchedBy(q); const v = -d * 0.5 + lonely * 0.8 - (look ? 2 : 0) + (this.target && q.id !== undefined && q.id === this.target.id ? 0.8 : 0); if (v > top) { top = v; best = q; } }
     return best;
   }
   watchedBy(q, cone = 0.86) { const d = this.head.map((v, i) => v - q.head[i]), l = Math.hypot(...d) || 1; return !!q.look && l < 16 && (d[0] * q.look[0] + d[1] * q.look[1] + d[2] * q.look[2]) / l > cone && this.clear(q.head, this.head); }
@@ -56,7 +60,7 @@ export class Mimic {
     this.age += dt; this.node = this.nav.nearest(...this.pos); if (this.stun > 0) { this.stun -= dt; this.pace = 0; this.tilt += Math.sin(this.time * 31) * 0.05; if (this.stun <= 0) { this.flee = true; this.enter('escape'); } this.walk(dt); this.moveHands(dt, null); return ev; }
 
     // NOTICE. It only knows about people it has really seen, and it forgets them.
-    if (this.state !== 'attack' || !this.target) this.target = this.chooseTarget(players);
+    const same = this.target && players.find(q => q.id === this.target.id); this.target = this.state === 'attack' && same ? same : this.chooseTarget(players); // the same person, where they are NOW
     const t = this.target, p = t.head, d = dist3(p, this.head), ahead = (-Math.sin(this.face) * (p[0] - this.head[0]) - Math.cos(this.face) * (p[2] - this.head[2])) / (Math.hypot(p[0] - this.head[0], p[2] - this.head[2]) || 1), sees = d < 15 && (ahead > 0.1 || d < 2) && this.clear(this.head, p), watched = this.watchedBy(t); this.sees = sees;
     if (sees) { this.memory = { at: [...p], t: 0 }; this.met += dt; } else if (this.memory && (this.memory.t += dt) > s.memory) this.memory = null;
     this.stared = watched && d < 7 ? this.stared + dt : Math.max(this.stared - dt, 0); this.suspicion = Math.max(this.suspicion - dt * 0.03, 0);

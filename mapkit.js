@@ -107,8 +107,8 @@ export class MapKit {
 }
 
 /** Ground as a height map: cheap, and smooth enough to slide along. */
-export function groundPanel(height, size, step, colour) {
-  return (emit, vertex, tri, pos) => { const n = Math.round((size * 2) / step) + 1, ids = []; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = -size + i * step, z = -size + j * step, y = height(x, z), e = 0.15, nx = height(x - e, z) - height(x + e, z), nz = height(x, z - e) - height(x, z + e), N = unit([nx, e * 2, nz]); ids.push([vertex([x, y, z], N), N, colour(x, y, z)]); }
-    emit.recolour = emit.recolour || []; for (const [v, , c] of ids) emit.recolour.push([v, c]); for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = ids[j * n + i], b = ids[j * n + i + 1], c = ids[(j + 1) * n + i], d = ids[(j + 1) * n + i + 1]; tri(a[0], b[0], d[0], a[1]); tri(a[0], d[0], c[0], a[1]); } };
+export function groundPanel(height, size, step, colour, limit = 0) { // limit = trims it to a circle
+  return (emit, vertex, tri, pos) => { const n = Math.round((size * 2) / step) + 1, ids = [], off = (i, j) => limit && Math.hypot(-size + i * step, -size + j * step) > limit; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = -size + i * step, z = -size + j * step, y = height(x, z), e = 0.15, nx = height(x - e, z) - height(x + e, z), nz = height(x, z - e) - height(x, z + e), N = unit([nx, e * 2, nz]); ids.push([vertex([x, y, z], N), N, colour(x, y, z)]); }
+    emit.recolour = emit.recolour || []; for (const [v, , c] of ids) emit.recolour.push([v, c]); for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { if (off(i + 0.5, j + 0.5)) continue; const a = ids[j * n + i], b = ids[j * n + i + 1], c = ids[(j + 1) * n + i], d = ids[(j + 1) * n + i + 1]; tri(a[0], b[0], d[0], a[1]); tri(a[0], d[0], c[0], a[1]); } };
 }
 export const meadow = (x, y, z) => mix3([0.2, 0.19, 0.16], [0.26, 0.36, 0.17], smoothstep(0.34, 0.62, noise(x * 0.6, y, z * 0.6) + noise(x * 3, y, z * 3) * 0.2 - 0.08));

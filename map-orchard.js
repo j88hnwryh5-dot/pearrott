@@ -20,7 +20,7 @@ export function groundHeight(x, z) {
   const rough = (noise(x * 0.33 + 7, 0, z * 0.33) - 0.5) * 0.55 + (noise(x * 1.3, 3, z * 1.3) - 0.5) * 0.09;
   const nearMirror = 1 - smoothstep(2.2, 4, Math.hypot(Math.min(x + 8, 0), z - MIRROR.z)) * 1;
   const flat = Math.max(nearMirror * smoothstep(-5, -7, x), 0);
-  return lerp(rough, 0, flat);
+  return lerp(rough, 0, flat) * (1 - smoothstep(8.5, 10.5, z) * (1 - smoothstep(1.3, 3, Math.abs(x))));
 }
 
 // ---- Shapes ---------------------------------------------------------------
@@ -139,6 +139,7 @@ export function worldDistance(x, y, z, skipFine = false) {
   const list = nearby(x, y, z);
   for (const s of list) if (!(skipFine && s.fine)) d = smin(d, s.f(x, y, z), s.k);
   if (list.frame.length) { d = Math.max(d, -alcove(x, y, z)); for (const s of list.frame) d = smin(d, s.f(x, y, z), s.k); }
+  if (z > 8 && Math.abs(x) < 3) d = Math.max(d, -roundBox(x, y, z, [0, 1.27, 13], [0.95, 1.1, 3.2], 0, 0.17) + (noise(x * 2, y * 2, z * 2) - 0.5) * 0.1); // the way through the cliff to the lobby
   return d < FAR ? d : FAR;
 }
 
@@ -184,6 +185,6 @@ export function grassSpots(count) {
 /** The first map, in the same form as the others. */
 export function orchard() {
   const on = (x, z) => [x, z, groundHeight(x, z) + 0.4];
-  return { id: 'orchard', name: 'Orchard', mirror: MIRROR, ground: groundHeight, distance: worldDistance, solid: solidDistance, lanterns: LANTERNS, pears: PEAR_SPOTS.map(p => on(...p)), spawn: { x: 0, z: 6, yaw: 0 }, hides: [[-6.8, 0, -3], [2.2, 0, -9], [8.8, 0, 0.5], [-5.2, 0, 7.8], [1.6, 0, -4.8], [-7.5, 0, 1.5], [7.6, 0, -4]],
-    sculpt: { min: BOUNDS.min, max: BOUNDS.max, cell: 0.18, field: (x, y, z) => worldDistance(x, y, z, true), color: worldColor, keep: (x, y, z) => y > -0.85 && (Math.hypot(x, z) < 13.9 || (x < -9 && Math.abs(z - MIRROR.z) < 1.6 && y < 2.6)) }, fine: FINE_BOXES.map(b => [fineDistance, b, 0.028]), grassSpots: () => grassSpots(1300), nav: { min: [-11.5, -1, -11.5], max: [11.5, 2.4, 11.5] }, navRadius: 10.4, ceiling: 9, ambient: 1, fog: 0.042 };
+  return { id: 'orchard', name: 'Orchard', mirror: MIRROR, ground: groundHeight, distance: worldDistance, solid: solidDistance, lanterns: LANTERNS, pears: PEAR_SPOTS.map(p => on(...p)), spawn: { x: 0, z: 6, yaw: 0 }, gate: [0, 13.3], hides: [[-6.8, 0, -3], [2.2, 0, -9], [8.8, 0, 0.5], [-5.2, 0, 7.8], [1.6, 0, -4.8], [-7.5, 0, 1.5], [7.6, 0, -4]],
+    sculpt: { min: BOUNDS.min, max: BOUNDS.max, cell: 0.18, field: (x, y, z) => worldDistance(x, y, z, true), color: worldColor, keep: (x, y, z) => y > -0.85 && (Math.hypot(x, z) < 13.9 || (z > 0 && Math.abs(x) < 1.5 && y > -0.2 && y < 2.9) || (x < -9 && Math.abs(z - MIRROR.z) < 1.6 && y < 2.6)) }, fine: FINE_BOXES.map(b => [fineDistance, b, 0.028]), grassSpots: () => grassSpots(1300), nav: { min: [-11.5, -1, -11.5], max: [11.5, 2.4, 11.5] }, navRadius: 10.4, ceiling: 9, ambient: 1, fog: 0.042 };
 }

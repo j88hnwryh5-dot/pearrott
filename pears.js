@@ -19,13 +19,14 @@ export class PearPhysics {
       const gripping = h.active && h.grip > (m.gripped ? 0.35 : 0.6);
       if (gripping && !m.gripped) {
         let best = this.s.grabDistance;
-        for (const p of this.list) { const d = Math.hypot(...p.pos.map((v, a) => v - h.pos[a])); if (d < best && p.heldBy < 0) { best = d; m.held = p; } }
+        for (const p of this.list) { const d = Math.hypot(...p.pos.map((v, a) => v - h.pos[a])); if (d < best && p.heldBy < 0 && !(p.away > 0)) { best = d; m.held = p; } }
         if (m.held) { m.held.heldBy = i; bumps[i] = true; }
       }
-      if (!gripping && m.held) { m.held.vel = m.speed.map(v => v * this.s.throwBoost); m.held.heldBy = -1; m.held.still = 0; m.held.fresh = 0.25; m.held = null; }
+      if (!gripping && m.held) { m.held.vel = m.speed.map(v => v * this.s.throwBoost); m.held.heldBy = -1; m.held.still = 0; m.held.fresh = 0.25; m.held.mine = 3; m.held = null; }
       m.gripped = gripping;
     });
     for (const p of this.list) {
+      if (p.away > 0) { p.away -= dt; if (p.carried) continue; } // somebody else has hold of it
       if (p.heldBy >= 0) { p.pos = [...(hands[p.heldBy].grab || hands[p.heldBy].pos)]; p.spin.fill(0); continue; }
       p.fresh = Math.max((p.fresh || 0) - dt, 0);
       hands.forEach((h, i) => { // open hands shove pears

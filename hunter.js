@@ -8,8 +8,8 @@ const IDLES = ['listen', 'twitch', 'sniff', 'crack'];
 const WIND_UP = 0.34, LEAP = 0.26, RECOVER = 0.6; // the three parts of its attack, in seconds
 
 export class Hunter {
-  constructor(solid, settings, seed = 77) {
-    this.solid = solid; this.s = settings; this.rnd = makeRandom(seed); this.n = [0, 0, 0]; this.nav = MAP.getNav(); this.field = new Float32Array(this.nav.nodes.length).fill(1e9); this.area = this.nav.area;
+  constructor(solid, settings, map = MAP, seed = 77) {
+    this.map = map;    this.solid = solid; this.s = settings; this.rnd = makeRandom(seed); this.n = [0, 0, 0]; this.nav = this.map.getNav(); this.field = new Float32Array(this.nav.nodes.length).fill(1e9); this.area = this.nav.area;
     this.diggable = this.nav.nodes.map((p, i) => i).filter(i => { const p = this.nav.nodes[i]; return solid(p.x, p.y - 1, p.z) < 0 && p.y < 2.4; }); // real ground, never an upstairs floor
     this.pos = [0, -3, 0]; this.vel = [0, 0]; this.yaw = 0; this.head = [0, -3, 0]; this.feet = ARMS.map(a => ({ a, pos: [0, 0, 0], from: [0, 0, 0], to: [0, 0, 0], t: 1 }));
     this.bury();
@@ -116,7 +116,7 @@ export class Hunter {
     if (this.strike(dt, p, dx, dz, flat, above, events)) { /* the attack drives it */ } else {
     this.vel[0] += ((l ? wx / l : 0) * pace - this.vel[0]) * k; this.vel[1] += ((l ? wz / l : 0) * pace - this.vel[1]) * k; }
     this.pos[0] += this.vel[0] * dt; this.pos[2] += this.vel[1] * dt;
-    const r = Math.hypot(this.pos[0], this.pos[2]), edge = MAP.navRadius; if (edge && r > edge) { this.pos[0] *= edge / r; this.pos[2] *= edge / r; }
+    const r = Math.hypot(this.pos[0], this.pos[2]), edge = this.map.navRadius; if (edge && r > edge) { this.pos[0] *= edge / r; this.pos[2] *= edge / r; }
     // Wedged against something? It folds itself up and squeezes past.
     this.squeeze = Math.max((this.squeeze || 0) - dt, 0); if (pace > 0.5 && this.attack < 0 && !this.open) { this.stall = (this.stall || 0) + dt; if (!this.mark || Math.hypot(this.pos[0] - this.mark[0], this.pos[2] - this.mark[1]) > 0.35) { this.mark = [this.pos[0], this.pos[2]]; this.stall = 0; } if (this.stall > 1) { this.stall = 0; this.squeeze = 1.6; this.jams = (this.jams || 0) + 1; if (this.jams > 2 && this.state !== 'hunt') { this.goal = null; this.think = 0; } } else if (!this.squeeze) this.jams = 0; } else this.stall = 0;
     for (let i = 0; i < 2; i++) { const d = this.solid(...this.pos) - (this.squeeze > 0 ? (this.jams > 1 ? 0.02 : 0.2) : 0.4); if (d < 0) { gradient(this.solid, ...this.pos, 0.06, this.n); const h = Math.hypot(this.n[0], this.n[2]); if (h > 0.25) { this.pos[0] -= this.n[0] / h * d; this.pos[2] -= this.n[2] / h * d; } else this.pos[1] -= d * 0.5; } }
@@ -133,7 +133,7 @@ export class Hunter {
   }
 
   /** Hiding places worth checking near a spot, closest first. */
-  hidingPlaces(at) { return MAP.hides.map(h => [h, Math.hypot(h[0] - at[0], h[2] - at[2]) + Math.abs(h[1] - at[1]) * 2]).filter(h => h[1] < 9).sort((a, b) => a[1] - b[1]).slice(0, this.s.hidesToCheck).map(h => h[0]); }
+  hidingPlaces(at) { return this.map.hides.map(h => [h, Math.hypot(h[0] - at[0], h[2] - at[2]) + Math.abs(h[1] - at[1]) * 2]).filter(h => h[1] < 9).sort((a, b) => a[1] - b[1]).slice(0, this.s.hidesToCheck).map(h => h[0]); }
 
   /** It has arrived somewhere. Look around, check a hiding place, or wander on. */
   choose(p, events) {
@@ -142,7 +142,7 @@ export class Hunter {
     if (this.state === 'search' && this.hides.length) { this.goal = [...this.hides.shift()]; this.peek = 1; }
     else {
       const r = this.rnd(), a = this.rnd() * 6.283, near = this.state === 'search' ? [this.pos[0], this.nav.nodes[this.here].y, this.pos[2], 3.5] : r < 0.5 ? [p[0], p[1] - 0.5, p[2], 5] : null;
-      if (near) this.goal = this.nav.point(this.nav.nearest(near[0] + Math.cos(a) * near[3], near[1], near[2] + Math.sin(a) * near[3])); else if (r < 0.7 && MAP.hides.length) { this.goal = [...MAP.hides[Math.floor(this.rnd() * MAP.hides.length)]]; this.peek = 1; } else this.goal = this.nav.point(this.nav.random(this.rnd));
+      if (near) this.goal = this.nav.point(this.nav.nearest(near[0] + Math.cos(a) * near[3], near[1], near[2] + Math.sin(a) * near[3])); else if (r < 0.7 && this.map.hides.length) { this.goal = [...this.map.hides[Math.floor(this.rnd() * this.map.hides.length)]]; this.peek = 1; } else this.goal = this.nav.point(this.nav.random(this.rnd));
     } this.think = 0;
   }
 
@@ -164,7 +164,7 @@ export class Hunter {
 
   footTarget(f) {
     const a = f.a - this.yaw; let r = 0.78 + this.stretch * 0.1; while (r > 0.3 && this.solid(this.pos[0] + Math.sin(a) * r, this.pos[1], this.pos[2] - Math.cos(a) * r) < 0.06) r *= 0.8; // tuck in beside walls
-    let x = this.pos[0] + Math.sin(a) * r + this.vel[0] * 0.24, z = this.pos[2] - Math.cos(a) * r + this.vel[1] * 0.24; const h = Math.hypot(x, z), edge = MAP.navRadius ? MAP.navRadius + 0.8 : 1e9; if (h > edge) { x *= edge / h; z *= edge / h; }
+    let x = this.pos[0] + Math.sin(a) * r + this.vel[0] * 0.24, z = this.pos[2] - Math.cos(a) * r + this.vel[1] * 0.24; const h = Math.hypot(x, z), edge = this.map.navRadius ? this.map.navRadius + 0.8 : 1e9; if (h > edge) { x *= edge / h; z *= edge / h; }
     for (let i = 0; i < 6 && this.solid(x, this.pos[1], z) < 0.06; i++) { x += (this.pos[0] - x) * 0.35; z += (this.pos[2] - z) * 0.35; }
     for (let i = 0; ; i++) { // find real ground; if the spot is no good, try nearer the body
       const y = this.surface(x, z, this.pos[1]); if (i > 6 || Math.abs(this.solid(x, y, z)) < 0.05) return [x, y, z];

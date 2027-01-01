@@ -12,17 +12,20 @@ export const MOON = (() => { const v = [0.5, 0.74, 0.45], l = Math.hypot(...v); 
 export const LANTERN_COLOR = [1.0, 0.52, 0.17];
 export let MAP = null;
 
-export function loadMap(id) {
+/** Builds one map's shapes, without making it the current one. */
+export function makeMap(id) {
   const m = (MAPS[id] || orchard)(), k = m.kit;
   if (k) {
     const box = m.box, edge = m.radius ? (x, y, z) => m.radius - Math.hypot(x, z) : (x, y, z) => Math.min(x - box[0][0], box[1][0] - x, y - box[0][1], box[1][1] - y, z - box[0][2], box[1][2] - z);
     Object.assign(m, { ground: k.ground || (() => 0), distance: (x, y, z) => k.distance(x, y, z), solid: (x, y, z) => Math.min(k.distance(x, y, z), edge(x, y, z)), lanterns: k.lanterns, pears: k.pears, hides: k.hides });
-    if (m.grass) m.grassSpots = () => { const rnd = makeRandom(11), out = []; for (let t = 0; out.length < m.grass.count && t < m.grass.count * 8; t++) { const a = rnd() * 6.283, r = Math.sqrt(rnd()) * m.grass.radius, x = Math.cos(a) * r, z = Math.sin(a) * r, y = m.ground(x, z); if (noise(x * 0.6, y, z * 0.6) + rnd() * 0.35 < 0.52 || k.distance(x, y + 0.2, z) < 0.13) continue; let roof = y + 0.3; while (roof < y + 3.2 && k.distance(x, roof, z) > 0.1) roof += 0.25; if (roof < y + 3.2) continue; // nothing grows indoors
+    if (m.grass) m.grassSpots = () => { const rnd = makeRandom(11), out = []; for (let t = 0; out.length < m.grass.count && t < m.grass.count * 8; t++) { const a = rnd() * 6.283, r = Math.sqrt(rnd()) * m.grass.radius, x = Math.cos(a) * r, z = Math.sin(a) * r, y = m.ground(x, z); if (z > m.gate[1] - 1 && Math.abs(x - m.gate[0]) < 1.4) continue; if (noise(x * 0.6, y, z * 0.6) + rnd() * 0.35 < 0.52 || k.distance(x, y + 0.2, z) < 0.13) continue; let roof = y + 0.3; while (roof < y + 3.2 && k.distance(x, roof, z) > 0.1) roof += 0.25; if (roof < y + 3.2) continue; // nothing grows indoors
       out.push([x, y - 0.02, z, 0.1 + rnd() * 0.17, rnd() * 6.283, rnd()]); } return out; };
   }
   m.getNav = () => m.nav.nodes ? m.nav : (m.nav = new Nav(m.navRadius ? (x, y, z) => Math.min(m.solid(x, y, z), m.navRadius + 0.4 - Math.hypot(x, z)) : m.solid, m.nav));
-  return (MAP = m);
+  return m;
 }
+/** Used while building scenery and in tests, which deal with one map at a time. */
+export const useMap = m => (MAP = m), loadMap = id => (MAP = makeMap(id));
 export const groundHeight = (x, z) => MAP.ground(x, z);
 export const worldDistance = (x, y, z) => MAP.distance(x, y, z);
 export const solidDistance = (x, y, z) => MAP.solid(x, y, z);
