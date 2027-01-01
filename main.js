@@ -111,11 +111,11 @@ AFRAME.registerComponent('pearrot-game', {
     this.tunnel.update(dt, b.velocity, airborne);
     this.pears.list.forEach((p, i) => { const m = this.pearMeshes[i], s = Math.hypot(...p.spin); m.position.set(...p.pos); if (p.heldBy >= 0) m.quaternion.slerp(pose.hands[p.heldBy].quat, 0.3); else if (s > 0.05) m.quaternion.premultiply(this.q.setFromAxisAngle(this.axis.set(p.spin[0] / s, p.spin[1] / s, p.spin[2] / s), Math.min(s * dt, 0.5))); });
     this.lamp.update(b.head, dt); this.avatar.update(dt, pose); this.sky.update(this.time, b.head);
-    this.play(dt, pose, Math.max(...b.hands.map(h => h.impact)), beat);
+    this.runGame(dt, pose, Math.max(...b.hands.map(h => h.impact)), beat);
   },
 
   /** Runs the rules, then turns what happened into sound, words and visuals. */
-  play(dt, pose, impact, beat) {
+  runGame(dt, pose, impact, beat) {
     const game = this.game, h = game.hunter, s = this.sound, hud = this.hud, head = this.body.head;
     const loud = Math.max(impact > 1 ? impact / 5 : 0, beat * 0.45);
     for (const e of game.update(dt, { head, hands: pose.hands.map(k => (k.visible ? k.pos : null)), grips: pose.hands.map(k => k.grip), loud })) {
@@ -132,7 +132,7 @@ AFRAME.registerComponent('pearrot-game', {
       if (e.type === 'restart') { hud.say('', '', 0); this.respawn(this.xr.head, this.xr.headQuat); }
     }
     if (this.scare >= 0) { // its face, then darkness, then the start again
-      const was = this.scare; this.scare += dt; const f = this.axis.set(0, 0, -1).applyQuaternion(pose.headQuat), d = 0.95 - Math.min(this.scare / 0.25, 1) * 0.3;
+      const was = this.scare; this.scare += dt; const f = this.axis.set(0, 0, -1).applyQuaternion(pose.headQuat), d = 0.95 - Math.min(this.scare / 0.25, 1) * 0.45;
       if (this.scare < 0.55 && SETTINGS.hunter.jumpscare) this.hunterBody.lunge([head[0] + f.x * d, head[1] + f.y * d - 0.03, head[2] + f.z * d], head);
       if (was < 0.55 && this.scare >= 0.55) { this.hunterBody.endLunge(); this.respawn(this.xr.head, this.xr.headQuat); hud.say('It caught you', 'You kept your golden pears', 2.6); }
       if (this.scare > 1) this.scare = -1;

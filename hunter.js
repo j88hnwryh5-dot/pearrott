@@ -1,10 +1,10 @@
 // The hunter's brain and gait. Pure logic: it finds its way, looks, listens, and
-// plants its feet on the real ground. Drawing it is hunterbody.js's job.
+// plants its hands on the real ground. It has no legs: it walks on its two long arms. Drawing it is hunterbody.js's job.
 import { clamp, gradient, makeRandom } from './math.js';
 import { groundHeight } from './level.js';
 
 const N = 46, CELL = 0.5, EDGE = -N * CELL / 2, LIMIT = 10.4;
-const LEGS = [0.75, 2.39, 3.89, 5.53]; // directions the four legs point, in radians
+const LEGS = [1.12, -1.12]; // where each arm reaches, in radians from straight ahead: blade arm, clawed arm
 
 export class Hunter {
   constructor(solid, settings, seed = 77) {
@@ -26,7 +26,7 @@ export class Hunter {
     this.area = bestSize * CELL * CELL;
   }
 
-  bury() { this.state = 'buried'; this.aware = 0; this.unseen = 0; this.stretch = 0; this.rise = 0; this.sees = false; this.think = 0; this.goal = null; this.wait = 0; this.pos[1] = -4; this.head = [...this.pos]; }
+  bury() { this.state = 'buried'; this.aware = 0; this.unseen = 0; this.stretch = 0; this.rise = 0; this.lean = 0.25; this.sees = false; this.think = 0; this.goal = null; this.wait = 0; this.pos[1] = -4; this.head = [...this.pos]; }
 
   /** Climbs out of the ground at the open spot furthest from the player. */
   wake(player) {
@@ -110,12 +110,14 @@ export class Hunter {
   }
 
   poseHead(p, dt, lunge) { // the neck strains towards you when it is close
-    const neck = [this.pos[0] - Math.sin(this.yaw) * 0.3, this.pos[1] + 0.34, this.pos[2] - Math.cos(this.yaw) * 0.3], d = p.map((v, i) => v - neck[i]), l = Math.hypot(...d) || 1, reach = lunge ? clamp(1 - (l - 0.9) / 1.6, 0, 1) * Math.min(0.75, l) : 0, k = 1 - Math.exp(-9 * dt);
+    const far = Math.hypot(p[0] - this.pos[0], p[2] - this.pos[2]), above = p[1] - this.pos[1]; // stoops over you, straightens to look up
+    this.lean += ((lunge ? clamp(0.5 + (1 - far / 2.5) * 0.45 - above * 0.3, 0.15, 0.95) : 0.28) - this.lean) * (1 - Math.exp(-5 * dt));
+    const ahead = 0.52 * Math.sin(this.lean) + 0.1, neck = [this.pos[0] - Math.sin(this.yaw) * ahead, this.pos[1] + 0.52 * Math.cos(this.lean) + 0.2, this.pos[2] - Math.cos(this.yaw) * ahead], d = p.map((v, i) => v - neck[i]), l = Math.hypot(...d) || 1, reach = lunge ? clamp(1 - (l - 0.9) / 1.6, 0, 1) * Math.min(0.75, l) : 0, k = 1 - Math.exp(-9 * dt);
     for (let i = 0; i < 3; i++) this.head[i] += (neck[i] + d[i] / l * reach - this.head[i]) * (this.head[1] < -2.5 ? 1 : k);
   }
 
   footTarget(f) {
-    const a = f.a - this.yaw; let r = 0.82 + this.stretch * 0.1; while (r > 0.3 && this.solid(this.pos[0] + Math.sin(a) * r, this.pos[1], this.pos[2] - Math.cos(a) * r) < 0.06) r *= 0.8; // tuck in beside walls
+    const a = f.a - this.yaw; let r = 0.78 + this.stretch * 0.1; while (r > 0.3 && this.solid(this.pos[0] + Math.sin(a) * r, this.pos[1], this.pos[2] - Math.cos(a) * r) < 0.06) r *= 0.8; // tuck in beside walls
     let x = this.pos[0] + Math.sin(a) * r + this.vel[0] * 0.24, z = this.pos[2] - Math.cos(a) * r + this.vel[1] * 0.24; const h = Math.hypot(x, z); if (h > 11.2) { x *= 11.2 / h; z *= 11.2 / h; }
     for (let i = 0; i < 6 && this.solid(x, this.pos[1], z) < 0.06; i++) { x += (this.pos[0] - x) * 0.35; z += (this.pos[2] - z) * 0.35; }
     const from = Math.max(this.pos[1], groundHeight(x, z) + 0.3); return [x, clamp(this.surface(x, z, from), groundHeight(x, z) - 0.15, this.pos[1] + 0.5), z];
@@ -123,9 +125,9 @@ export class Hunter {
 
   walk(dt, events) {
     this.feet.forEach((f, i) => {
-      if (f.t < 1) { const was = f.t; f.t = Math.min(f.t + dt / 0.24, 1); const e = f.t * f.t * (3 - 2 * f.t); for (let a = 0; a < 3; a++) f.pos[a] = f.from[a] + (f.to[a] - f.from[a]) * e; f.pos[1] += Math.sin(f.t * Math.PI) * (0.3 + this.stretch * 0.1); if (was < 1 && f.t === 1) events.push({ type: 'step', at: [...f.pos] }); return; }
-      if (this.feet[(i + 1) % 4].t < 1 || this.feet[(i + 3) % 4].t < 1) return; // opposite legs move together
-      const want = this.footTarget(f); if (Math.hypot(want[0] - f.pos[0], want[2] - f.pos[2]) > 0.5) { f.from = [...f.pos]; f.to = want; f.t = 0; }
+      if (f.t < 1) { const was = f.t; f.t = Math.min(f.t + dt / clamp(0.5 / (Math.hypot(...this.vel) + 0.01), 0.15, 0.34), 1); const e = f.t * f.t * (3 - 2 * f.t); for (let a = 0; a < 3; a++) f.pos[a] = f.from[a] + (f.to[a] - f.from[a]) * e; f.pos[1] += Math.sin(f.t * Math.PI) * (0.3 + this.stretch * 0.1); if (was < 1 && f.t === 1) events.push({ type: 'step', at: [...f.pos] }); return; }
+      if (this.feet[1 - i].t < 1) return; // one arm always holds it up
+      const want = this.footTarget(f); if (Math.hypot(want[0] - f.pos[0], want[2] - f.pos[2]) > 0.42) { f.from = [...f.pos]; f.to = want; f.t = 0; }
     });
   }
 }

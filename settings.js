@@ -43,7 +43,7 @@ export const SETTINGS = {
     sightRange: 10, sightCone: 0.45, // lower cone = wider eyesight
     hearingRange: 9,
     loseTime: 3, searchTime: 8,
-    standHeight: 1.25, growSpeed: 0.6, maxStretch: 6, turnSpeed: 2.6,
+    standHeight: 1.08, growSpeed: 0.5, maxStretch: 6, turnSpeed: 2.6,
     jumpscare: true,        // false = a gentle fade instead of its face
     catchDistance: 0.58, catchPause: 3.6,
   },
