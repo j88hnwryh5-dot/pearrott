@@ -3,6 +3,7 @@ import { ITEMS, FORMS } from './items.js';
 import { BUILD } from './build.js';
 import { SHAPES } from './blocks.js';
 import { ownerKey } from './grip.js';
+import { BOARD } from './tricks.js';
 
 const KEYHOLE = 1386595587; // the secret code, scrambled. This is a toy lock, not real security: anyone who can read this file can work it out.
 const scramble = s => { let a = 2166136261; for (const c of 'pearrot:' + s) { a ^= c.charCodeAt(0); a = Math.imul(a, 16777619) >>> 0; } return a; };
@@ -30,9 +31,11 @@ export const MODS = [
   { id: 'monsters', page: 3, name: 'UNLOCK BOTH MONSTERS' },
   ...Object.entries(SHAPES).map(([k, s]) => ({ id: 'build-' + k, page: 4, name: s.name })),
   { id: 'build-clear', page: 4, name: 'CLEAR ALL' },
-  ...['pick', 'kick', 'ban', 'banned', 'pardon', 'form', 'doll'].map(k => ({ id: 'own-' + k, page: 5, name: '', owner: true })), // named by owner.js
+  ...['pick', 'form', 'kick', 'ban', 'banned', 'pardon', 'sounds', 'haunt', 'doll'].map(k => ({ id: 'own-' + k, page: 5, name: '', owner: true })), // named by owner.js
+  ...['who', 'where', ...Object.keys(BOARD)].map(k => ({ id: 'snd-' + k, page: 6, name: '', owner: true })), // named by haunt.js
+  ...['who', 'ghost', 'goto', 'words', 'steps', 'tap', 'flicker', 'dark', 'pears', 'figure'].map(k => ({ id: 'gst-' + k, page: 7, name: '', owner: true })),
 ];
-export const PAGES = ['MOVE', 'MONSTERS', 'GO TO', 'EXTRAS', 'BUILD', 'OWNER'];
+export const PAGES = ['MOVE', 'MONSTERS', 'GO TO', 'EXTRAS', 'BUILD', 'OWNER', 'SOUNDBOARD', 'GHOST'];
 const byId = Object.fromEntries(MODS.map(m => [m.id, m]));
 
 export class Mods {
@@ -51,6 +54,8 @@ export class Mods {
   get active() { return this.allowed ? MODS.filter(m => m.values && this.at[m.id]).length : 0; }
   /** Which pages you can open now. During a match that is only OWNER. */
   get tabs() { return this.match ? (this.unlocked ? [5] : []) : [0, 1, 2, 3, ...(this.free ? [4] : []), ...(this.unlocked ? [5] : [])]; }
+  /** SOUNDBOARD and GHOST open from the OWNER page. */
+  get pages() { return this.unlocked && !this.match ? [...this.tabs, 6, 7] : this.tabs; }
   toggleMenu() { if (!this.usable || !this.tabs.length) return false; this.open = !this.open; this.note = ''; return this.open; }
 
   press(id) {

@@ -30,7 +30,7 @@
 </a-scene>
 <script type="module">
   // Ask for the newest copy of every file first, so a headset never mixes old files with new ones.
-  const files = 'avatar beasts bird blocks board build computer cosmetics extras fade flight game gore grip hunter hud hunterbody input items level locomotion main map-fair map-indoor map-orchard map-wild mapkit match materials math mimic mimicbody modes modmenu mods nav net owner pears photos players puppets save scenery sculpt settings sky sound voice worker world'.split(' '), status = document.getElementById('status');
+  const files = 'avatar beasts bird blocks board build computer cosmetics extras fade flight game gore grip haunt hunter hud hunterbody input items level locomotion main map-fair map-indoor map-orchard map-wild mapkit match materials math mimic mimicbody modes modmenu mods nav net owner pears photos players puppets save scenery sculpt settings sky sound tricks voice worker world'.split(' '), status = document.getElementById('status');
   const got = await Promise.all(files.map(f => fetch(`./${f}.js`, { cache: 'no-cache' }).then(r => r.ok, () => false))), lost = files.filter((f, i) => !got[i]);
   if (!window.AFRAME) status.textContent = 'The A-Frame library did not download. Check your internet connection and reload.';
   else if (lost.length) status.textContent = 'These files are missing from the website: ' + lost.map(f => f + '.js').join(', ');

@@ -48,6 +48,11 @@ The code that unlocks the mod menu also unlocks its OWNER page. Anyone you give 
 - **BE**: turns you into the Hunter, the Blind One or the Reaper outside a match. Alone or in private rooms only.
 - **PRACTICE BIRD**: a bird only you can see, for trying out your claws.
 
+- **SCARY SOUNDBOARD**: 15 sounds. Pick who hears them and where they come from: behind them, all around them, or from you.
+- **GHOST MENU**: be invisible and fly through walls, appear behind somebody, ghost words, footsteps, a tap on the wing, flickering lights, lights out, flying pears, and a figure in the dark. Alone, everything is tested on yourself.
+
+Haunting only works in private rooms, outside matches. Anyone can stop an owner's tricks by hiding them on the computer's PLAYERS page. With JUMPSCARES off, sounds are quieter and the figure never appears. The lights flash under two times a second, for people sensitive to flashing.
+
 Limits: there is no central server, so a ban only works in rooms where an owner who banned them is, or has been since the room opened. A banned player who clears their browser data looks like somebody new.
 
 ## Tearing birds apart
@@ -64,6 +69,7 @@ GORE can be turned off on the computer's COMFORT page. Public servers only ever 
 | `worker.js` | Builds areas in the background while you play |
 | `net.js`, `players.js`, `puppets.js` | Online rooms, other players, shared monsters |
 | `owner.js`, `grip.js`, `gore.js`, `photos.js` | Owner page, grabbing rules, gore, surface photos |
+| `haunt.js`, `tricks.js` | Soundboard and ghost menu, and the checks on what they send |
 | `save.js`, `items.js`, `cosmetics.js` | Saving, the shop's stock, cosmetic shapes |
 | `match.js`, `modes.js`, `hud.js` | The referee, what each headset does with it, and words in view |
 | `beasts.js`, `build.js` | The playable monsters, and their size and pace |

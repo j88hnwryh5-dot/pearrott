@@ -6,6 +6,7 @@ import { clamp } from './math.js';
 import { cleanMic } from './voice.js';
 import { cleanBlock } from './blocks.js';
 import { isOwnerKey } from './grip.js';
+import { cleanTrick } from './tricks.js';
 
 const PREFIX = 'pearrot1-', RATE = 1 / 15, SILENT = 9;
 export const MAX_PLAYERS = 8, SERVERS = 8;
@@ -133,7 +134,7 @@ export class Net {
     }
     if (m.t === 'game' || m.t === 'role') { if (!this.host && id === this.hostId) this.events.push(m.t === 'game' ? { t: 'game', v: m.v } : { t: 'role', r: m.r === 'shifter' ? 'shifter' : 'bird' }); return; } // only the host referees
     if (m.t === 'play') { if (this.host) this.events.push({ t: 'play', id, a: String(m.a).slice(0, 8), who: m.who | 0 }); return; }
-    if (m.t === 'morph') { if (!this.owners.has(id) || !this.room || this.room.open) return; m = { t: 'morph', f: cleanForm(m.f), on: m.on ? 1 : 0, v: m.v ? 1 : 0 }; this.events.push({ ...m, id }); } else if (m.t === 'mic') { const p = this.players.get(id); if (!p) return; p.mic = cleanMic(m); m = { t: 'mic', ...p.mic }; } else if (m.t === 'blk') { const b = m.a === 1 ? cleanBlock(m.b) : null; if (m.a === 1 && !b) return; this.events.push({ t: 'blk', id, a: m.a | 0, b, n: m.n | 0 }); } else
+    if (m.t === 'morph') { if (!this.owners.has(id) || !this.room || this.room.open) return; m = { t: 'morph', f: cleanForm(m.f), on: m.on ? 1 : 0, v: m.v ? 1 : 0 }; this.events.push({ ...m, id }); } else if (m.t === 'spook') { m = cleanTrick(m); if (!m || !this.owners.has(id) || !this.room || this.room.open) return; this.events.push({ ...m, id }); } else if (m.t === 'mic') { const p = this.players.get(id); if (!p) return; p.mic = cleanMic(m); m = { t: 'mic', ...p.mic }; } else if (m.t === 'blk') { const b = m.a === 1 ? cleanBlock(m.b) : null; if (m.a === 1 && !b) return; this.events.push({ t: 'blk', id, a: m.a | 0, b, n: m.n | 0 }); } else
     if (m.t === 'look') { const p = this.players.get(id); if (p) { p.look = cleanLook(m.look); this.events.push({ t: 'look', id }); } } else if (m.t === 'mon') { if (!Number.isInteger(m.z)) return; this.events.push({ t: 'mon', id, z: m.z, h: numbers(m.h, 30), m: numbers(m.m, 24), k: m.k ? cleanLook(m.k) : null, ev: Array.isArray(m.ev) ? m.ev.slice(0, 12) : [] }); } else if (m.t === 'pear') { const v = numbers(m.v, 8); if (v) this.events.push({ t: 'pear', id, v }); } else if (m.t === 'act') this.events.push({ t: 'act', id, a: String(m.a).slice(0, 12), z: m.z | 0, v: numbers(m.v, 3) }); else return;
     if (this.host) this.toAll({ ...m, from }, from);
   }
