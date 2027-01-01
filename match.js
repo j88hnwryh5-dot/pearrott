@@ -40,6 +40,8 @@ export class Match {
     v.t = Math.max(v.t - dt, 0); if (v.p === 'meeting' && v.c.length >= this.living.length) v.t = Math.min(v.t, 1.5); if (v.t > 0) return;
     if (v.p === 'hide' || v.p === 'roles') this.set('play', this.playLeft); else if (v.p === 'play') this.win('birds'); else if (v.p === 'meeting') this.count(); else if (v.p === 'verdict') { this.judge(); if (this.v.p === 'verdict') { v.k = ''; v.o = 0; this.rest = RULES.firstKill; this.set('play', this.playLeft); } } else if (v.p === 'end') this.stop();
   }
+  /** Could by grab who right now? */
+  open(by, who) { const v = this.v; return this.running && v.p === 'play' && by === this.secret && who !== by && this.alive(who) && v.s === by && !v.v && !(v.m === 'imposter' ? this.rest > 0 : this.guard[who] > 0); }
   /** by says its monster touched who. place = where who is. near = are they really close together? Returns 'hurt', 'dead' or ''. */
   hit(by, who, form, place, near = true) {
     const v = this.v; if (!this.running || v.p !== 'play' || by !== this.secret || who === by || !this.alive(who) || !near || v.s !== by || v.v) return '';

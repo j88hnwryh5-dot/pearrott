@@ -16,6 +16,7 @@ const hyp = Math.hypot;
 export function finish(mesh, painter, glow = () => 0) {
   paint(mesh, painter); mesh.bake = new Float32Array((mesh.pos.length / 3) * 4);
   for (let i = 0; i < mesh.pos.length / 3; i++) { const g = glow(mesh.pos[i * 3], mesh.pos[i * 3 + 1], mesh.pos[i * 3 + 2]); mesh.bake.set([0.07 + g * 5, 0.07 + g * 1.5, 0.08 + g * 0.8, 1 - g], i * 4); }
+  const n = mesh.pos.length / 3; mesh.kind = new Float32Array(n).fill(0.55 * 0.45); mesh.skin = new Float32Array(n).fill(10); // damp, leathery
   return mesh;
 }
 /** Old bone with red scratched into it, like the pen strokes of the drawing. */
@@ -151,7 +152,7 @@ let built = null;
 export class HunterBody {
   constructor(scene) {
     const geo = built || (built = Object.fromEntries(Object.entries(hunterParts()).map(([k, m]) => [k, toGeometry(m)]))); // shared by every copy of it
-    const skin = worldMaterial({ grain: false, light: { value: 1 } }), close = worldMaterial({ grain: false, light: { value: 2.6 } }); this.skin = skin;
+    const skin = worldMaterial({ light: { value: 1 } }), close = worldMaterial({ light: { value: 2.6 } }); this.skin = skin;
     close.transparent = true; close.fog = false; this.close = close; /* jumpscare skin: drawn over the darkness, lit from within */ this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group);
     const add = k => { const m = new THREE.Mesh(geo[k], skin); m.castShadow = true; m.frustumCulled = false; this.group.add(m); return m; };
     this.head = add('skull'); this.jaw = add('jaw'); this.torso = add('torso'); this.rags = add('rags'); this.neck = add('neck'); this.eyes = [add('eye'), add('eye')];

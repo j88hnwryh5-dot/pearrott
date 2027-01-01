@@ -1,0 +1,25 @@
+// The OWNER page of the mod menu: throwing people out, banning them, and becoming a monster outside a match.
+import { FORM_NAMES } from './items.js';
+
+const SHAPES = ['', 'hunter', 'blind', 'reaper'];
+export class Owner {
+  /** g = the game component in main.js. */
+  constructor(g) { this.g = g; this.pick = 0; this.ban = 0; this.sure = 0; }
+  get list() { const n = this.g.net; return n.online ? [...n.players.values()] : []; }
+  /** Who the KICK and BAN buttons are aimed at. It sticks to the same person when others come and go. */
+  get target() { const l = this.list; return l.find(p => p.id === this.pick) || l[0] || null; }
+  get banned() { const l = this.g.save.data.bans; return l[this.ban % Math.max(l.length, 1)] || null; }
+  get shape() { const m = this.g.modes; return m.shapes.has(m.me) ? m.shapes.get(m.me).f : ''; }
+  label(id) {
+    const t = this.target, b = this.banned; if (id === 'own-pick') return t ? `PLAYER: ${t.look.n}` : 'PLAYER: NOBODY HERE'; if (id === 'own-kick') return t ? `KICK ${t.look.n}` : 'KICK'; if (id === 'own-ban') return !t ? 'BAN' : this.sure === t.id ? `PRESS AGAIN TO BAN ${t.look.n}` : `BAN ${t.look.n}`; if (id === 'own-banned') return b ? `BANNED: ${b.n}` : 'BANNED: NOBODY'; if (id === 'own-pardon') return b ? `UNBAN ${b.n}` : 'UNBAN'; if (id === 'own-form') return `BE: ${this.shape ? FORM_NAMES[this.shape] : 'A BIRD'}`; return this.g.modes.doll ? 'PRACTICE BIRD: HERE' : 'PRACTICE BIRD';
+  }
+  lit(id) { return (id === 'own-form' && !!this.shape) || (id === 'own-doll' && !!this.g.modes.doll) || (id === 'own-ban' && !!this.target && this.sure === this.target.id); }
+  /** Returns a message for the menu. */
+  press(id) {
+    const g = this.g, n = g.net, t = this.target, sure = this.sure; this.sure = 0;
+    if (id === 'own-pick') { const l = this.list; if (!l.length) return 'NOBODY ELSE IS IN THE ROOM'; this.pick = l[(l.indexOf(t) + 1) % l.length].id; return ''; }
+    if (id === 'own-kick') return t ? n.admin('kick', t.id) : 'NOBODY TO KICK'; if (id === 'own-ban') { if (!t) return 'NOBODY TO BAN'; if (sure !== t.id) { this.sure = t.id; return 'THEY CANNOT JOIN ROOMS YOU ARE IN'; } return n.admin('ban', t.id); }
+    if (id === 'own-banned') { const l = g.save.data.bans; this.ban = l.length ? (this.ban + 1) % l.length : 0; return l.length ? `${l.length} BANNED` : 'NOBODY IS BANNED'; } if (id === 'own-pardon') { const b = this.banned; if (!b) return 'NOBODY IS BANNED'; g.save.pardon(b.d); this.ban = 0; if (n.online) n.admin('pardon', b.d); return `${b.n} CAN JOIN AGAIN`; }
+    if (!g.mods.allowed) return g.modes.playing ? 'NOT DURING A MATCH' : 'OFF IN PUBLIC SERVERS'; if (id === 'own-form') { g.modes.become(SHAPES[(SHAPES.indexOf(this.shape) + 1) % SHAPES.length]); return this.shape === 'blind' ? 'TOUCH THEM' : this.shape === 'reaper' ? 'SWING THE SCYTHE. A: VANISH' : this.shape ? 'GRAB, GRAB AGAIN, PULL APART' : 'A BIRD AGAIN'; } if (id === 'own-doll') return g.modes.dummy(); return '';
+  }
+}

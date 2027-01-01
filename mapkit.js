@@ -12,6 +12,9 @@ export const MATERIALS = {
 /** How shiny each one is, 0 to 1. Anything not listed is 0.15. */
 const GLOSS = { tiles: 0.8, metal: 0.75, steel: 0.8, gold: 0.85, copper: 0.75, glass: 0.95, black: 0.3, floorboards: 0.5, wood: 0.28, darkwood: 0.4, leather: 0.6, white: 0.5, yellow: 0.42, red: 0.42, blue: 0.45, teal: 0.45, cream: 0.35, rust: 0.3, paper: 0.08, greenpaper: 0.08, brick: 0.12, plaster: 0.1, canvas: 0.06, cloth: 0.04, carpet: 0.03, grass: 0.12, moss: 0.08, soil: 0.14, bark: 0.1, rock: 0.3, stone: 0.28 };
 for (const k in MATERIALS) MATERIALS[k][5] = GLOSS[k] ?? 0.15;
+/** Which photographed surface each one uses: see photos.js. 21 = soil and grass, mixed by colour. */
+const SKIN = { brick: 1, wood: 2, darkwood: 2, floorboards: 2, rock: 4, stone: 4, bark: 5, grass: 6, moss: 6, soil: 21, metal: 7, rust: 7, plaster: 8, paper: 8, greenpaper: 8, canvas: 9, cloth: 9, carpet: 9, leather: 10, glass: 0, glow: 0, ember: 0 };
+for (const k in MATERIALS) MATERIALS[k][6] = SKIN[k] ?? 11;
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = a => mul(a, 1 / (Math.hypot(...a) || 1));
 const segment2 = (px, py, ax, ay, bx, by) => { const dx = bx - ax, dy = by - ay, t = clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1); return Math.hypot(px - ax - dx * t, py - ay - dy * t); };
 
@@ -167,9 +170,9 @@ export class MapKit {
   /** All the visible panels as one plain mesh, coloured but not yet lit. Panels buried in something else are dropped. */
   mesh(extra = []) {
     for (const l of this.lanterns) if (l.loose) { l.loose = false; let y = l.p[1] + 0.2; while (y < l.p[1] + 9 && this.distance(l.p[0], y, l.p[2]) > 0.02) y += 0.05; this.bar([l.p[0], l.p[1] + 0.15, l.p[2]], [l.p[0], y, l.p[2]], 0.012, 0.012, { mat: 'black', ghost: true, sides: 5 }); }
-    const pos = [], nor = [], col = [], kind = [], idx = []; let M, own = null; /* a panel is dropped only when it is buried in something OTHER than its own piece */
+    const pos = [], nor = [], col = [], kind = [], skin = [], idx = []; let M, own = null; /* a panel is dropped only when it is buried in something OTHER than its own piece */
     const hidden = (p, n) => { const x = p[0] + n[0] * 0.03, y = p[1] + n[1] * 0.03, z = p[2] + n[2] * 0.03; if (this.base && this.base(x, y, z) < -0.04) return true; for (const f of this.near(x, y, z)) if (f !== own && f(x, y, z) < -0.02) return true; return false; };
-    const vertex = (p, n, alt) => { const [r, g, b, k, rough, shine] = M, tone = 1 + (noise(p[0] * 0.9, p[1] * 0.9, p[2] * 0.9) - 0.5) * rough * 1.5 + (noise(p[0] * 4, p[1] * 4, p[2] * 4) - 0.5) * rough, c = alt ? MATERIALS.cream : [r, g, b]; pos.push(...p); nor.push(...n); for (let a = 0; a < 3; a++) col.push(Math.pow(clamp(c[a] * tone, 0, 1), 2.2)); kind.push((alt ? 0 : k) + (alt ? 0.35 : shine) * 0.45) /* whole part = pattern, the rest = shine */; return pos.length / 3 - 1; };
+    const vertex = (p, n, alt) => { const [r, g, b, k, rough, shine] = M, tone = 1 + (noise(p[0] * 0.9, p[1] * 0.9, p[2] * 0.9) - 0.5) * rough * 1.5 + (noise(p[0] * 4, p[1] * 4, p[2] * 4) - 0.5) * rough, c = alt ? MATERIALS.cream : [r, g, b]; pos.push(...p); nor.push(...n); for (let a = 0; a < 3; a++) col.push(Math.pow(clamp(c[a] * tone, 0, 1), 2.2)); kind.push((alt ? 0 : k) + (alt ? 0.35 : shine) * 0.45) /* whole part = pattern, the rest = shine */; skin.push(alt ? (M[6] === 9 ? 9 : 11) : M[6]); return pos.length / 3 - 1; };
     const facing = (a, b, c, n) => dot(cross(sub(pos3(b), pos3(a)), sub(pos3(c), pos3(a))), n) > 0, pos3 = i => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], tri = (a, b, c, n) => (facing(a, b, c, n) ? idx.push(a, b, c) : idx.push(a, c, b));
     const emit = (o, u, v, n) => { const lu = Math.hypot(...u), lv = Math.hypot(...v), nu = Math.max(1, Math.ceil(lu / STEP)), nv = Math.max(1, Math.ceil(lv / STEP)); if (lu < 0.001 || lv < 0.001) return; const ids = new Map(), id = (i, j) => { const k = i * 1000 + j; if (!ids.has(k)) ids.set(k, vertex(add(o, add(mul(u, i / nu), mul(v, j / nv))), n)); return ids.get(k); };
       for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { if (hidden(add(o, add(mul(u, (i + 0.5) / nu), mul(v, (j + 0.5) / nv))), n) && hidden(add(o, add(mul(u, (i + 0.1) / nu), mul(v, (j + 0.1) / nv))), n) && hidden(add(o, add(mul(u, (i + 0.9) / nu), mul(v, (j + 0.9) / nv))), n)) continue; tri(id(i, j), id(i + 1, j), id(i + 1, j + 1), n); tri(id(i, j), id(i + 1, j + 1), id(i, j + 1), n); } };
@@ -180,10 +183,10 @@ export class MapKit {
     emit.corner = (p, n) => { const mn = unit(add(add(n[0], n[1]), n[2])); if (p.every(q => hidden(q, mn))) return; tri(...p.map((q, i) => vertex(q, n[i])), mn); };
     emit.smooth = (p, [na, nb], parts) => { for (let k = 0; k < parts; k++) { const L = (a, b, t) => add(mul(a, 1 - t), mul(b, t)), s = k / parts, t = (k + 1) / parts; emit.patch([L(p[0], p[2], s), L(p[1], p[3], s), L(p[0], p[2], t), L(p[1], p[3], t)], [na, nb, na, nb], 0); } };
     emit.tri = (a, b, c, n) => { if (hidden(a, n) && hidden(b, n) && hidden(c, n)) return; const q = [a, b, c].map(v => vertex(v, n)); tri(...q, n); };
-    for (const { draw, mat, own: f, plain } of this.drawn) { M = MATERIALS[mat]; if (!M) throw new Error('No material called ' + mat); if (plain && M[3] !== 7) M = [M[0], M[1], M[2], 0, M[4], M[5]]; own = f; draw(emit); } own = null;
+    for (const { draw, mat, own: f, plain } of this.drawn) { M = MATERIALS[mat]; if (!M) throw new Error('No material called ' + mat); if (plain && M[3] !== 7) M = [M[0], M[1], M[2], 0, M[4], M[5], M[6] === 2 ? 3 : M[6]]; own = f; draw(emit); } own = null;
     for (const g of extra) { M = MATERIALS.soil; own = this.base; g(emit, vertex, tri, pos); }
     for (const [v, c] of emit.recolour || []) for (let a = 0; a < 3; a++) col[v * 3 + a] = Math.pow(clamp(c[a], 0, 1), 2.2);
-    return { pos: new Float32Array(pos), nor: new Float32Array(nor), col: new Float32Array(col), kind: new Float32Array(kind), idx: new Uint32Array(idx) };
+    return { pos: new Float32Array(pos), nor: new Float32Array(nor), col: new Float32Array(col), kind: new Float32Array(kind), skin: new Float32Array(skin), idx: new Uint32Array(idx) };
   }
 }
 

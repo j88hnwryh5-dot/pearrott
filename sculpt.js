@@ -97,7 +97,7 @@ export function bakeVertex(mesh, i, field, moon, lanterns, lampColor) {
 /** Joins painted meshes into one, so they cost a single draw call. */
 export function merge(list) {
   const out = {}, count = list.reduce((n, m) => n + m.pos.length / 3, 0);
-  for (const [key, size] of [['pos', 3], ['nor', 3], ['col', 3], ['bake', 4], ['lit', 3], ['kind', 1]]) {
+  for (const [key, size] of [['pos', 3], ['nor', 3], ['col', 3], ['bake', 4], ['lit', 3], ['kind', 1], ['skin', 1]]) {
     if (!list[0][key]) continue;
     out[key] = new Float32Array(count * size); let o = 0;
     for (const m of list) { out[key].set(m[key], o); o += m[key].length; }

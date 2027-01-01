@@ -55,14 +55,15 @@ function reaperScythe() { // replaces the right hand: bone fused to an old haft,
   return finish(sculpt((x, y, z) => Math.min(haft(x, y, z), wrap(x, y, z), edge(x, y, z)), { min: [-0.06, -0.72, -1.0], max: [0.06, 0.12, 0.32] }, 0.0112), (x, y, z) => haft(x, y, z) < 0.005 ? mix3([0.2, 0.13, 0.085], [0.09, 0.055, 0.04], noise(x * 30, y * 30, z * 6)) : wrap(x, y, z) < 0.005 ? [0.16, 0.05, 0.05] : mix3(steel(x, y, z, -0.1), [0.55, 0.58, 0.6], smoothstep(0.44, 0.39, H(y + 0.43, z + 0.45)) * 0.8));
 }
 
+const dress = (m, skin, shine) => { m.kind.fill(shine * 0.45); m.skin.fill(skin); return m; };
 const store = {}, parts = form => store[form] || (store[form] = Object.fromEntries(Object.entries(form === 'blind'
   ? { head: blindHead(), torso: blindTorso(), upper: rod(0.66, 0.027, 0.046, scratch), fore: rod(0.66, 0.022, 0.042, scratch), left: clawHand(4, 0.42, scratch), thigh: rod(0.72, 0.032, 0.05, scratch), shin: rod(0.78, 0.024, 0.044, scratch), foot: clawHand(3, 0.3, scratch) }
-  : { head: reaperHood(), torso: reaperRobe(), upper: rod(0.6, 0.021, 0.036, boneRod), fore: rod(0.6, 0.019, 0.034, boneRod), left: clawHand(5, 0.3, boneRod), right: reaperScythe() }).map(([k, m]) => [k, toGeometry(m)])));
+  : { head: reaperHood(), torso: dress(reaperRobe(), 9, 0.05), upper: rod(0.6, 0.021, 0.036, boneRod), fore: rod(0.6, 0.019, 0.034, boneRod), left: clawHand(5, 0.3, boneRod), right: reaperScythe() }).map(([k, m]) => [k, toGeometry(m)])));
 
 /** A player-driven monster. Everything follows your real head and hands. */
 class Beast {
   constructor(scene, form) {
-    this.form = form; const g = parts(form), skin = (this.skin = worldMaterial({ grain: false, light: { value: 1 } })); skin.transparent = true; this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); const add = k => { const m = new THREE.Mesh(g[k], skin); m.castShadow = true; m.frustumCulled = false; this.group.add(m); return m; };
+    this.form = form; const g = parts(form), skin = (this.skin = worldMaterial({ light: { value: 1 } })); skin.transparent = true; this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); const add = k => { const m = new THREE.Mesh(g[k], skin); m.castShadow = true; m.frustumCulled = false; this.group.add(m); return m; };
     this.head = add('head'); this.torso = add('torso'); this.arms = [-1, 1].map(side => ({ side, upper: add('upper'), fore: add('fore'), end: add(side > 0 && g.right ? 'right' : 'left') })); this.L = form === 'blind' ? 0.66 : 0.6; this.legs = g.thigh ? [-1, 1].map(side => ({ side, thigh: add('thigh'), shin: add('shin'), foot: add('foot'), at: null, from: null, t: 1 })) : [];
     this.v = Array.from({ length: 10 }, () => new THREE.Vector3()); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.m = new THREE.Matrix4(); this.yaw = 0; this.time = 0; this.sway = [0, 0];
   }

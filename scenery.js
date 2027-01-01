@@ -38,7 +38,7 @@ function tiles(mesh, size) {
     const map = new Map(), order = [], idx = new Uint32Array(list.length);
     list.forEach((v, i) => { if (!map.has(v)) { map.set(v, order.length); order.push(v); } idx[i] = map.get(v); });
     const out = { idx };
-    for (const [key, n] of [['pos', 3], ['nor', 3], ['col', 3], ['bake', 4], ['lit', 3], ['kind', 1]]) { out[key] = new Float32Array(order.length * n); order.forEach((v, i) => { for (let a = 0; a < n; a++) out[key][i * n + a] = mesh[key][v * n + a]; }); }
+    for (const [key, n] of [['pos', 3], ['nor', 3], ['col', 3], ['bake', 4], ['lit', 3], ['kind', 1], ['skin', 1]]) { out[key] = new Float32Array(order.length * n); order.forEach((v, i) => { for (let a = 0; a < n; a++) out[key][i * n + a] = mesh[key][v * n + a]; }); }
     return out;
   });
 }
@@ -86,7 +86,7 @@ function makeFlame(at) {
 
 /** progress(0..1) is called while building. Returns plain mesh data. */
 export async function buildScenery(cell, progress = () => {}, moonlight = MOON) {
-  moon = moonlight; await breathe(); const parts = [], carve = MAP.sculpt, plain = m => { m.kind = new Float32Array(m.pos.length / 3).fill((MAP.wet || 0.18) * 0.45); return m; };
+  moon = moonlight; await breathe(); const parts = [], carve = MAP.sculpt, plain = m => { m.kind = new Float32Array(m.pos.length / 3).fill((MAP.wet || 0.18) * 0.45); m.skin = new Float32Array(m.pos.length / 3).fill(20); return m; };
   if (carve) parts.push(plain(paint(trim(sculpt(carve.field || MAP.kit.base, carve, carve.cell || cell), carve.keep), carve.color)));
   for (const [field, box, size] of MAP.fine || []) parts.push(plain(paint(sculpt(field, box, size), carve.color)));
   if (MAP.kit) parts.push(MAP.kit.mesh(MAP.extras));

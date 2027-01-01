@@ -2,6 +2,7 @@
 import { ITEMS, FORMS } from './items.js';
 import { BUILD } from './build.js';
 import { SHAPES } from './blocks.js';
+import { ownerKey } from './grip.js';
 
 const KEYHOLE = 1386595587; // the secret code, scrambled. This is a toy lock, not real security: anyone who can read this file can work it out.
 const scramble = s => { let a = 2166136261; for (const c of 'pearrot:' + s) { a ^= c.charCodeAt(0); a = Math.imul(a, 16777619) >>> 0; } return a; };
@@ -29,8 +30,9 @@ export const MODS = [
   { id: 'monsters', page: 3, name: 'UNLOCK BOTH MONSTERS' },
   ...Object.entries(SHAPES).map(([k, s]) => ({ id: 'build-' + k, page: 4, name: s.name })),
   { id: 'build-clear', page: 4, name: 'CLEAR ALL' },
+  ...['pick', 'kick', 'ban', 'banned', 'pardon', 'form', 'doll'].map(k => ({ id: 'own-' + k, page: 5, name: '', owner: true })), // named by owner.js
 ];
-export const PAGES = ['MOVE', 'MONSTERS', 'GO TO', 'EXTRAS', 'BUILD'];
+export const PAGES = ['MOVE', 'MONSTERS', 'GO TO', 'EXTRAS', 'BUILD', 'OWNER'];
 const byId = Object.fromEntries(MODS.map(m => [m.id, m]));
 
 export class Mods {
@@ -41,24 +43,26 @@ export class Mods {
   get usable() { return this.unlocked || !!this.free; }
   /** Strangers on the public servers get a fair game: mods only work alone or in private rooms. */
   get allowed() { const n = this.net; return this.usable && !this.match && !(n.state !== 'offline' && n.room && n.room.open); }
-  unlock(code) { if (!rightCode(code)) return false; this.save.data.mods = true; this.save.write(); return true; }
-  lock() { this.reset(); this.open = false; this.save.data.mods = false; this.save.write(); }
+  unlock(code) { if (!rightCode(code)) return false; this.save.data.mods = true; this.save.data.key = ownerKey(code); this.save.write(); this.net.prove && this.net.prove(); return true; }
+  lock() { this.reset(); this.open = false; this.save.data.mods = false; this.save.data.key = ''; this.save.write(); }
   reset() { for (const m of MODS) if (m.values) this.at[m.id] = 0; this.note = 'ALL MODS ARE OFF'; }
   /** The value in force right now. */
   get(id) { if (this.spirit && (id === 'fly' || id === 'ghost')) return true; const v = byId[id].values; return v[this.allowed ? this.at[id] : 0]; }
   get active() { return this.allowed ? MODS.filter(m => m.values && this.at[m.id]).length : 0; }
-  toggleMenu() { if (!this.usable || this.match) return false; this.open = !this.open; this.note = ''; return this.open; }
+  /** Which pages you can open now. During a match that is only OWNER. */
+  get tabs() { return this.match ? (this.unlocked ? [5] : []) : [0, 1, 2, 3, ...(this.free ? [4] : []), ...(this.unlocked ? [5] : [])]; }
+  toggleMenu() { if (!this.usable || !this.tabs.length) return false; this.open = !this.open; this.note = ''; return this.open; }
 
   press(id) {
-    const m = byId[id]; this.note = ''; if (!m || !this.usable) return; if (!this.allowed) { this.note = 'OFF IN PUBLIC SERVERS'; return; } if (m.page === 3 && !m.values && !this.unlocked) { this.note = 'THAT ONE NEEDS THE SECRET CODE'; return; }
+    const m = byId[id]; this.note = ''; if (!m || !this.usable) return; if (m.owner) { if (this.unlocked && this.owner) this.note = this.owner.press(id) || ''; return; } if (!this.allowed) { this.note = 'OFF IN PUBLIC SERVERS'; return; } if (m.page === 3 && !m.values && !this.unlocked) { this.note = 'THAT ONE NEEDS THE SECRET CODE'; return; }
     if (m.values) { this.at[id] = (this.at[id] + 1) % m.values.length; this.note = (this.at[id] && m.tip) || ''; if (m.monsters && this.at[id]) this.note = this.act('check', m) || this.note; return; }
     if (id === 'coins') { this.save.earn(1000, 'MODS'); this.save.write(); this.note = `YOU HAVE ${this.save.data.coins}`; return; }
     if (id === 'wardrobe') { const d = this.save.data; d.owned = [...new Set([...d.owned, ...ITEMS.map(i => i.id)])]; this.save.write(); this.note = 'EVERYTHING IN THE SHOP IS YOURS'; return; }
     if (id === 'monsters') { const d = this.save.data; d.owned = [...new Set([...d.owned, ...FORMS.filter(f => f.price).map(f => f.id)])]; this.save.write(); this.note = 'PICK ONE IN THE SHOP: MONSTER TAB'; return; }
     this.note = this.act(id, m) || '';
   }
-  label(m) { if (!m.values) return m.name; const v = m.values[this.at[m.id]]; return `${m.name}: ${v === true ? 'ON' : v === false ? 'OFF' : typeof v === 'number' ? v + 'X' : v}`; }
-  isOn(m) { return !!m.values && this.at[m.id] > 0; }
+  label(m) { if (m.owner) return this.owner ? this.owner.label(m.id) : ''; if (!m.values) return m.name; const v = m.values[this.at[m.id]]; return `${m.name}: ${v === true ? 'ON' : v === false ? 'OFF' : typeof v === 'number' ? v + 'X' : v}`; }
+  isOn(m) { if (m.owner) return !!this.owner && this.owner.lit(m.id); return !!m.values && this.at[m.id] > 0; }
 
   /** Puts the movement mods into the player's body. base = { move, fly, speed } from settings.js. */
   tune(body, base) {

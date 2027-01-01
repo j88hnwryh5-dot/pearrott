@@ -2,6 +2,7 @@
 // keep working, then add PEARROT's baked light, surface grain and lantern glow.
 import { grainPixels } from './scenery.js';
 import { LANTERN_COLOR } from './level.js';
+import { blankPhotos } from './photos.js';
 
 export function toGeometry(mesh) {
   const g = new THREE.BufferGeometry();
@@ -10,6 +11,7 @@ export function toGeometry(mesh) {
   g.setAttribute('color', new THREE.BufferAttribute(mesh.col, 3));
   if (mesh.bake) g.setAttribute('bake', new THREE.BufferAttribute(mesh.bake, 4));
   if (mesh.kind) g.setAttribute('kind', new THREE.BufferAttribute(mesh.kind, 1));
+  if (mesh.skin) g.setAttribute('skin', new THREE.BufferAttribute(mesh.skin, 1));
   g.setIndex(new THREE.BufferAttribute(mesh.pos.length / 3 < 65536 ? new Uint16Array(mesh.idx) : mesh.idx, 1));
   g.computeBoundingSphere();
   return g;
@@ -38,7 +40,19 @@ float pattern(vec3 p, vec3 n, float kind, float g) {
 /** Brightness of every lantern in the orchard, 0..1. They dim when the hunter is near. */
 export const lanternLight = { value: 1 };
 /** Shared by every world material: seconds for the wind, and 1 or 0 for surface relief and shine. */
-export const worldTime = { value: 0 }, fineDetail = { value: 1 };
+export const worldTime = { value: 0 }, fineDetail = { value: 1 }, photoMap = { value: null }, photoOn = { value: 0 };
+/** Called once the photographed surfaces have arrived. */
+let photosReady = false, photosWanted = true;
+export const usePhotos = t => { photoMap.value = t; photosReady = true; photoOn.value = photosWanted ? 1 : 0; };
+/** Slow headsets go without them. */
+export const wantPhotos = on => { photosWanted = on; photoOn.value = on && photosReady ? 1 : 0; };
+/** A film-like curve: deeper shadows, and bright things roll off softly instead of turning flat. */
+const FILM = `vec3 film(vec3 x) { x *= 1.5; vec3 y = x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14); float g = dot(y, vec3(0.3, 0.55, 0.15)); y = mix(vec3(g), y, 0.8); return mix(y, y * vec3(0.94, 1.0, 1.08), 0.5 * (1.0 - smoothstep(0.0, 0.25, dot(y, vec3(0.333))))); }`;
+/** How many metres one picture covers, for each layer of photos.js. */
+const PHOTO = `
+float photoSize(float l) { return l < 1.5 ? 0.62 : l < 2.5 ? 0.6 : l < 3.5 ? 0.9 : l < 4.5 ? 0.38 : l < 5.5 ? 0.75 : l < 6.5 ? 0.5 : l < 7.5 ? 0.6 : l < 8.5 ? 0.55 : l < 9.5 ? 1.6 : l < 10.5 ? 2.2 : l < 11.5 ? 0.6 : 0.42; }
+vec4 photo(vec3 p, vec3 w, float layer) { float s = photoSize(layer); vec4 c = vec4(0.0); vec3 q = p * s, qx = dFdx(q), qy = dFdy(q); float sum = 0.0;
+  if (w.x > 0.06) { c += w.x * textureGrad(photoMap, vec3(q.z, -q.y, layer), vec2(qx.z, -qx.y), vec2(qy.z, -qy.y)); sum += w.x; } if (w.y > 0.06) { c += w.y * textureGrad(photoMap, vec3(q.xz, layer), qx.xz, qy.xz); sum += w.y; } if (w.z > 0.06) { c += w.z * textureGrad(photoMap, vec3(q.x, -q.y, layer), vec2(qx.x, -qx.y), vec2(qy.x, -qy.y)); sum += w.z; } return c / sum; }`;
 
 /** Relief and shine. Lantern light is baked per corner together with the way it came from, so bumps can catch it. */
 export const SURFACE = `
@@ -67,20 +81,23 @@ export function worldMaterial({ grain = true, doubleSided = false, light = lante
     tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 4; tex.needsUpdate = true;
   }
   m.onBeforeCompile = s => {
-    s.uniforms.grainMap = { value: tex }; s.uniforms.lanternLight = light; s.uniforms.worldTime = worldTime; s.uniforms.fineDetail = fineDetail; if (lamp) { s.uniforms.lampPos = lamp.position; s.uniforms.lampColor = lamp.color; }
-    s.vertexShader = inject(s.vertexShader, 'common', 'attribute vec4 bake; attribute vec3 lit; attribute float kind; varying vec4 vBake; varying vec3 vLit; varying vec3 vEye; varying vec3 vSpot; varying vec3 vFace; varying float vKind; uniform float worldTime;');
-    s.vertexShader = inject(s.vertexShader, 'begin_vertex', `vBake = bake; vLit = lit; vSpot = position; vFace = normal; vKind = kind; vEye = -(transpose(mat3(modelViewMatrix)) * modelViewMatrix[3].xyz) - position;` + (grain ? '' : `
+    s.uniforms.grainMap = { value: tex }; s.uniforms.lanternLight = light; s.uniforms.worldTime = worldTime; s.uniforms.fineDetail = fineDetail; if (!photoMap.value) photoMap.value = blankPhotos(); s.uniforms.photoMap = photoMap; s.uniforms.photoOn = photoOn; if (lamp) { s.uniforms.lampPos = lamp.position; s.uniforms.lampColor = lamp.color; }
+    s.vertexShader = inject(s.vertexShader, 'common', 'attribute vec4 bake; attribute vec3 lit; attribute float kind; attribute float skin; varying float vSkin; varying vec4 vBake; varying vec3 vLit; varying vec3 vEye; varying vec3 vSpot; varying vec3 vFace; varying float vKind; uniform float worldTime;');
+    s.vertexShader = inject(s.vertexShader, 'begin_vertex', `vBake = bake; vLit = lit; vSpot = position; vFace = normal; vKind = kind; vSkin = skin; vEye = -(transpose(mat3(modelViewMatrix)) * modelViewMatrix[3].xyz) - position;` + (grain ? '' : `
       float gust = sin(worldTime * 1.3 + position.x * 0.7 + position.z * 0.5) * 0.6 + sin(worldTime * 2.9 + position.x * 2.1 - position.z * 1.7) * 0.25; transformed.xz += vec2(0.05, 0.03) * gust * kind * kind;`));
-    s.fragmentShader = inject(s.fragmentShader, 'common', 'varying vec4 vBake; varying vec3 vLit; varying vec3 vEye; varying vec3 vSpot; varying vec3 vFace; varying float vKind; uniform sampler2D grainMap; uniform float lanternLight; uniform float fineDetail;' + (grain ? ' uniform mat4 modelViewMatrix; uniform vec3 lampPos; uniform vec3 lampColor;' + PATTERNS + SURFACE : ''));
+    s.fragmentShader = inject(s.fragmentShader, 'common', FILM + 'varying float vSkin; uniform float photoOn; uniform highp sampler2DArray photoMap; varying vec4 vBake; varying vec3 vLit; varying vec3 vEye; varying vec3 vSpot; varying vec3 vFace; varying float vKind; uniform sampler2D grainMap; uniform float lanternLight; uniform float fineDetail;' + (grain ? ' uniform mat4 modelViewMatrix; uniform vec3 lampPos; uniform vec3 lampColor;' + PATTERNS + SURFACE + PHOTO : ''));
     if (grain) {
       s.fragmentShader = inject(s.fragmentShader, 'color_fragment', `
       vec3 faceN = normalize(vFace), gw = grainWeights(faceN); float sort = floor(vKind + 0.02), gloss = clamp((vKind - sort) / 0.45, 0.0, 1.0), eyeDist = length(vEye);
-      vec3 gx = texture2D(grainMap, vSpot.zy * 0.45).rgb, gy = texture2D(grainMap, vSpot.xz * 0.45).rgb, gz = texture2D(grainMap, vSpot.xy * 0.45).rgb; float grain = gx.r * gw.x + gy.r * gw.y + gz.r * gw.z, tone = pattern(vSpot, abs(faceN), sort, grain); vec3 bumped = faceN;
+      vec3 gx = texture2D(grainMap, vSpot.zy * 0.45).rgb, gy = texture2D(grainMap, vSpot.xz * 0.45).rgb, gz = texture2D(grainMap, vSpot.xy * 0.45).rgb; float grain = gx.r * gw.x + gy.r * gw.y + gz.r * gw.z, tone = 1.0; vec3 bumped = faceN; float layer = floor(vSkin + 0.5); bool real = photoOn > 0.5 && layer > 0.5;
+      if (!real || (sort > 0.5 && sort < 1.5) || (sort > 4.5 && sort < 5.5)) tone = pattern(vSpot, abs(faceN), sort, grain);
+      if (real) { vec4 shot; if (layer > 19.5) { float green = smoothstep(1.12, 1.42, vColor.g / max(vColor.r, 0.001)); vec4 under = photo(vSpot, gw, layer > 20.5 ? 12.0 : 4.0); shot = green > 0.02 ? mix(under, photo(vSpot, gw, 6.0), green) : under; } else shot = photo(vSpot, gw, layer);
+        float far = smoothstep(6.0, 18.0, eyeDist); vec3 tint = mix(shot.rgb * 2.5, vec3(1.0), far * 0.35); diffuseColor.rgb *= layer > 10.5 && layer < 11.5 ? mix(vec3(1.0), tint, 0.8) : tint; tone *= 0.35 + shot.a * 1.3; gloss *= clamp(0.5 + shot.a, 0.4, 1.25); diffuseColor.rgb /= max(0.35 + shot.a * 1.3, 0.3) * 0.5 + 0.5; }
       if (fineDetail > 0.5) {
         vec3 fine = texture2D(grainMap, (gw.y > 0.5 ? vSpot.xz : gw.x > gw.z ? vSpot.zy : vSpot.xy) * 2.3).rgb; float near = 1.0 - smoothstep(2.0, 9.0, eyeDist); diffuseColor.rgb *= 1.0 + (fine.r - 0.5) * 0.45 * near;
         bumped = reliefNormal(vSpot, faceN, gw, gx - 0.5, gy - 0.5, gz - 0.5, fine - 0.5, tone, near, mix(0.95, 0.07, smoothstep(0.16, 0.6, gloss))); gloss *= clamp(0.45 + grain * 0.9, 0.0, 1.0) * smoothstep(0.3, 0.75, tone);
       }
-      diffuseColor.rgb *= (0.72 + grain * 0.56) * tone;`);
+      if (real && layer > 1.5 && layer < 3.5) diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.35, 0.5, 0.15)) * vec3(1.3, 0.96, 0.62), 0.55); /* aged wood is browner than it is red */ diffuseColor.rgb *= (real ? 0.88 + grain * 0.24 : 0.72 + grain * 0.56) * tone;`);
       s.fragmentShader = inject(s.fragmentShader, 'normal_fragment_maps', 'if (fineDetail > 0.5) normal = normalize((modelViewMatrix * vec4(bumped, 0.0)).xyz);');
     }
     s.fragmentShader = inject(s.fragmentShader, 'lights_fragment_end', `
@@ -96,6 +113,7 @@ export function worldMaterial({ grain = true, doubleSided = false, light = lante
         reflectedLight.indirectDiffuse += vec3(0.02, 0.026, 0.034) * gloss * pow(1.0 - max(dot(bumped, toEye), 0.0), 4.0); // a faint sheen at low angles
       } else` : '') + ` reflectedLight.indirectDiffuse += diffuseColor.rgb * vBake.rgb * lanternLight;`);
   };
+  const inner = m.onBeforeCompile; m.onBeforeCompile = s => { inner(s); s.fragmentShader = inject(s.fragmentShader, 'opaque_fragment', 'gl_FragColor.rgb = film(gl_FragColor.rgb);'); };
   m.customProgramCacheKey = () => 'pearrot-world-' + grain;
   return m;
 }
@@ -119,7 +137,7 @@ export function actorMaterial(lamp, options = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, ...options });
   m.onBeforeCompile = s => {
     s.uniforms.lampPos = lamp.position; s.uniforms.lampColor = lamp.color;
-    s.fragmentShader = inject(s.fragmentShader, 'common', 'uniform vec3 lampPos; uniform vec3 lampColor;');
+    s.fragmentShader = inject(s.fragmentShader, 'common', FILM + 'uniform vec3 lampPos; uniform vec3 lampColor;'); s.fragmentShader = inject(s.fragmentShader, 'opaque_fragment', 'gl_FragColor.rgb = film(gl_FragColor.rgb);');
     s.fragmentShader = inject(s.fragmentShader, 'lights_fragment_end', `
       vec3 toLamp = (viewMatrix * vec4(lampPos, 1.0)).xyz + vViewPosition; float lampDist = length(toLamp);
       reflectedLight.indirectDiffuse += diffuseColor.rgb * lampColor * max(dot(normal, toLamp / lampDist) * 0.85 + 0.15, 0.0) / (0.25 + lampDist * lampDist * 0.5);

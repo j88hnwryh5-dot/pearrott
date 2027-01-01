@@ -1,10 +1,11 @@
 // Online rooms. Players connect directly to each other (WebRTC). PeerJS's free matchmaking server is
 // only used to find each other. One player in each room, the host, passes messages between the rest.
 // If the host leaves, somebody else in the room takes over within a few seconds.
-import { cleanLook } from './save.js';
+import { cleanLook, cleanForm } from './save.js';
 import { clamp } from './math.js';
 import { cleanMic } from './voice.js';
 import { cleanBlock } from './blocks.js';
+import { isOwnerKey } from './grip.js';
 
 const PREFIX = 'pearrot1-', RATE = 1 / 15, SILENT = 9;
 export const MAX_PLAYERS = 8, SERVERS = 8;
@@ -12,14 +13,18 @@ const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no O, 0, I or 1: they loo
 export const randomCode = (n = 5) => Array.from({ length: n }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
 export const cleanCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
 const numbers = (a, n, far = 200) => (Array.isArray(a) && a.length === n && a.every(v => Number.isFinite(v)) ? a.map(v => clamp(v, -far, far)) : null);
+/** A random number your headset made up for itself, so a room can recognise it again. */
+export const cleanDevice = d => (typeof d === 'string' && /^[a-z0-9]{16}$/.test(d) ? d : '');
+export const cleanBans = l => (Array.isArray(l) ? l : []).slice(0, 60).map(b => ({ d: cleanDevice(b && b.d), n: String((b && b.n) || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'PEAR' })).filter(b => b.d);
+const SORRY = { ban: 'YOU ARE BANNED FROM THIS ROOM', kick: 'YOU WERE KICKED. WAIT A MINUTE' }, WAIT = 60000;
 const sleep = s => new Promise(r => setTimeout(r, s * 1000));
 
 export class Net {
   /** PeerClass is PeerJS. look() gives your name and cosmetics; rules() gives the host's monster settings. */
-  constructor(PeerClass, { look, rules }) {
-    this.Peer = PeerClass; this.look = look; this.rules = rules; this.players = new Map(); this.events = []; this.status = PeerClass ? 'OFFLINE' : 'NO CONNECTION'; this.state = 'offline'; this.run = 0; this.reset(); this.hidden = new Set(); this.counts = null;
+  constructor(PeerClass, { look, rules, card = () => ({}) }) { // card() = { device, key, bans } from your save
+    this.Peer = PeerClass; this.look = look; this.rules = rules; this.card = card; this.shut = new Map(); this.players = new Map(); this.events = []; this.status = PeerClass ? 'OFFLINE' : 'NO CONNECTION'; this.state = 'offline'; this.run = 0; this.reset(); this.hidden = new Set(); this.counts = null;
   }
-  reset() { this.players.clear(); this.links = new Map(); this.me = 0; this.hostId = 0; this.host = false; this.up = null; this.next = 1; this.room = null; this.clock = 0; this.waiting = {}; this.last = null; }
+  reset() { this.players.clear(); this.links = new Map(); this.me = 0; this.hostId = 0; this.host = false; this.up = null; this.next = 1; this.room = null; this.clock = 0; this.waiting = {}; this.last = null; this.owners = new Set(); this.bans = new Map(); this.kicked = new Map(); }
   get online() { return this.state === 'online'; }
   get count() { return this.online ? this.players.size + 1 : 1; }
 
@@ -31,14 +36,14 @@ export class Net {
   /** Joins public server n, or the first one with space. */
   async public(n = 0) {
     if (n) return this.enter({ id: 'public-' + n, name: 'PUBLIC ' + n, open: true, n }, true);
-    for (let i = 1; i <= SERVERS; i++) { const r = await this.enter({ id: 'public-' + i, name: 'PUBLIC ' + i, open: true, n: i }, true); if (r !== 'full') return r; } this.status = 'ALL SERVERS ARE FULL'; return 'full';
+    for (let i = 1; i <= SERVERS; i++) { const r = await this.enter({ id: 'public-' + i, name: 'PUBLIC ' + i, open: true, n: i }, true); if (r !== 'full' && r !== 'ban' && r !== 'kick') return r; } this.status = 'ALL SERVERS ARE FULL'; return 'full';
   }
 
   /** make = open the room if nobody is there. fresh = it must not exist yet. */
   async enter(room, make, fresh = false) {
-    if (!this.Peer) { this.status = 'ONLINE PLAY DID NOT LOAD'; return 'failed'; } const run = this.leave(false); this.state = 'joining'; this.status = 'CONNECTING...'; const still = () => run === this.run;
+    if (!this.Peer) { this.status = 'ONLINE PLAY DID NOT LOAD'; return 'failed'; } const run = this.leave(false); this.state = 'joining'; this.status = 'CONNECTING...'; const still = () => run === this.run; const shut = this.shut.get(room.id); if (shut > Date.now()) { this.state = 'offline'; this.status = SORRY.kick; return 'kick'; }
     for (let tries = 0; tries < 4 && still(); tries++) {
-      if (!fresh) { const r = await this.connect(room, run); if (!still()) return 'left'; if (r === 'ok' || r === 'full') { if (r === 'full') { this.state = 'offline'; this.status = 'THAT ROOM IS FULL'; } return r; } if (r === 'failed') { this.state = 'offline'; this.status = 'COULD NOT CONNECT'; return r; } if (!make) { this.state = 'offline'; this.status = 'NO ROOM CALLED ' + room.name; return 'missing'; } }
+      if (!fresh) { const r = await this.connect(room, run); if (!still()) return 'left'; if (SORRY[r]) { this.state = 'offline'; this.status = SORRY[r]; return r; } if (r === 'ok' || r === 'full') { if (r === 'full') { this.state = 'offline'; this.status = 'THAT ROOM IS FULL'; } return r; } if (r === 'failed') { this.state = 'offline'; this.status = 'COULD NOT CONNECT'; return r; } if (!make) { this.state = 'offline'; this.status = 'NO ROOM CALLED ' + room.name; return 'missing'; } }
       const r = await this.claim(room, run); if (!still()) return 'left'; if (r === 'ok') return r; if (r === 'failed') break; if (fresh) { this.state = 'offline'; this.status = 'THAT CODE IS TAKEN'; return 'taken'; } await sleep(0.4); // somebody opened it at the same moment: join them
     }
     if (still()) { this.state = 'offline'; this.status = 'COULD NOT CONNECT'; } return 'failed';
@@ -49,7 +54,7 @@ export class Net {
     return new Promise(done => {
       let peer, over = false; const end = r => { if (over) return; over = true; clearTimeout(timer); if (r !== 'ok' && peer) peer.destroy(); done(r); }, timer = setTimeout(() => end('failed'), 12000);
       try { peer = new this.Peer(PREFIX + room.id); } catch (e) { return end('failed'); }
-      peer.on('open', () => { if (run !== this.run) return end('left'); this.peer = peer; this.host = true; this.me = this.hostId = number; this.next = Math.max(this.next, number + 1); this.room = room; this.state = 'online'; this.status = 'CONNECTED'; this.events.push({ t: 'joined' }); end('ok'); });
+      peer.on('open', () => { if (run !== this.run) return end('left'); this.peer = peer; this.host = true; this.me = this.hostId = number; this.next = Math.max(this.next, number + 1); this.room = room; this.state = 'online'; this.status = 'CONNECTED'; this.events.push({ t: 'joined' }); this.prove(); end('ok'); });
       peer.on('error', e => { if (!over) end(e.type === 'unavailable-id' ? 'taken' : 'failed'); }); peer.on('disconnected', () => { if (!over || run !== this.run || peer.destroyed) return; try { peer.reconnect(); } catch (e) { /* players already here stay connected */ } });
       peer.on('connection', c => this.greet(c, run));
     });
@@ -60,18 +65,35 @@ export class Net {
       let peer, over = false; const end = r => { if (over) return; over = true; clearTimeout(timer); if (r !== 'ok' && peer) peer.destroy(); done(r); }, timer = setTimeout(() => end('failed'), 15000);
       try { peer = new this.Peer(); } catch (e) { return end('failed'); }
       peer.on('error', e => { if (!over) end(e.type === 'peer-unavailable' ? 'missing' : 'failed'); });
-      peer.on('open', () => { const c = peer.connect(PREFIX + room.id, { reliable: true, serialization: 'json' }); c.on('open', () => c.send({ t: 'hi', look: this.look(), was: number }));
-        c.on('data', m => { if (run !== this.run) return; if (m && m.t === 'full') return end('full'); if (m && m.t === 'welcome' && !over) { this.peer = peer; this.up = c; this.host = false; this.me = m.you | 0; this.hostId = m.host | 0; this.room = room; this.state = 'online'; this.status = 'CONNECTED'; this.heard = 0; this.players.clear(); for (const p of (m.players || []).slice(0, MAX_PLAYERS)) this.add(p.id, p.look); this.roomRules = m.rules; this.next = this.me + 1; this.events.push({ t: 'joined' }); return end('ok'); } if (over) { this.heard = 0; this.receive(m, 0); } });
+      peer.on('open', () => { const c = peer.connect(PREFIX + room.id, { reliable: true, serialization: 'json' }); c.on('open', () => c.send({ t: 'hi', look: this.look(), was: number, dev: this.card().device }));
+        c.on('data', m => { if (run !== this.run) return; if (m && m.t === 'full') return end('full'); if (m && m.t === 'no') { const why = m.why === 'ban' ? 'ban' : 'kick'; if (!over) return end(why); return this.thrown(why); } if (m && m.t === 'welcome' && !over) { this.peer = peer; this.up = c; this.host = false; this.me = m.you | 0; this.hostId = m.host | 0; this.room = room; this.state = 'online'; this.status = 'CONNECTED'; this.heard = 0; this.players.clear(); for (const p of (m.players || []).slice(0, MAX_PLAYERS)) this.add(p.id, p.look); this.roomRules = m.rules; this.next = this.me + 1; this.events.push({ t: 'joined' }); this.prove(); return end('ok'); } if (over) { this.heard = 0; this.receive(m, 0); } });
         c.on('close', () => { if (!over) return end('missing'); if (run === this.run && this.up === c) this.moveHost(); }); });
     });
   }
   /** The host has gone. The longest-standing player reopens the room and the others follow. */
   async moveHost() {
     const run = this.run, room = this.room, mine = this.me, others = [...this.players.keys()].filter(i => i !== this.hostId); this.state = 'moving'; this.status = 'FINDING A NEW HOST...'; if (this.peer) this.peer.destroy(); this.players.clear(); this.up = null; const rank = others.filter(i => i < mine).length;
-    for (let tries = 0; tries < 10; tries++) { if (tries || rank) await sleep(rank && !tries ? 1 + rank * 1.2 : 1); if (run !== this.run) return; if (tries >= rank) { const r = await this.claim(room, run, mine); if (r === 'ok' || run !== this.run) return; } const r = await this.connect(room, run, mine); if (r === 'ok' || run !== this.run) return; }
+    for (let tries = 0; tries < 10; tries++) { if (tries || rank) await sleep(rank && !tries ? 1 + rank * 1.2 : 1); if (run !== this.run) return; if (tries >= rank) { const r = await this.claim(room, run, mine); if (r === 'ok' || run !== this.run) return; } const r = await this.connect(room, run, mine); if (r === 'ok' || run !== this.run) return; if (SORRY[r]) { this.leave(); this.status = SORRY[r]; return; } }
     this.leave(); this.status = 'THE ROOM CLOSED';
   }
   leave(say = true) { this.run++; const p = this.peer, was = this.online; this.peer = null; if (p) { if (!this.host && this.up) try { this.up.send({ t: 'bye' }); } catch (e) { /* already closed */ } setTimeout(() => p.destroy(), 60); } this.reset(); this.state = 'offline'; if (say) this.status = this.Peer ? 'OFFLINE' : 'NO CONNECTION'; if (was) this.events.push({ t: 'left' }); return this.run; }
+
+  // ---- Owners: people who know the secret code. The host's headset checks the code and does the throwing out. ----
+  isOwner(id) { return this.owners.has(id); }
+  /** Shows the host that you know the code, and gives it your list of banned players. */
+  prove() { const c = this.card(); if (!this.online || !isOwnerKey(c.key)) return; const m = { k: c.key, l: cleanBans(c.bans) }; if (this.host) this.own(this.me, m); else this.send({ t: 'own', ...m }); }
+  own(id, m) { if (!isOwnerKey(m.k)) return; if (!this.owners.has(id)) { this.owners.add(id); this.tellOwners(); } for (const b of cleanBans(m.l)) this.bans.set(b.d, b.n); for (const [i, l] of [...this.links]) if (this.bans.has(l.dev) && !this.owners.has(i)) this.expel(i, 'ban'); }
+  tellOwners() { this.toAll({ t: 'owners', l: [...this.owners], from: this.me }); this.events.push({ t: 'owners' }); }
+  /** a = 'kick', 'ban' or 'pardon'. who = a player's number, or for 'pardon' the headset's code. Returns a message for the menu. */
+  admin(a, who) { if (!this.online) return 'YOU ARE NOT IN A ROOM'; if (this.host) return this.judge(this.me, a, who); this.send({ t: 'admin', a, who }); return 'ASKED THE HOST'; }
+  judge(by, a, who) { // host only
+    if (!this.owners.has(by)) return 'ONLY OWNERS CAN DO THAT'; if (a === 'pardon') { this.bans.delete(cleanDevice(who)); return 'UNBANNED'; } who |= 0; if (who === by || (who !== this.me && !this.players.has(who))) return 'THEY HAVE LEFT'; if (this.owners.has(who)) return 'YOU CANNOT REMOVE ANOTHER OWNER'; if (a !== 'kick' && a !== 'ban') return '';
+    const self = who === this.me, dev = self ? cleanDevice(this.card().device) : this.links.get(who)?.dev, n = (self ? this.look() : this.players.get(who).look).n; if (a === 'ban') { if (!dev) a = 'kick'; else { this.bans.set(dev, n); const b = { t: 'banned', b: { d: dev, n } }; if (by === this.me) this.events.push(b); else this.tell(by, b); } }
+    if (self) setTimeout(() => this.thrown(a), 250); else this.expel(who, a); return `${n} WAS ${a === 'ban' ? 'BANNED' : 'KICKED'}`;
+  }
+  expel(id, why) { const l = this.links.get(id); if (!l) return; if (l.dev) this.kicked.set(l.dev, Date.now() + WAIT); this.links.delete(id); this.remove(id); this.toAll({ t: 'gone', id }); try { l.c.send({ t: 'no', why }); } catch (e) { /* already gone */ } setTimeout(() => { try { l.c.close(); } catch (e) { /* already closed */ } }, 400); }
+  /** You have been thrown out. */
+  thrown(why) { const room = this.room; this.leave(); if (room) this.shut.set(room.id, Date.now() + WAIT); this.status = SORRY[why]; this.events.push({ t: 'thrown', why }); }
 
   /** Asks every public server how many people are in it. */
   async scan() {
@@ -84,14 +106,14 @@ export class Net {
   greet(c, run) { // host: somebody has knocked
     let id = 0; c.on('data', m => {
       if (run !== this.run || !m || typeof m !== 'object') return; if (m.t === 'ask') { c.send({ t: 'count', n: this.count }); return; }
-      if (m.t === 'hi' && !id) { if (this.count >= MAX_PLAYERS) { c.send({ t: 'full' }); setTimeout(() => c.close(), 500); return; } const was = m.was | 0; id = was > 0 && was !== this.me && !this.links.has(was) ? was : this.next++; this.next = Math.max(this.next, id + 1);
-        c.send({ t: 'welcome', you: id, host: this.me, rules: this.rules(), players: [{ id: this.me, look: this.look() }, ...[...this.players].map(([i, p]) => ({ id: i, look: p.look }))] }); this.links.set(id, { c, heard: 0 }); this.add(id, m.look); this.toAll({ t: 'add', id, look: cleanLook(m.look) }, id); return; }
+      if (m.t === 'hi' && !id) { const dev = cleanDevice(m.dev), why = this.bans.has(dev) ? 'ban' : this.kicked.get(dev) > Date.now() ? 'kick' : ''; if (why) { c.send({ t: 'no', why }); setTimeout(() => c.close(), 500); return; } if (this.count >= MAX_PLAYERS) { c.send({ t: 'full' }); setTimeout(() => c.close(), 500); return; } const was = m.was | 0; id = was > 0 && was !== this.me && !this.links.has(was) ? was : this.next++; this.next = Math.max(this.next, id + 1);
+        c.send({ t: 'welcome', you: id, host: this.me, rules: this.rules(), players: [{ id: this.me, look: this.look() }, ...[...this.players].map(([i, p]) => ({ id: i, look: p.look }))] }); c.send({ t: 'owners', l: [...this.owners], from: this.me }); this.links.set(id, { c, heard: 0, dev }); this.add(id, m.look); this.toAll({ t: 'add', id, look: cleanLook(m.look) }, id); return; }
       const link = this.links.get(id); if (!id || !link || link.c !== c) return; link.heard = 0; if (m.t === 'bye') return this.drop(id); this.receive(m, id);
     }); const gone = () => { if (id && this.links.get(id)?.c === c) this.drop(id); }; c.on('close', gone); c.on('error', gone);
   }
   drop(id) { const l = this.links.get(id); this.links.delete(id); this.remove(id); this.toAll({ t: 'gone', id }); if (l) try { l.c.close(); } catch (e) { /* already closed */ } }
   add(id, look) { id |= 0; if (!id || id === this.me || this.players.has(id)) return; this.players.set(id, { id, look: cleanLook(look), state: null, fresh: false }); this.events.push({ t: 'add', id }); }
-  remove(id) { if (this.players.delete(id)) this.events.push({ t: 'gone', id }); }
+  remove(id) { this.owners.delete(id); if (this.players.delete(id)) this.events.push({ t: 'gone', id }); }
   toAll(m, except = 0) { for (const [id, l] of this.links) if (id !== except && l.c.open) try { l.c.send(m); } catch (e) { /* it will time out */ } }
   /** Sends something to everyone else in the room. */
   send(m) { if (!this.online) return; if (this.host) this.toAll({ ...m, from: this.me }); else if (this.up && this.up.open) this.up.send(m); }
@@ -104,9 +126,14 @@ export class Net {
     if (!m || typeof m !== 'object') return; const id = this.host ? from : m.from | 0;
     if (m.t === 'many' && !this.host) { for (const [i, s] of Object.entries(m.s || {})) this.take(+i, s); return; } if (m.t === 'u') { this.take(id, m.s); return; }
     if (m.t === 'add' && !this.host) return this.add(m.id, m.look); if (m.t === 'gone' && !this.host) return this.remove(m.id | 0); if (m.t === 'rules' && !this.host) { this.roomRules = m.rules; this.events.push({ t: 'rules' }); return; }
+    if (m.t === 'own') { if (this.host) this.own(id, m); return; } if (m.t === 'admin') { if (this.host) { const say = this.judge(id, String(m.a), m.who); if (this.links.has(id)) this.tell(id, { t: 'say', s: say }); } return; }
+    if (m.t === 'owners' || m.t === 'banned' || m.t === 'say' || m.t === 'hold' || m.t === 'torn' || m.t === 'hurt') { // only the host may say these
+      if (this.host || id !== this.hostId) return; if (m.t === 'owners') { this.owners = new Set((Array.isArray(m.l) ? m.l : []).slice(0, 8).map(n => n | 0)); this.events.push({ t: 'owners' }); } if (m.t === 'banned') { const [b] = cleanBans([m.b]); if (b) this.events.push({ t: 'banned', b }); } if (m.t === 'say') this.events.push({ t: 'say', s: String(m.s).toUpperCase().replace(/[^A-Z0-9 .,']/g, '').slice(0, 50) });
+      if (m.t === 'hold') this.events.push({ t: 'hold', by: m.by | 0, who: m.who | 0 }); if (m.t === 'hurt') this.events.push({ t: 'hurt', who: m.who | 0 }); if (m.t === 'torn') { const at = numbers(m.at, 3), dir = numbers(m.dir, 3, 1); if (at && dir) this.events.push({ t: 'torn', who: m.who | 0, by: m.by | 0, at, dir, how: m.how === 'cut' ? 'cut' : 'rip' }); } return;
+    }
     if (m.t === 'game' || m.t === 'role') { if (!this.host && id === this.hostId) this.events.push(m.t === 'game' ? { t: 'game', v: m.v } : { t: 'role', r: m.r === 'shifter' ? 'shifter' : 'bird' }); return; } // only the host referees
     if (m.t === 'play') { if (this.host) this.events.push({ t: 'play', id, a: String(m.a).slice(0, 8), who: m.who | 0 }); return; }
-    if (m.t === 'mic') { const p = this.players.get(id); if (!p) return; p.mic = cleanMic(m); m = { t: 'mic', ...p.mic }; } else if (m.t === 'blk') { const b = m.a === 1 ? cleanBlock(m.b) : null; if (m.a === 1 && !b) return; this.events.push({ t: 'blk', id, a: m.a | 0, b, n: m.n | 0 }); } else
+    if (m.t === 'morph') { if (!this.owners.has(id) || !this.room || this.room.open) return; m = { t: 'morph', f: cleanForm(m.f), on: m.on ? 1 : 0, v: m.v ? 1 : 0 }; this.events.push({ ...m, id }); } else if (m.t === 'mic') { const p = this.players.get(id); if (!p) return; p.mic = cleanMic(m); m = { t: 'mic', ...p.mic }; } else if (m.t === 'blk') { const b = m.a === 1 ? cleanBlock(m.b) : null; if (m.a === 1 && !b) return; this.events.push({ t: 'blk', id, a: m.a | 0, b, n: m.n | 0 }); } else
     if (m.t === 'look') { const p = this.players.get(id); if (p) { p.look = cleanLook(m.look); this.events.push({ t: 'look', id }); } } else if (m.t === 'mon') { if (!Number.isInteger(m.z)) return; this.events.push({ t: 'mon', id, z: m.z, h: numbers(m.h, 30), m: numbers(m.m, 24), k: m.k ? cleanLook(m.k) : null, ev: Array.isArray(m.ev) ? m.ev.slice(0, 12) : [] }); } else if (m.t === 'pear') { const v = numbers(m.v, 8); if (v) this.events.push({ t: 'pear', id, v }); } else if (m.t === 'act') this.events.push({ t: 'act', id, a: String(m.a).slice(0, 12), z: m.z | 0, v: numbers(m.v, 3) }); else return;
     if (this.host) this.toAll({ ...m, from }, from);
   }

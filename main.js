@@ -6,7 +6,8 @@ import { Locomotion } from './locomotion.js';
 import { Flight } from './flight.js';
 import { PearPhysics } from './pears.js';
 import { makePear } from './bird.js';
-import { worldMaterial, actorMaterial, toGeometry, NearestLamp, lanternLight, worldTime, fineDetail, makeGlows, setGlow } from './materials.js';
+import { worldMaterial, actorMaterial, toGeometry, NearestLamp, lanternLight, worldTime, fineDetail, makeGlows, setGlow, usePhotos, wantPhotos } from './materials.js';
+import { loadPhotos } from './photos.js';
 import { makeSky, addGlass, addWater } from './sky.js';
 import { Avatar } from './avatar.js';
 import { Sound, fetchSounds } from './sound.js';
@@ -23,6 +24,7 @@ import { ComputerDesk, Shop, Board } from './board.js';
 import { Mods } from './mods.js';
 import { Modes } from './modes.js';
 import { Voice } from './voice.js';
+import { Owner } from './owner.js';
 import { ModMenu } from './modmenu.js';
 import { RemotePlayer, packPose } from './players.js';
 import { PuppetHunter, PuppetMimic, packHunter, packMimic } from './puppets.js';
@@ -48,6 +50,7 @@ AFRAME.registerComponent('pearrot-game', {
     const world = (this.world = new World()); for (const z of world.zones) z.open = false; // each tunnel opens once its area has been built
     this.lamp = new NearestLamp(world.lanterns); this.ground = worldMaterial({ lamp: this.lamp }); this.blades = worldMaterial({ grain: false, doubleSided: true }); this.sky = makeSky(scene, g, renderer); this.grasses = []; this.flows = [];
     this.horizon = makeHorizon(); scene.add(this.horizon); this.hubGroup = new THREE.Group(); scene.add(this.hubGroup); this.groups = world.zones.map(z => { const q = new THREE.Group(); q.position.set(z.at[0], 0, z.at[1]); q.rotation.set(0, z.yaw, 0); q.visible = false; scene.add(q); return q; });
+    loadPhotos().then(usePhotos).catch(e => console.warn('Keeping the drawn surfaces:', e.message));
     await this.grow(); // waits for the lobby only
 
     // Mirrors: one in the lobby, one in the orchard.
@@ -58,7 +61,7 @@ AFRAME.registerComponent('pearrot-game', {
     const pearGeo = toGeometry(makePear()), pearSkin = actorMaterial(this.lamp, { roughness: 0.5 }); this.pearMeshes = this.pears.list.map((p, i) => { const m = new THREE.Mesh(pearGeo, pearSkin); m.castShadow = m.receiveShadow = true; m.rotation.set(0, i * 1.7, i % 2 ? 1.3 : 0.15); scene.add(m); return m; });
 
     // Online
-    this.net = new Net(window.Peer, { look: () => this.save.look, rules: () => ({ level: save.settings.level, which: save.settings.which }) }); this.others = new Map(); this.puppets = world.zones.map(z => ({ hunter: new PuppetHunter(z.map.solid), mimic: new PuppetMimic(z.map.solid) })); this.monClock = 0; this.sendEvents = [];
+    this.net = new Net(window.Peer, { look: () => this.save.look, rules: () => ({ level: save.settings.level, which: save.settings.which }), card: () => ({ device: save.device, key: save.key, bans: save.bans }) }); this.others = new Map(); this.puppets = world.zones.map(z => ({ hunter: new PuppetHunter(z.map.solid), mimic: new PuppetMimic(z.map.solid) })); this.monClock = 0; this.sendEvents = [];
     // Machines in the lobby
     this.computer = new Computer(this.save, this.net, what => this.changed(what)); this.desk = new ComputerDesk(this.hubGroup, this.computer); this.shop = new Shop(this.hubGroup, this.save, this.lamp, () => this.changed('look')); this.signs();
     this.mods = this.computer.mods = new Mods(this.save, this.net, (id, mod) => this.modAction(id, mod)); this.menu = new ModMenu(scene, this.mods);
@@ -66,7 +69,7 @@ AFRAME.registerComponent('pearrot-game', {
     this.xr = new XRInput(SETTINGS); this.rig = $('rig').object3D; this.camera = $('camera').object3D; this.tunnel = new ComfortTunnel(this.camera, SETTINGS.comfort); this.fade = new Fade(this.camera); this.mode = 'menu'; this.pose = { head: [0, 0.6, 0], headQuat: new THREE.Quaternion(), velocity: [0, 0, 0], hands: [0, 1].map(() => ({ pos: [0, 0, 0], quat: new THREE.Quaternion(), grip: 0, visible: false })) };
     this.q = new THREE.Quaternion(); this.axis = new THREE.Vector3(); this.q2 = new THREE.Quaternion(); this.changed('turn'); this.changed('comfort'); this.setQuality(); this.tips = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.009, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd070, fog: false })); m.visible = false; scene.add(m); return m; });
     this.el.addEventListener('exit-vr', () => { this.mode = 'menu'; this.save.write(); this.net.leave(); this.voice.set(0); $('talk').textContent = 'Turn on voice chat'; $('loader').hidden = false; if (this.sound) this.sound.context.suspend(); }); addEventListener('pagehide', () => { this.save.write(); this.net.leave(); });
-    this.voice = this.computer.voice = new Voice(this.net); this.modes = this.computer.modes = new Modes(this); const talk = $('talk'), label = () => { talk.textContent = this.voice.mode ? 'Voice chat is on. Tap to turn it off' : this.voice.status === 'OFF' ? 'Turn on voice chat' : this.voice.status; }; talk.hidden = false; talk.onclick = async () => { const on = this.voice.mode ? 0 : 1, ok = await this.voice.set(on); this.save.set('voice', ok ? on : 0); label(); }; if (save.settings.voice) talk.textContent = 'Voice chat will turn on when you enter VR';
+    this.voice = this.computer.voice = new Voice(this.net); this.modes = this.computer.modes = new Modes(this); this.mods.owner = new Owner(this); const talk = $('talk'), label = () => { talk.textContent = this.voice.mode ? 'Voice chat is on. Tap to turn it off' : this.voice.status === 'OFF' ? 'Turn on voice chat' : this.voice.status; }; talk.hidden = false; talk.onclick = async () => { const on = this.voice.mode ? 0 : 1, ok = await this.voice.set(on); this.save.set('voice', ok ? on : 0); label(); }; if (save.settings.voice) talk.textContent = 'Voice chat will turn on when you enter VR';
     this.ready = true; $('track').hidden = true; $('status').textContent = 'Stand up and clear some space around you.';
     const b = $('vr'); b.hidden = false; b.onclick = () => { this.startSound(); if (save.settings.voice && !this.voice.mode) this.voice.set(save.settings.voice).then(ok => { if (!ok) this.save.set('voice', 0); }); const r = this.el.renderer.xr; if (r.setFramebufferScaleFactor) r.setFramebufferScaleFactor(this.level().sharp); /* must happen before VR starts */ const p = this.el.enterVR(); if (p && p.catch) p.catch(e => { $('status').textContent = 'VR did not start: ' + e.message; }); };
   },
@@ -108,7 +111,7 @@ AFRAME.registerComponent('pearrot-game', {
   level() { return SETTINGS.quality[this.save.data.settings.graphics] || SETTINGS.quality.high; },
   /** Applies the GRAPHICS page. Everything except sharpness changes straight away. */
   setQuality() {
-    const q = this.level(), r = this.el.renderer; this.quality = 0; this.slowFor = 0; this.average = 0; this.computer.slowed = false; if (r.xr.setFoveation) r.xr.setFoveation(q.edges); this.sky.setShadows(q.shadows, q.range); r.shadowMap.autoUpdate = true; fineDetail.value = q.fine ? 1 : 0; this.glowing = q.glow; this.grasses.forEach(m => { m.visible = true; });
+    const q = this.level(), r = this.el.renderer; this.quality = 0; this.slowFor = 0; this.average = 0; this.computer.slowed = false; if (r.xr.setFoveation) r.xr.setFoveation(q.edges); this.sky.setShadows(q.shadows, q.range); r.shadowMap.autoUpdate = true; fineDetail.value = q.fine ? 1 : 0; this.glowing = q.glow; wantPhotos(q !== SETTINGS.quality.low); this.grasses.forEach(m => { m.visible = true; });
   },
 
   enterVR() {
@@ -141,7 +144,7 @@ AFRAME.registerComponent('pearrot-game', {
   watchSpeed(delta) {
     if (delta > 200) return; // a pause, not slowness
     const r = this.el.renderer, limit = (1000 / SETTINGS.graphics.targetFrameRate) * 1.15; this.average = this.average ? this.average + (delta - this.average) * 0.02 : delta; this.slowFor = this.average > limit ? (this.slowFor || 0) + delta : 0;
-    if (this.slowFor > 2500 && (this.quality || 0) < 4) { this.quality = (this.quality || 0) + 1; this.slowFor = 0; this.computer.slowed = true; if (this.quality === 1) r.xr.setFoveation(1); if (this.quality === 2) { this.sky.setShadows(1024, 4); r.shadowMap.autoUpdate = false; } if (this.quality === 3) fineDetail.value = 0; if (this.quality === 4) { this.glowing = false; this.grasses.forEach(m => { m.visible = false; }); } }
+    if (this.slowFor > 2500 && (this.quality || 0) < 4) { this.quality = (this.quality || 0) + 1; this.slowFor = 0; this.computer.slowed = true; if (this.quality === 1) r.xr.setFoveation(1); if (this.quality === 2) { this.sky.setShadows(1024, 4); r.shadowMap.autoUpdate = false; } if (this.quality === 3) fineDetail.value = 0; if (this.quality === 4) { this.glowing = false; wantPhotos(false); this.grasses.forEach(m => { m.visible = false; }); } }
     if (this.quality >= 2) { this.tickCount = ((this.tickCount || 0) + 1) % 3; if (!this.tickCount) r.shadowMap.needsUpdate = true; }
   },
 
@@ -197,12 +200,12 @@ AFRAME.registerComponent('pearrot-game', {
     let h = null, m = null; this.chased = false; const run = zone && zone.open && (!net.online || this.ownerOf(zone.index) === net.me), v = this.axis.set(0, 0, -1).applyQuaternion(pose.headQuat), look = [v.x, v.y, v.z]; if (zone && !this.scareOn()) {
       const local = p => world.toLocal(zone, p), hands = pose.hands.map(q => (q.visible ? local(q.pos) : null)), moving = this.pears.list.filter((p, i) => this.pearZone[i] === zone.index && p.heldBy < 0 && !p.carried && p.still < 0.3), copies = moving.map(p => ({ heldBy: -1, pos: local(p.pos), vel: world.turnLocal(zone, p.vel), from: p })), impacts = this.pears.impacts.filter(i => world.zoneAt(i.pos) === zone).map(i => ({ pos: local(i.pos), speed: i.speed }));
       if (run) {
-        if (!this.game) { const r = this.modes.rules(this.theRules()), t = tuned(SETTINGS, r.level, r.which); this.called = false; this.game = new Game(zone.map.solid, t.hunter, t.mimic, zone.map); if (this.game.mimic) this.game.mimic.borrow = () => this.borrow(zone.index); } const others = []; for (const [id, o] of this.others) if (o.zone === zone.index && o.seen) others.push({ id, head: local(o.pose.head), look: world.turnLocal(zone, o.look), loud: o.loud, hands: o.pose.hands.map(q => local(q.pos)) });
-        if (this.modes.sandbox && !this.called) { this.game.calm = Math.max(this.game.calm, 99); if (this.game.mimic && !this.game.mimic.here) this.game.mimic.back = 99; } this.game.safe = this.mods.get('safe'); this.game.unseen = this.mods.get('unseen'); this.game.frozen = this.mods.get('freeze'); const was = copies.map(c => c.vel), events = this.game.update(dt, { id: net.me, head: local(head), look: world.turnLocal(zone, look), loud, hands, pears: { list: copies, impacts } }, others); copies.forEach((c, i) => { if (c.vel !== was[i]) c.from.vel = world.turnWorld(zone, c.vel); }); h = this.game.hunter; m = this.game.mimic; for (const e of events) { this.react(e, zone, true); if (e.type !== 'caught' && e.type !== 'resume' && e.type !== 'omen') this.sendEvents.push(e); }
+        if (!this.game) { const r = this.modes.rules(this.theRules()), t = tuned(SETTINGS, r.level, r.which); this.called = false; this.game = new Game(zone.map.solid, t.hunter, t.mimic, zone.map); if (this.game.mimic) this.game.mimic.borrow = () => this.borrow(zone.index); } const others = []; for (const [id, o] of this.others) if (o.zone === zone.index && o.seen && !this.modes.beastly(id)) others.push({ id, head: local(o.pose.head), look: world.turnLocal(zone, o.look), loud: o.loud, hands: o.pose.hands.map(q => local(q.pos)) });
+        if (this.modes.sandbox && !this.called) { this.game.calm = Math.max(this.game.calm, 99); if (this.game.mimic && !this.game.mimic.here) this.game.mimic.back = 99; } const kin = this.modes.beastly(this.modes.me) || this.modes.falling > 0; /* they leave their own kind alone */ this.game.safe = this.mods.get('safe') || kin; this.game.unseen = this.mods.get('unseen') || kin; this.game.frozen = this.mods.get('freeze'); const was = copies.map(c => c.vel), events = this.game.update(dt, { id: net.me, head: local(head), look: world.turnLocal(zone, look), loud, hands, pears: { list: copies, impacts } }, others); copies.forEach((c, i) => { if (c.vel !== was[i]) c.from.vel = world.turnWorld(zone, c.vel); }); h = this.game.hunter; m = this.game.mimic; for (const e of events) { this.react(e, zone, true); if (e.type !== 'caught' && e.type !== 'resume' && e.type !== 'omen') this.sendEvents.push(e); }
         if (net.online && (this.monClock += dt) > 0.085) { this.monClock = 0; if (others.length || (this.others.size && !net.room.open)) net.send({ t: 'mon', z: zone.index, h: packHunter(h), m: m ? packMimic(m) : null, k: m ? m.guise : null, ev: this.sendEvents.map(e => ({ type: e.type, kind: e.kind, at: e.at && e.at.map(n => Math.round(n * 100) / 100), who: e.who, speed: e.speed })) }); this.sendEvents = []; }
       } else if (zone.open) {
         this.game = null; const p = this.puppets[zone.index], me = local(head); h = p.hunter.update(dt); m = p.mimic.update(dt); for (const c of copies) if (c.from.mine > 0 && Math.hypot(...c.vel) > 2.5) { const act = h.hittable && h.gap(c.pos, 0.12, true) < 0 ? 'hitH' : m.here && m.gapTo3(c.pos) < 0.07 ? 'hitM' : ''; if (act) { net.send({ t: 'act', a: act, z: zone.index, v: c.vel }); c.from.vel = c.from.vel.map(q => q * -0.25); this.reward('hit'); } }
-        if (this.mods.get('safe')) { /* nothing can catch you */ } else if (h.state === 'hunt' && h.touches(me) && h.clear(h.head, me)) this.react({ type: 'caught', by: 'hunter' }, zone, false); else if (m.state === 'attack' && m.reveal >= 1 && m.gap(me) < 0 && m.clear(m.head, me)) this.react({ type: 'caught', by: 'mimic' }, zone, false);
+        if (this.mods.get('safe') || this.modes.beastly(this.modes.me) || this.modes.falling > 0) { /* nothing can catch you */ } else if (h.state === 'hunt' && h.touches(me) && h.clear(h.head, me)) this.react({ type: 'caught', by: 'hunter' }, zone, false); else if (m.state === 'attack' && m.reveal >= 1 && m.gap(me) < 0 && m.clear(m.head, me)) this.react({ type: 'caught', by: 'mimic' }, zone, false);
       }
       this.chased = !!(h && h.state === 'hunt' && (!net.online || gap(h.pos, local(head)) < 12)) || !!(m && m.state === 'attack'); this.stay = (this.stay || 0) + dt; if (this.stay > 30) { this.stay = 0; this.reward('time'); } // braving it pays, slowly
     }

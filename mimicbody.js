@@ -41,7 +41,7 @@ export class MimicBody {
   constructor(scene, lamp) {
     this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); const geo = {}; for (const [k, m] of Object.entries(mimicParts())) geo[k] = toGeometry(m);
     this.avatar = new Avatar(this.group, lamp, { other: true }); this.tag = new NameTag(this.group);
-    this.skin = worldMaterial({ grain: false, light: { value: 1.5 } }); this.close = worldMaterial({ grain: false, light: { value: 2.8 } }); this.close.transparent = true; this.close.fog = false;
+    this.skin = worldMaterial({ light: { value: 1.5 } }); this.close = worldMaterial({ light: { value: 2.8 } }); this.close.transparent = true; this.close.fog = false;
     const add = k => { const m = new THREE.Mesh(geo[k], this.skin); m.castShadow = true; m.frustumCulled = false; m.visible = false; this.group.add(m); return m; }; this.head = add('trueHead'); this.throat = add('throat'); this.wound = add('wound'); this.eye = add('eye');
     this.pose = { head: [0, 0, 0], headQuat: new THREE.Quaternion(), velocity: [0, 0, 0], glide: 0, hands: [0, 1].map(() => ({ pos: [0, 0, 0], quat: new THREE.Quaternion(), grip: 0, visible: true, touching: false, normal: [0, 1, 0] })) };
     this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.q = new THREE.Quaternion(); this.m = new THREE.Matrix4(); this.v = Array.from({ length: 7 }, () => new THREE.Vector3());

@@ -42,6 +42,18 @@ Mods work when you play alone and in private rooms. They are always off in publi
 
 The code is a toy lock, not security. This website's files are public, so somebody determined could work it out.
 
+## Owner menu
+The code that unlocks the mod menu also unlocks its OWNER page. Anyone you give the code to becomes an owner too.
+- **KICK**: removes a player. They cannot come back for a minute. **BAN**: press twice. They cannot join any room you are in until you press UNBAN. Both also work in public servers and during matches. Owners cannot remove other owners.
+- **BE**: turns you into the Hunter, the Blind One or the Reaper outside a match. Alone or in private rooms only.
+- **PRACTICE BIRD**: a bird only you can see, for trying out your claws.
+
+Limits: there is no central server, so a ban only works in rooms where an owner who banned them is, or has been since the room opened. A banned player who clears their browser data looks like somebody new.
+
+## Tearing birds apart
+As the Hunter, reach out slowly and squeeze to grab a bird. Grab with the other claw as well and pull your hands apart. Swinging an open claw only cuts. The Reaper grabs with the left hand, then swings the scythe. The Blind One kills by touch. A grabbed bird has 3.5 seconds to shake its arms and get away.
+GORE can be turned off on the computer's COMFORT page. Public servers only ever show feathers, because strangers of any age may be there.
+
 ## Files
 | File | What it does |
 |---|---|
@@ -51,6 +63,7 @@ The code is a toy lock, not security. This website's files are public, so somebo
 | `level.js`, `map-*.js`, `mapkit.js`, `nav.js` | The areas, their building pieces, and where enemies can walk |
 | `worker.js` | Builds areas in the background while you play |
 | `net.js`, `players.js`, `puppets.js` | Online rooms, other players, shared monsters |
+| `owner.js`, `grip.js`, `gore.js`, `photos.js` | Owner page, grabbing rules, gore, surface photos |
 | `save.js`, `items.js`, `cosmetics.js` | Saving, the shop's stock, cosmetic shapes |
 | `match.js`, `modes.js`, `hud.js` | The referee, what each headset does with it, and words in view |
 | `beasts.js`, `build.js` | The playable monsters, and their size and pace |
@@ -65,6 +78,9 @@ The code is a toy lock, not security. This website's files are public, so somebo
 | `tests.mjs`, `tests-net.mjs`, `tests-peer.mjs` | Automated checks: `node tests.mjs` and `node tests-net.mjs` |
 
 Add `?debug` to the address to see the frame rate.
+
+## Surface photos
+Brick, wood, rock, bark, moss, rust, plaster, linen, leather and concrete photos come from [Poly Haven](https://polyhaven.com) and are CC0 (free for any use). Each headset downloads them once, about 8 MB. If they cannot be loaded, or GRAPHICS is on LOW, the game uses its own drawn surfaces.
 
 ## Sound credits
 Most sounds are from **Oculus Audio Pack 01** by Oculus VR, LLC, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), adjusted for this game. Keep this credit. Wing, heartbeat and wind recordings are CC0.

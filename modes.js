@@ -7,6 +7,8 @@ import { Board } from './board.js';
 import { Avatar } from './avatar.js';
 import { Hud } from './hud.js';
 import { FORM_NAMES } from './items.js';
+import { Grip, Wild, GRIP } from './grip.js';
+import { Gore } from './gore.js';
 
 const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
@@ -14,6 +16,7 @@ export class Modes {
   /** g = the game component in main.js. */
   constructor(g) {
     this.g = g; this.host = new Match(); this.v = cleanView(null); this.role = ''; this.pick = 0; this.zone = 3; this.hud = new Hud(g.camera); this.spirit = false; this.stamina = 1; this.sendWait = 0; this.hitWait = 0; this.powerRest = 0; this.killRest = 0; this.beasts = new Map(); this.corpses = new Map(); this.stand = 0; this.tool = ''; this.seenN = 0; this.phase = 'idle'; this.pending = null; this.away = 0; this.pulses = [];
+    this.shapes = new Map(); this.grip = new Grip(); this.wild = new Wild(); this.hold = { by: 0, who: 0 }; this.squeeze = [false, false]; this.grabs = [false, false]; this.arm = [{}, {}]; this.falling = 0; this.doll = null; this.gore = new Gore(g.scene, g.lamp, g.solidAll, (n, o) => g.sound && g.sound.play(n, o));
     this.blockGroup = new THREE.Group(); g.scene.add(this.blockGroup); this.blocks = new Blocks(this.blockGroup); this.setUpBlocks();
     this.poll = new Board(g.scene, { w: 0.6, h: 0.56, px: 1000 }); this.poll.mesh.visible = false; this.poll.draw = (c, k) => this.drawPoll(c, k); this.bell = new Board(g.scene, { w: 0.5, h: 0.3, px: 700 }); this.bell.mesh.visible = false; this.bell.button('ring', 0.05, 0.05, 0.4, 0.2, 'CALL A\nMEETING', '#a52a22'); this.bell.draw = (c, k) => { c.fillStyle = '#241512'; c.fillRect(0, 0, 999, 999); this.bell.drawButton(c, k, this.bell.buttons[0], 0.055); }; this.bell.paint();
     this.rings = Array.from({ length: 10 }, () => { const c = document.createElement('canvas'); c.width = c.height = 64; const q = c.getContext('2d'); q.strokeStyle = '#ff5a4a'; q.lineWidth = 7; q.beginPath(); q.arc(32, 32, 26, 0, 7); q.stroke(); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true, fog: false })); s.visible = false; s.renderOrder = 38; g.scene.add(s); return s; });
@@ -25,12 +28,17 @@ export class Modes {
   get playing() { return !this.sandbox && this.v.p !== 'idle' && this.v.w.includes(this.me); }
   dead(id) { return this.v.d.includes(id); }
   get fighting() { return this.playing && this.v.p === 'play'; }
-  formOf(id) { const g = this.g; return id === this.me ? g.save.data.form : (g.net.players.get(id)?.look.f || 'hunter'); }
+  /** Is this player in a match right now? Otherwise an owner may have changed shape: shapes holds { f: which monster, v: invisible }. */
+  inMatch(id) { return !this.sandbox && this.v.p !== 'idle' && this.v.w.includes(id); }
+  formOf(id) { const g = this.g, s = !this.inMatch(id) && this.shapes.get(id); if (s) return s.f; return id === this.me ? g.save.data.form : (g.net.players.get(id)?.look.f || 'hunter'); }
   nameOf(id) { const g = this.g; return id === this.me ? g.save.data.name : (g.net.players.get(id)?.look.n || 'SOMEBODY'); }
   /** Is this player in monster shape right now? */
-  beastly(id) { return this.v.s === id && !this.dead(id) && ['hide', 'play'].includes(this.v.p); }
-  get held() { return this.playing && !this.spirit && (['meeting', 'verdict'].includes(this.v.p) || (this.v.p === 'hide' && this.v.x === this.me)); }
-  get blindNow() { return this.beastly(this.me) && this.v.p === 'play' && this.formOf(this.me) === 'blind'; }
+  beastly(id) { if (!this.inMatch(id)) return this.shapes.has(id); return this.v.s === id && !this.dead(id) && ['hide', 'play'].includes(this.v.p); }
+  veiled(id) { return this.inMatch(id) ? !!this.v.v : !!(this.shapes.get(id) || {}).v; }
+  /** May you use your claws now? */
+  get armed() { return this.beastly(this.me) && !this.veiled(this.me) && !this.falling && (this.inMatch(this.me) ? this.v.p === 'play' : true); }
+  get held() { return this.hold.who === this.me || this.falling > 0 || this.playing && !this.spirit && (['meeting', 'verdict'].includes(this.v.p) || (this.v.p === 'hide' && this.v.x === this.me)); }
+  get blindNow() { return this.beastly(this.me) && (this.v.p === 'play' || !this.inMatch(this.me)) && this.formOf(this.me) === 'blind'; }
   /** Who the computer-run monsters are: none during a match, and tame ones in the sandbox. */
   rules(r) { return this.sandbox ? { level: r.level, which: 'both' } : this.playing ? { level: r.level, which: 'none' } : r; }
 
@@ -39,7 +47,10 @@ export class Modes {
   headOf(id) { const o = this.g.others.get(id); return id === this.me ? this.g.body.head : o && o.seen ? o.pose.head : null; }
   /** Host only: somebody asked for something. */
   handle(id, m) {
-    const h = this.host, who = m.who | 0; if (m.a === 'hit') { const a = this.headOf(id), b = this.headOf(who); if (!a || !b) return; h.hit(id, who, this.formOf(id), b, far(a, b) < 5); } if (m.a === 'shift') h.shift(id); if (m.a === 'hide') h.hide(id, this.formOf(id)); if (m.a === 'bell') h.meet(id); if (m.a === 'body') { const a = this.headOf(id), b = h.v.l.find(q => q[0] === who); if (a && b && far(a, b.slice(1)) < 2.5) h.meet(id, who); } if (m.a === 'vote') h.vote(id, who);
+    const h = this.host, who = m.who | 0; if (['hit', 'grab', 'rip'].includes(m.a)) { const a = this.headOf(id), b = this.headOf(who); if (!a || !b || far(a, b) > 5 || !this.beastly(id) || this.beastly(who) || this.inMatch(id) !== this.inMatch(who)) return; const match = this.inMatch(id);
+      if (m.a === 'grab') { if (far(a, b) < GRIP.near && (match ? h.open(id, who) : !this.wild.safe(who))) this.grip.grab(id, who); return; } if (m.a === 'rip' && this.grip.rip(id) !== who) return;
+      const r = match ? h.hit(id, who, m.a === 'rip' ? 'blind' : this.formOf(id), b) : this.wild.hit(who, m.a === 'rip' ? 'blind' : this.formOf(id)); if (r === 'hurt' && !match) { if (this.g.net.online) this.g.net.send({ t: 'hurt', who }); this.sting(who); } if (r === 'dead') { this.grip.gone(who); const l = far(a, b) || 1, e = { t: 'torn', who, by: id, at: b.map(v => Math.round(v * 100) / 100), dir: b.map((v, i) => Math.round((v - a[i]) / l * 100) / 100), how: m.a === 'rip' ? 'rip' : 'cut' }; if (this.g.net.online) this.g.net.send(e); this.torn(e); } }
+    if (m.a === 'drop' && this.grip.by === id) this.grip.free(); if (m.a === 'shake') this.grip.shake(id); if (m.a === 'shift') h.shift(id); if (m.a === 'hide') h.hide(id, this.formOf(id)); if (m.a === 'bell') h.meet(id); if (m.a === 'body') { const a = this.headOf(id), b = h.v.l.find(q => q[0] === who); if (a && b && far(a, b.slice(1)) < 2.5) h.meet(id, who); } if (m.a === 'vote') h.vote(id, who);
   }
   /** From the GAME page. Returns a message. */
   begin() {
@@ -48,7 +59,9 @@ export class Modes {
   }
   /** Messages that arrived from other players. */
   event(e) {
-    const g = this.g; if (e.t === 'joined' || e.t === 'left') { const cut = this.playing; this.host.stop(); this.v = cleanView(null); this.blocks.clear(); this.role = ''; if (cut) this.hud.say('THE MATCH ENDED\nTHE ROOM CHANGED', 5); return; }
+    const g = this.g; if (e.t === 'joined' || e.t === 'left') { for (const k of [...this.shapes.keys()]) this.shapes.delete(k); this.grip = new Grip(); this.wild = new Wild(); this.hold = { by: 0, who: 0 }; } if (e.t === 'gone') { this.shapes.delete(e.id); this.grip.gone(e.id); } if (e.t === 'morph') { if (e.on) this.shapes.set(e.id, { f: e.f, v: e.v }); else this.shapes.delete(e.id); } if (e.t === 'owners') for (const k of [...this.shapes.keys()]) if (k !== this.me && !g.net.isOwner(k)) this.shapes.delete(k); if (e.t === 'add' || e.t === 'owners') this.tell();
+    if (e.t === 'hold') this.hold = { by: e.by, who: e.who }; if (e.t === 'hurt') this.sting(e.who); if (e.t === 'torn') this.torn(e); if (e.t === 'banned') g.save.ban(e.b); if (e.t === 'say') g.mods.note = e.s; if (e.t === 'thrown') this.hud.say(e.why === 'ban' ? 'YOU WERE BANNED\nAN OWNER REMOVED YOU FROM THAT ROOM' : 'YOU WERE KICKED\nAN OWNER REMOVED YOU FROM THAT ROOM', 7, '#ff7a62');
+    if (e.t === 'joined' || e.t === 'left') { const cut = this.playing; this.host.stop(); this.v = cleanView(null); this.blocks.clear(); this.role = ''; if (cut) this.hud.say('THE MATCH ENDED\nTHE ROOM CHANGED', 5); return; }
     if (e.t === 'game' && !this.boss) { this.v = cleanView(e.v); } if (e.t === 'role' && !this.boss) this.role = e.r; if (e.t === 'play' && this.boss) this.handle(e.id, e); if (e.t === 'gone' && this.boss) this.host.gone(e.id);
     if (e.t === 'add' && this.boss) { this.host.changed = true; if (this.sandbox) for (const b of this.blocks.list.values()) g.net.tell(e.id, { t: 'blk', a: 1, b: b.raw }); }
     if (e.t === 'blk' && (this.sandbox || e.id === g.net.hostId)) { if (e.a === 1) this.blocks.add(e.b); if (e.a === 0) this.blocks.remove(e.n); if (e.a === 2 && e.id === g.net.hostId) this.blocks.clear(); }
@@ -59,7 +72,9 @@ export class Modes {
     const g = this.g, v0 = this.v, hurtBefore = v0.h[this.me]; if (this.boss) { this.host.update(dt); this.sendWait -= dt; if (this.host.changed || this.sendWait <= 0) { const q = this.host.view(); this.host.changed = false; this.sendWait = 1; this.v = cleanView(q); if (g.net.online) g.net.send({ t: 'game', v: q }); } else this.v.t = this.host.v.t; } else this.v.t = Math.max(this.v.t - dt, 0);
     this.follow(); const v = this.v; this.hitWait -= dt; this.powerRest = Math.max(this.powerRest - dt, 0); if (v.p === 'play') this.killRest = Math.max(this.killRest - dt, 0);
     if (this.hearts !== undefined && v.h[this.me] < this.hearts && !this.dead(this.me)) { g.xr.pulse(0, 1, 300); g.xr.pulse(1, 1, 300); if (g.sound) g.sound.play('hurt', { level: 1 }); this.hud.say('YOU ARE HURT\nONE MORE HIT AND YOU ARE OUT', 3, '#ff7a62'); } this.hearts = v.h[this.me];
-    if (this.pending) this.arrive(); this.manners(dt); this.buttons(); if (this.beastly(this.me) && v.p === 'play' && !v.v) this.strike(); this.bodies(dt); this.panels(dt); this.listen(dt); this.build(dt); this.hud.update(dt, this.status(), this.beastly(this.me) ? '#ff8a70' : '#c9e07c');
+    if (this.pending) this.arrive(); this.manners(dt); this.buttons(); if (this.boss) { this.grip.update(dt); this.wild.update(dt); const q = this.grip, a = this.headOf(q.by), b = this.headOf(q.who); if (q.now && (!a || !b || far(a, b) > GRIP.near + 0.8 || !this.beastly(q.by))) q.free(); if (q.changed) { q.changed = false; this.hold = { by: q.by, who: q.who }; if (g.net.online) g.net.send({ t: 'hold', ...this.hold }); } }
+    this.swing = g.xr.hands.map((h, i) => { const w = this.wasAt || (this.wasAt = [null, null]), v = h.tracked && w[i] ? far(h.pos, w[i]) / Math.max(g.xr.dt || dt, 0.004) : 0; w[i] = h.tracked ? [...h.pos] : null; return Math.max(v, (this.swing ? this.swing[i] : 0) - dt * 12); });
+    this.grasp(dt); this.caught(dt); if (this.armed) this.strike(); this.dollUpdate(dt); this.gore.update(dt); this.bodies(dt); this.panels(dt); this.listen(dt); this.build(dt); this.hud.update(dt, this.status(), this.beastly(this.me) ? '#ff8a70' : '#c9e07c');
   }
   /** Reacts when the referee moves the match on. */
   follow() {
@@ -86,7 +101,7 @@ export class Modes {
   }
   /** How your body behaves: taller as a monster, tired wings, staying inside the map. */
   manners(dt) {
-    const g = this.g, b = g.body, form = this.beastly(this.me) ? this.formOf(this.me) : null; g.mods.form = form; g.mods.match = this.playing; g.mods.free = this.sandbox; g.mods.spirit = this.spirit && this.playing; g.avatar.off = !!form; if (g.mods.match && g.mods.open) g.mods.open = false;
+    const g = this.g, b = g.body, form = this.beastly(this.me) ? this.formOf(this.me) : null; g.mods.form = form; g.mods.match = this.playing; g.mods.free = this.sandbox; g.mods.spirit = this.spirit && this.playing; if (this.shapes.has(this.me) && !g.mods.allowed) this.become(''); g.avatar.off = !!form; if (g.mods.match && g.mods.open && !g.mods.unlocked) g.mods.open = false;
     const y = g.xr.head[1]; this.stand = Math.max(this.stand - dt * 0.01, y); const duck = Math.min(Math.max((this.stand - y - 0.12) / 0.33, 0), 1), low = g.base.move.bodyDrop; b.dropWant = form ? low + (BUILD[form].eye - 0.22 - low) * (1 - duck) : low; // really duck to squeeze into small places
     const up = b.airTime > 0.25; this.stamina = this.fighting && !this.spirit ? Math.min(Math.max(this.stamina + (up ? -dt / 7 : dt / 2.5), 0), 1) : 1; const tired = this.stamina <= 0.02 || (this.worn && this.stamina < 0.5); if (tired && !this.worn) { this.hud.say('YOUR WINGS ARE TIRED\nLAND AND REST', 2); } this.worn = tired; b.flight.s.tired = form ? 1 : tired ? 0.85 : 0;
     if (this.playing && !this.pending && this.v.p !== 'end') { const z = g.world.zones[this.v.z], p = b.head, out = this.spirit ? Math.hypot(p[0] - z.at[0], p[2] - z.at[1]) > z.size + 3 || p[1] < -4 || p[1] > 14 : g.world.zoneAt(p) !== z; this.away = out ? this.away + dt : 0; if (this.away > (this.spirit ? 0.3 : 1.2)) { const s = z.map.spawn, q = z.map.ground ? z.map.ground(s.x, s.z) : 0; b.teleport(g.world.toWorld(z, [s.x, q + 0.65, s.z]), z.yaw, g.xr.head); this.away = 0; this.hud.say('STAY IN THE MAP', 2); } }
@@ -94,30 +109,77 @@ export class Modes {
   buttons() {
     const g = this.g, x = g.xr; let power = x.power, shift = x.shift; const h = x.hands; // bare hands: hold both fists together for a moment
     if (h[0].mode === 'hand' && h[0].tracked && h[1].tracked && h[0].grip > 0.7 && h[1].grip > 0.7 && far(h[0].pos, h[1].pos) < 0.22) { this.fists = (this.fists || 0) + x.dt; if (this.fists > 0.7 && !this.fistUsed) { this.fistUsed = true; if (this.role === 'shifter') shift = true; else power = true; } } else { this.fists = 0; this.fistUsed = false; }
-    if (!this.fighting || this.spirit) return; if (shift && this.role === 'shifter') { this.ask({ a: 'shift' }); g.xr.pulse(0, 0.8, 200); g.xr.pulse(1, 0.8, 200); } if (!power || !this.beastly(this.me)) return; const form = this.formOf(this.me);
-    if (form === 'reaper') this.ask({ a: 'hide' }); if (form === 'hunter' && this.powerRest <= 0) { this.powerRest = 6; const f = new THREE.Vector3(0, 0, -1).applyQuaternion(g.pose.headQuat); g.body.velocity = [f.x * 7, Math.max(f.y * 5, 0) + 2.6, f.z * 7]; g.body.hands.forEach(q => { q.touching = false; }); if (g.sound) g.sound.play('growl', { level: 1.2 }); }
+    const free = !this.inMatch(this.me) && this.shapes.get(this.me); if (free) { this.veilRest = Math.max((this.veilRest || 0) - x.dt, 0); if (free.v && (this.veilLeft -= x.dt) <= 0) { free.v = 0; this.tell(); } } if ((!this.fighting || this.spirit) && !free) return; if (shift && this.role === 'shifter') { this.ask({ a: 'shift' }); g.xr.pulse(0, 0.8, 200); g.xr.pulse(1, 0.8, 200); } if (!power || !this.beastly(this.me)) return; const form = this.formOf(this.me);
+    if (form === 'reaper' && free) { if (free.v) free.v = 0; else if (this.veilRest <= 0) { free.v = 1; this.veilLeft = 6; this.veilRest = 12; } this.tell(); } else if (form === 'reaper') this.ask({ a: 'hide' }); if (form === 'hunter' && this.powerRest <= 0) { this.powerRest = 6; const f = new THREE.Vector3(0, 0, -1).applyQuaternion(g.pose.headQuat); g.body.velocity = [f.x * 7, Math.max(f.y * 5, 0) + 2.6, f.z * 7]; g.body.hands.forEach(q => { q.touching = false; }); if (g.sound) g.sound.play('growl', { level: 1.2 }); }
   }
   /** Your claws, blade or whole body against everybody you can reach. */
   strike() {
-    if (this.hitWait > 0 || (this.v.m === 'imposter' && this.killRest > 0)) return; const g = this.g, me = g.pose, form = this.formOf(this.me), reach = reachOf(form, me); for (const id of this.v.w) {
-      if (id === this.me || this.dead(id)) continue; const o = g.others.get(id); if (!o || !o.seen) continue; const p = o.pose.head; if (far(p, me.head) > 4.5) continue; const spots = [[...p, 0.19], [p[0], p[1] - 0.3, p[2], 0.2]]; if (!reach.some(r => spots.some(q => far(r, q) < r[3] + q[3])) || !this.clear(me.head, p)) continue;
-      this.hitWait = 0.4; g.xr.pulse(0, 0.9, 120); g.xr.pulse(1, 0.9, 120); if (g.sound) g.sound.play('hard', { at: p, level: 1.2 }); this.ask({ a: 'hit', who: id }); if (this.v.m === 'imposter') this.killRest = 15; return; }
+    const grips = this.g.xr.hands.map(h => h.grip > 0.5); const swung = this.swing || [0, 0]; if (this.formOf(this.me) === 'hunter' && (grips[0] || grips[1] || Math.max(...swung) < 1.3)) return; /* open claws only cut when you swing them; closed ones grab: see grasp */ if (this.hitWait > 0 || (this.inMatch(this.me) && this.v.m === 'imposter' && this.killRest > 0)) return; const g = this.g, me = g.pose, form = this.formOf(this.me), reach = reachOf(form, me), held = this.hold.by === this.me ? this.hold.who : 0; if (form === 'reaper' && grips[0]) reach.splice(0, reach.length - 5); /* only the blade */ for (const { id, head: p } of this.targets()) {
+      if (far(p, me.head) > 4.5) continue; const spots = [[...p, 0.19], [p[0], p[1] - 0.3, p[2], 0.2]]; if (!reach.some(r => spots.some(q => far(r, q) < r[3] + q[3])) || !this.clear(me.head, p)) continue;
+      this.hitWait = 0.4; g.xr.pulse(0, 0.9, 120); g.xr.pulse(1, 0.9, 120); if (g.sound) g.sound.play('hard', { at: p, level: 1.2 }); if (id === held) { if (id === -1) this.tearDoll('cut'); else this.ask({ a: 'rip', who: id }); } else if (id === -1) this.hitDoll(form); else this.ask({ a: 'hit', who: id }); if (this.inMatch(this.me) && this.v.m === 'imposter') this.killRest = 15; return; }
   }
+
+  // ---- Grabbing and tearing apart ----
+  get gory() { const g = this.g, n = g.net; return g.save.data.settings.gore && !(n.online && n.room.open); } // strangers of any age may be in the public servers: feathers only there
+  /** Everybody your monster could reach for: [{ id, head }]. The practice bird is number -1. */
+  targets() { const g = this.g, out = []; for (const [id, o] of g.others) if (o.seen && !(o.goneFor > 0) && this.inMatch(id) === this.inMatch(this.me) && !(this.inMatch(id) && this.dead(id)) && !this.beastly(id)) out.push({ id, head: o.pose.head }); if (this.doll && !this.doll.away) out.push({ id: -1, head: this.doll.pose.head }); return out; }
+  /** Squeeze next to a bird to grab it. Grab with the other claw too, then pull them apart. */
+  grasp() {
+    const g = this.g, form = this.formOf(this.me), now = g.xr.hands.map(h => h.grip > 0.6), fresh = now.map((v, i) => v && !this.squeeze[i]); this.squeeze = now; const mine = this.hold.by === this.me; if (!this.armed || form === 'blind' || g.mods.open) { if (mine) this.release(); return; }
+    const claw = i => { const h = g.pose.hands[i], f = new THREE.Vector3(0, 0, -0.12).applyQuaternion(h.quat); return h.visible && !(form === 'reaper' && i) ? [h.pos[0] + f.x, h.pos[1] + f.y, h.pos[2] + f.z] : null; }, touches = (c, p, more = 0) => !!c && (far(c, p) < 0.45 + more || far(c, [p[0], p[1] - 0.3, p[2]]) < 0.48 + more), c = [claw(0), claw(1)];
+    if (!mine) { this.grabs = [false, false]; if (this.inMatch(this.me) && this.v.m === 'imposter' && this.killRest > 0) return; for (const i of [0, 1]) if (fresh[i]) for (const t of this.targets()) if (touches(c[i], t.head) && this.clear(g.pose.head, t.head)) { this.first = i; g.xr.pulse(i, 0.8, 80); if (t.id === -1) { this.hold = { by: this.me, who: -1 }; this.cry(t.head); } else this.ask({ a: 'grab', who: t.id }); return; } return; }
+    const t = this.targets().find(q => q.id === this.hold.who); if (!t) return; if (now[this.first] && !this.grabs[0] && !this.grabs[1]) { this.grabs[this.first] = true; this.cry(t.head); } for (const i of [0, 1]) { if (!now[i]) this.grabs[i] = false; else if (!this.grabs[i] && touches(c[i], t.head, 0.15)) { this.grabs[i] = true; g.xr.pulse(i, 0.8, 80); } }
+    if (!this.grabs[0] && !this.grabs[1]) return this.release(); if (this.grabs[0] && this.grabs[1] && c[0] && c[1]) { const d = far(c[0], c[1]); if (this.from === undefined || d < this.from) this.from = d; const k = (d - this.from) / (GRIP.pull * 1.4); if (k > 0.15) { g.xr.pulse(0, Math.min(k, 1), 20); g.xr.pulse(1, Math.min(k, 1), 20); } if (k >= 1) { this.from = undefined; if (t.id === -1) this.tearDoll('rip'); else this.ask({ a: 'rip', who: t.id }); if (this.inMatch(this.me) && this.v.m === 'imposter') this.killRest = 15; this.hitWait = 0.6; g.xr.pulse(0, 1, 250); g.xr.pulse(1, 1, 250); } } else this.from = undefined;
+  }
+  release() { this.from = undefined; this.grabs = [false, false]; if (this.hold.who === -1) this.hold = { by: 0, who: 0 }; else if (!this.dropping) { this.dropping = true; this.ask({ a: 'drop' }); setTimeout(() => { this.dropping = false; }, 300); } }
+  cry(at) { if (this.g.sound) { this.g.sound.play('cloth', { at: [...at], level: 1.2 }); this.g.sound.play('hurt', { at: [...at], level: 0.8, rate: 1.7 }); } }
+  /** Something has hold of you. Shake your arms to get away. Also counts down being torn apart. */
+  caught(dt) {
+    const g = this.g, mine = this.hold.who === this.me; if (mine && !this.wasHeld) { this.hud.say('IT HAS YOU!\nSHAKE YOUR ARMS TO BREAK FREE', 3.5, '#ff7a62'); g.xr.pulse(0, 1, 400); g.xr.pulse(1, 1, 400); this.cry(g.body.head); this.arm = [{}, {}]; } if (!mine && this.wasHeld && !this.falling && !this.spirit) this.hud.say('YOU BROKE FREE\nRUN!', 2, '#b9e07c'); this.wasHeld = mine;
+    if (mine) g.xr.hands.forEach((h, i) => { const a = this.arm[i]; if (!h.tracked) { a.at = null; return; } const v = a.at ? far(h.pos, a.at) / Math.max(g.xr.dt || dt, 0.004) : 0; a.at = [...h.pos]; if (v > 1.5) a.fast = true; else if (v < 0.7 && a.fast) { a.fast = false; g.xr.pulse(i, 0.5, 40); this.ask({ a: 'shake' }); } });
+    for (const o of g.others.values()) if (o.goneFor > 0) o.goneFor -= dt; if (this.falling > 0 && (this.falling -= dt) <= 0) { this.falling = 0; g.respawn(g.xr.head, g.xr.headQuat); g.zone = null; g.game = null; g.fade.to(0, 1.2); }
+  }
+  /** A monster hurt somebody outside a match. */
+  sting(id) { const g = this.g; if (id === this.me) { g.xr.pulse(0, 1, 300); g.xr.pulse(1, 1, 300); this.hud.say('YOU ARE HURT\nONE MORE AND YOU ARE TORN APART', 3, '#ff7a62'); } const p = this.headOf(id); if (!p) return; if (g.sound) g.sound.play('hurt', { at: [...p], level: 1.2, rate: 1.4 }); const a = this.birdOf(id); if (a) { if (this.gory) this.gore.spray([p[0], p[1] - 0.25, p[2]], [0, 0.4, 0], 22, 2.2, 0.8); this.gore.plume([p[0], p[1] - 0.25, p[2]], 8, a.geo); } }
+  birdOf(id) { const g = this.g; return id === this.me ? g.avatar : g.others.get(id)?.avatar; }
+  /** The host says somebody was torn apart. */
+  torn(e) {
+    const g = this.g, a = this.birdOf(e.who), self = e.who === this.me, o = g.others.get(e.who), at = this.headOf(e.who) && far(this.headOf(e.who), e.at) < 2 ? [...this.headOf(e.who)] : e.at; if (!a) return; const match = this.inMatch(e.who); this.gore.tear(a, at, self ? g.body.yaw : a.bodyYaw, e.dir, e.how, this.gory, match && this.v.m === 'imposter'); if (this.hold.who === e.who) this.hold = { by: 0, who: 0 }; if (e.by === this.me) { g.xr.pulse(0, 1, 250); g.xr.pulse(1, 1, 250); }
+    if (match) return; if (o) o.goneFor = 2.4; if (self && !this.falling) { this.falling = 1.7; g.save.data.stats.caught++; g.xr.pulse(0, 1, 700); g.xr.pulse(1, 1, 700); g.fade.to(1, 0.18); if (g.sound) { if (g.save.data.settings.jumpscare) g.sound.caught(); else g.sound.play('groan', { level: 0.5 }); } this.hud.say('YOU WERE TORN APART', 3, '#ff7a62'); }
+  }
+
+  // ---- Owners: being a monster outside a match ----
+  /** form = 'hunter', 'blind', 'reaper', or '' to be a bird again. */
+  become(form) { if (form) this.shapes.set(this.me, { f: form, v: 0 }); else this.shapes.delete(this.me); this.release(); this.powerRest = 0; this.veilRest = 0; this.tell(true); }
+  /** Lets everybody in the room know which shape you are in. */
+  tell(always = false) { const n = this.g.net, s = this.shapes.get(this.me); if (n.online && (s || always)) n.send({ t: 'morph', f: s ? s.f : 'hunter', on: s ? 1 : 0, v: s ? s.v : 0 }); }
+
+  // ---- The practice bird: only on your own headset ----
+  dummy() {
+    const g = this.g; if (this.doll) { g.scene.remove(this.doll.group); this.doll = null; if (this.hold.who === -1) this.hold = { by: 0, who: 0 }; return 'IT IS GONE'; } const h = g.body.head, f = new THREE.Vector3(0, 0, -1).applyQuaternion(g.pose.headQuat), l = Math.hypot(f.x, f.z) || 1; let r = 1.6; while (r > 0.5 && (g.solidAll(h[0] + f.x / l * r, h[1], h[2] + f.z / l * r) < 0.3 || !this.clear(h, [h[0] + f.x / l * r, h[1], h[2] + f.z / l * r]))) r -= 0.15; const x = h[0] + f.x / l * r, z = h[2] + f.z / l * r, group = new THREE.Group(); g.scene.add(group); const bird = new Avatar(group, g.lamp, { other: true }); bird.dress({ c: [8, 5, 1], w: { head: 'leaf' } });
+    const quat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(f.x, f.z)); bird.bodyYaw = Math.atan2(f.x, f.z); this.doll = { group, bird, hurt: 0, away: 0, guard: 0, t: 0, pose: { head: [x, this.floor(x, h[1], z) + 0.62, z], headQuat: quat, velocity: [0, 0, 0], glide: 0, hands: [0, 1].map(() => ({ pos: [0, 0, 0], quat: new THREE.Quaternion().copy(quat), grip: 0.1, visible: true, touching: false, normal: [0, 1, 0] })) } }; return 'ONLY YOU CAN SEE IT';
+  }
+  dollUpdate(dt) {
+    const d = this.doll; if (!d) return; d.t += dt; d.guard -= dt; if (d.away > 0 && (d.away -= dt) <= 0) { d.away = 0; d.hurt = 0; } d.group.visible = !d.away && far(d.pose.head, this.g.body.head) < 30; if (!d.group.visible) return; const held = this.hold.who === -1, yaw = d.bird.bodyYaw, c = Math.cos(yaw), s = Math.sin(yaw), w = held ? Math.sin(d.t * 26) * 0.12 : Math.sin(d.t * 1.6) * 0.012; d.pose.hands.forEach((h, i) => { const x = (i ? 1 : -1) * 0.3, y = -0.45 + w * (i ? 1 : -1), z = -0.14 + (held ? Math.cos(d.t * 21) * 0.1 : 0); h.pos = [d.pose.head[0] + x * c + z * s, d.pose.head[1] + y, d.pose.head[2] - x * s + z * c]; }); d.bird.update(dt, d.pose);
+  }
+  hitDoll(form) { const d = this.doll; if (d.guard > 0) return; d.guard = 1; if (form === 'blind' || ++d.hurt > 1) return this.tearDoll('cut'); const p = d.pose.head, at = [p[0], p[1] - 0.25, p[2]]; this.gore.plume(at, 8, d.bird.geo); if (this.gory) this.gore.spray(at, [0, 0.4, 0], 22, 2.2, 0.8); this.cry(at); }
+  tearDoll(how) { const d = this.doll, a = this.g.body.head, b = d.pose.head, l = far(a, b) || 1; if (this.hold.who === -1) this.hold = { by: 0, who: 0 }; this.grabs = [false, false]; this.gore.tear(d.bird, [...b], d.bird.bodyYaw, b.map((v, i) => (v - a[i]) / l), how, this.gory); d.away = 4; }
+
   clear(a, b) { const d = b.map((v, i) => v - a[i]), l = Math.hypot(...d) || 1; for (let t = 0.15; t < l - 0.2; t += 0.14) if (this.g.solidAll(a[0] + d[0] / l * t, a[1] + d[1] / l * t, a[2] + d[2] / l * t) < 0.01) return false; return true; }
 
   // ---- What you see ----
   /** Everyone in monster shape, you included, and the bodies of the fallen. */
   bodies(dt) {
-    const g = this.g, v = this.v, ids = new Set(v.s && this.beastly(v.s) ? [v.s] : []); for (const [id, b] of this.beasts) if (!ids.has(id) || b.form !== this.formOf(id)) { b.beast.remove(); this.beasts.delete(id); }
-    for (const id of ids) { const self = id === this.me, o = g.others.get(id), pose = self ? g.pose : o && o.seen ? o.pose : null; if (!pose) continue; let b = this.beasts.get(id); if (!b) { const form = this.formOf(id); b = { form, beast: makeBeast(g.scene, form), fade: 1, step: 0 }; this.beasts.set(id, b); if (g.sound && v.p === 'play') g.sound.play('bones', { at: [...pose.head], level: 1.6 }); } const want = v.v ? (self || this.spirit ? 0.25 : 0) : 1; b.fade += (want - b.fade) * (1 - Math.exp(-7 * dt)); b.beast.update(dt, pose, { self, fade: b.fade, ground: (x, y, z) => this.floor(x, y, z) });
-      if (!self && g.sound && (b.step -= dt) <= 0 && Math.hypot(...pose.velocity) > 0.5) { b.step = 0.55; g.sound.play(v.v ? 'whisper' : 'claw', { at: [...pose.head], level: v.v ? 0.35 : 0.8, rate: 0.8 }); } }
+    const g = this.g, v = this.v, ids = new Set([this.me, ...g.others.keys()].filter(i => this.beastly(i))); for (const [id, b] of this.beasts) if (!ids.has(id) || b.form !== this.formOf(id)) { b.beast.remove(); this.beasts.delete(id); }
+    for (const id of ids) { const self = id === this.me, o = g.others.get(id), pose = self ? g.pose : o && o.seen ? o.pose : null; if (!pose) continue; let b = this.beasts.get(id); if (!b) { const form = this.formOf(id); b = { form, beast: makeBeast(g.scene, form), fade: 1, step: 0 }; this.beasts.set(id, b); if (g.sound && v.p !== 'hide') g.sound.play('bones', { at: [...pose.head], level: 1.6 }); } const veil = this.veiled(id), want = veil ? (self || this.spirit ? 0.25 : 0) : 1; b.fade += (want - b.fade) * (1 - Math.exp(-7 * dt)); b.beast.update(dt, pose, { self, fade: b.fade, ground: (x, y, z) => this.floor(x, y, z) });
+      if (!self && g.sound && (b.step -= dt) <= 0 && Math.hypot(...pose.velocity) > 0.5) { b.step = 0.55; g.sound.play(veil ? 'whisper' : 'claw', { at: [...pose.head], level: veil ? 0.35 : 0.8, rate: 0.8 }); } }
     for (const id of [...this.corpses.keys()]) if (!v.l.some(b => b[0] === id)) { g.scene.remove(this.corpses.get(id).group); this.corpses.delete(id); }
-    for (const [id, x, y, z] of v.l) { let c = this.corpses.get(id); if (!c) { const group = new THREE.Group(), a = new Avatar(group, g.lamp, { other: true }); g.scene.add(group); a.dress(id === this.me ? g.save.look : g.net.players.get(id)?.look || { c: [4, 6, 2], w: { head: 'leaf' } }); c = { group, a, at: [x, this.floor(x, y, z) + 0.2, z] }; group.position.set(...c.at); group.rotation.set(-1.45, id * 1.7, 0); const hand = s => ({ pos: [s * 0.42, -0.35, 0.02], quat: new THREE.Quaternion(), grip: 0.2, visible: true, touching: false, normal: [0, 1, 0] }); for (let i = 0; i < 20; i++) a.update(0.05, { head: [0, 0, 0], headQuat: new THREE.Quaternion(), velocity: [0, 0, 0], glide: 0, hands: [hand(-1), hand(1)] }); this.corpses.set(id, c); }
+    for (const [id, x, y, z] of v.l) { let c = this.corpses.get(id); if (!c) { const group = new THREE.Group(), a = new Avatar(group, g.lamp, { other: true }); g.scene.add(group); a.dress(id === this.me ? g.save.look : g.net.players.get(id)?.look || { c: [4, 6, 2], w: { head: 'leaf' } }); c = { group, a, at: [x, this.floor(x, y, z) + 0.2, z] }; group.position.set(...c.at); group.rotation.set(-1.45, id * 1.7, 0); if (this.gory) { a.update(0.05, { head: [0, 0, 0], headQuat: new THREE.Quaternion(), velocity: [0, 0, 0], glide: 0, hands: [0, 1].map(() => ({ pos: [0, 0, 0], quat: new THREE.Quaternion(), grip: 0, visible: false, normal: [0, 1, 0] })) }); g.scene.remove(group); c.group = this.gore.pile(a, [x, c.at[1] - 0.2, z], id); g.scene.add(c.group); this.corpses.set(id, c); continue; } const hand = s => ({ pos: [s * 0.42, -0.35, 0.02], quat: new THREE.Quaternion(), grip: 0.2, visible: true, touching: false, normal: [0, 1, 0] }); for (let i = 0; i < 20; i++) a.update(0.05, { head: [0, 0, 0], headQuat: new THREE.Quaternion(), velocity: [0, 0, 0], glide: 0, hands: [hand(-1), hand(1)] }); this.corpses.set(id, c); }
       if (this.fighting && !this.spirit && v.s !== this.me && far(g.body.head, c.at) < 1.3) { this.near = id; g.pose.hands.forEach((h, i) => { if (h.visible && g.xr.hands[i].grip > 0.6 && far(h.pos, c.at) < 0.6 && this.hitWait <= 0) { this.hitWait = 1; this.ask({ a: 'body', who: id }); } }); } else if (this.near === id) this.near = 0; } if (!v.l.length) this.near = 0;
   }
   floor(x, y, z) { let q = y; for (let i = 0; i < 40; i++) { const d = this.g.solidAll(x, q, z); if (d < 0.015 || q < y - 3) break; q -= Math.max(d * 0.9, 0.015); } return q; }
   /** Should I see this other player's bird? Ghosts are only visible to ghosts. */
-  hides(id) { return (this.playing && this.dead(id) && !this.spirit) || this.beastly(id); }
+  hides(id) { const o = this.g.others.get(id); return (this.playing && this.dead(id) && !this.spirit) || this.beastly(id) || (o && o.goneFor > 0); }
 
   panels(dt) {
     const g = this.g, v = this.v, z = g.world.zones[v.z], open = this.playing && v.p === 'meeting' && !this.pending, tip = i => (g.tips[i].visible ? [g.tips[i].position.x, g.tips[i].position.y, g.tips[i].position.z] : null), click = h => { g.xr.pulse(h, 0.5, 25); if (g.sound) g.sound.play('soft', { level: 0.5, rate: 2.2 }); };
@@ -133,15 +195,15 @@ export class Modes {
 
   /** The Blind One sees sound: every noisy player sends out a ring. */
   listen(dt) {
-    const g = this.g; if (this.blindNow) for (const id of this.v.w) { const o = g.others.get(id); if (!o || !o.seen || this.dead(id) || id === this.me) continue; o.ping = (o.ping || 0) - dt; if (o.ping <= 0 && (o.loud > 0.1 || g.voice.talking(id))) { o.ping = 0.45; this.pulses.push({ at: [...o.pose.head], t: 0, big: Math.min(0.5 + o.loud, 1) }); } } else this.pulses.length = 0;
+    const g = this.g; if (this.blindNow) for (const id of this.g.others.keys()) { const o = g.others.get(id); if (!o || !o.seen || this.dead(id) || id === this.me) continue; o.ping = (o.ping || 0) - dt; if (o.ping <= 0 && (o.loud > 0.1 || g.voice.talking(id))) { o.ping = 0.45; this.pulses.push({ at: [...o.pose.head], t: 0, big: Math.min(0.5 + o.loud, 1) }); } } else this.pulses.length = 0;
     this.pulses = this.pulses.filter(p => (p.t += dt) < 1.3).slice(-10); this.rings.forEach((r, i) => { const p = this.pulses[i]; r.visible = !!p; if (p) { r.position.set(...p.at); r.scale.setScalar((0.25 + p.t * 1.5) * p.big * Math.max(1, far(p.at, g.body.head) * 0.12)); r.material.opacity = 0.9 * (1 - p.t / 1.3); } });
   }
   /** The Blind One's darkness. */
   air(a) { if (this.blindNow) { a.fog = 0.85; a.ambient = 1.6; a.outside = 0; } return a; }
 
   status() {
-    const v = this.v, g = this.g; if (!this.playing) return this.sandbox && this.tool ? `BUILDING: ${SHAPES[this.tool].name}   ${this.blocks.size} OF 120` : ''; const left = this.v.w.filter(i => !this.dead(i) && i !== v.x).length, c = clock(v.t); if (v.p === 'hide') return v.x === this.me ? `RELEASED IN ${Math.ceil(v.t)}` : `HIDE!  ${Math.ceil(v.t)}`; if (v.p !== 'play') return ''; if (this.spirit) return `GHOST   ${c}`;
-    const form = this.formOf(this.me), power = form === 'reaper' ? (v.v ? 'INVISIBLE' : 'A: VANISH') : form === 'hunter' ? (this.powerRest > 0 ? `LEAP IN ${Math.ceil(this.powerRest)}` : 'A: LEAP') : 'FOLLOW THE RINGS'; if (v.m === 'hunt') return v.x === this.me ? `${c}   ${left} LEFT   ${power}` : `${c}   ${left} ALIVE   ${'♥'.repeat(v.h[this.me] || 0)}`;
+    const v = this.v, g = this.g; const mine = !this.inMatch(this.me) && this.shapes.get(this.me); if (mine && !this.tool) return this.hold.by === this.me ? (mine.f === 'reaper' ? 'NOW SWING THE SCYTHE' : 'GRAB WITH BOTH, PULL APART') : mine.f === 'reaper' ? (mine.v ? 'INVISIBLE' : this.veilRest > 0 ? `VANISH IN ${Math.ceil(this.veilRest)}` : 'A: VANISH') : mine.f === 'hunter' ? (this.powerRest > 0 ? `LEAP IN ${Math.ceil(this.powerRest)}` : 'SQUEEZE TO GRAB   A: LEAP') : 'FOLLOW THE RINGS. TOUCH THEM'; if (!this.playing) return this.sandbox && this.tool ? `BUILDING: ${SHAPES[this.tool].name}   ${this.blocks.size} OF 120` : ''; const left = this.v.w.filter(i => !this.dead(i) && i !== v.x).length, c = clock(v.t); if (v.p === 'hide') return v.x === this.me ? `RELEASED IN ${Math.ceil(v.t)}` : `HIDE!  ${Math.ceil(v.t)}`; if (v.p !== 'play') return ''; if (this.spirit) return `GHOST   ${c}`;
+    if (this.hold.by === this.me) return 'GRAB WITH BOTH, PULL APART'; const form = this.formOf(this.me), power = form === 'reaper' ? (v.v ? 'INVISIBLE' : 'A: VANISH') : form === 'hunter' ? (this.powerRest > 0 ? `LEAP IN ${Math.ceil(this.powerRest)}` : 'A: LEAP') : 'FOLLOW THE RINGS'; if (v.m === 'hunt') return v.x === this.me ? `${c}   ${left} LEFT   ${power}` : `${c}   ${left} ALIVE   ${'♥'.repeat(v.h[this.me] || 0)}`;
     if (this.near) return 'SQUEEZE THE BODY TO REPORT IT'; return this.role === 'shifter' ? `${c}   X: ${v.s ? 'CHANGE BACK' : 'CHANGE SHAPE'}   ${this.killRest > 0 ? 'CATCH IN ' + Math.ceil(this.killRest) : v.s ? power : 'READY'}` : `${c}   FIND THE SHAPESHIFTER`; void g;
   }
 
