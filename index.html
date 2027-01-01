@@ -14,27 +14,12 @@
   #track { width: min(300px, 70vw); height: 6px; border-radius: 3px; background: #1b2b2f; margin: auto; overflow: hidden; }
   #bar { width: 0; height: 100%; background: #f0a044; }
   .error #track { display: none; } .error #status { color: #ffb38a; max-width: 34em; }
-  #look { position: fixed; inset: 0; z-index: 5; touch-action: none; }
-  #top { position: fixed; z-index: 10; top: calc(16px + env(safe-area-inset-top)); left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; text-align: center; padding: 0 16px; }
-  #note { margin: 0; text-shadow: 0 1px 5px #000; }
-  button { font: inherit; font-weight: 700; color: #0d1a14; background: #c9e07c; border: 0; border-radius: 999px; padding: 15px 28px; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; }
-  button:active, button.on { background: #f0a044; } button:focus-visible { outline: 3px solid #fff; }
-  #vr { font-size: 20px; }
-  #touch { position: fixed; z-index: 10; left: calc(26px + env(safe-area-inset-left)); right: calc(26px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; }
-  #pad { width: 136px; height: 136px; border-radius: 50%; background: #0b191dcc; border: 2px solid #c9e07c66; display: grid; place-items: center; pointer-events: auto; touch-action: none; }
-  #knob { width: 54px; height: 54px; border-radius: 50%; background: #c9e07c; pointer-events: none; }
-  #actions { display: flex; gap: 12px; }
-  #stats { position: fixed; z-index: 11; left: 12px; top: 12px; margin: 0; font: 12px/1.4 ui-monospace, monospace; background: #000a; padding: 6px 8px; }
+  button { font: inherit; font-size: 24px; font-weight: 700; color: #0d1a14; background: #c9e07c; border: 0; border-radius: 999px; padding: 20px 44px; justify-self: center; cursor: pointer; }
+  button:hover { background: #f0a044; } button:focus-visible { outline: 3px solid #fff; }
 </style>
 </head>
 <body>
-<div id="loader"><h1>PEARROT</h1><div id="track"><div id="bar"></div></div><div id="status">Growing the orchard</div></div>
-<div id="ui" hidden>
-  <div id="look"></div>
-  <div id="top"><button id="vr" hidden>Enter VR</button><p id="note"></p></div>
-  <div id="touch"><div id="pad" aria-label="Move"><div id="knob"></div></div><div id="actions"><button id="grab">Hold to grab</button><button id="hop">Hop</button></div></div>
-</div>
-<pre id="stats" hidden></pre>
+<div id="loader"><h1>PEARROT</h1><div id="track"><div id="bar"></div></div><div id="status">Growing the orchard</div><button id="vr" hidden>Enter VR</button></div>
 <a-scene xr-mode-ui="enabled: false" loading-screen="enabled: false" light="defaultLightsEnabled: false"
   renderer="antialias: true; colorManagement: true; precision: high" webxr="requiredFeatures: local-floor; optionalFeatures: hand-tracking">
   <a-entity id="rig"><a-entity id="camera" camera="active: true; near: 0.04; far: 80; fov: 75" position="0 1.6 0"></a-entity></a-entity>

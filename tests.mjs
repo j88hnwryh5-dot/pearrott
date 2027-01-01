@@ -3,7 +3,37 @@ import { SETTINGS as S } from './settings.js';
 import { solidDistance, worldDistance, groundHeight, MIRROR, PEAR_SPOTS } from './level.js';
 import { Locomotion } from './locomotion.js';
 import { PearPhysics } from './pears.js';
-import { SimulatedPlayer } from './simhands.js';
+
+// A pretend player whose arms make running and hopping strokes. Used by these tests only.
+const mix = (a, b, t) => a + (b - a) * t;
+const EYE = 1.6;
+
+class SimulatedPlayer {
+  constructor() { this.move = [0, 0]; this.hop = false; this.grip = 0; this.phase = 0; this.hopTime = -1; this.pitch = 0; this.hands = [[-0.24, EYE - 0.42, -0.3], [0.24, EYE - 0.42, -0.3]]; }
+
+  /** Returns tracked poses shaped exactly like the headset's. */
+  update(dt) {
+    const [mx, my] = this.move, amount = Math.min(Math.hypot(mx, my), 1);
+    if (this.hop && this.hopTime < 0) this.hopTime = 0;
+    this.hop = false;
+    if (amount > 0.1) this.phase = (this.phase + dt * (1.1 + amount * 0.7)) % 1;
+    const dirX = amount ? mx / Math.hypot(mx, my) : 0, dirZ = amount ? -my / Math.hypot(mx, my) : -1;
+    for (let i = 0; i < 2; i++) {
+      const side = i ? 1 : -1; let goal = [side * 0.24, EYE - 0.42, -0.3], speed = 12;
+      if (this.hopTime >= 0) { // both hands reach down, then shove hard
+        const t = this.hopTime, reach = t < 0.16 ? 0.02 : 0.02 + Math.min((t - 0.16) / 0.14, 1) * 0.3, lean = amount > 0.1 ? Math.min(Math.max(t - 0.16, 0) / 0.14, 1) * 0.3 : 0;
+        goal = t < 0.34 ? [side * 0.24 - dirX * lean, EYE - 0.69 - reach, -0.12 - dirZ * lean * (amount > 0.1 ? 1 : 0)] : goal; speed = 60;
+      } else if (amount > 0.1) { // alternate strokes: plant, pull past the body, lift, repeat
+        const p = (this.phase + i * 0.5) % 1, plant = p < 0.56, k = plant ? p / 0.56 : (p - 0.56) / 0.44, along = (plant ? mix(0.32, -0.34, k) : mix(-0.34, 0.32, k)) * (0.5 + amount * 0.5);
+        goal = [side * 0.22 + dirX * along, EYE - (plant ? 0.765 : 0.765 - Math.sin(k * Math.PI) * 0.22), dirZ * along]; speed = 45;
+      }
+      const f = 1 - Math.exp(-speed * dt); for (let a = 0; a < 3; a++) this.hands[i][a] += (goal[a] - this.hands[i][a]) * f;
+    }
+    if (this.hopTime >= 0 && (this.hopTime += dt) > 0.6) this.hopTime = -1;
+    return { head: [0, EYE, 0], hands: [[...this.hands[0]], [...this.hands[1]]] };
+  }
+}
+
 let failed = 0;
 const check = (name, ok, info = '') => { console.log((ok ? 'PASS  ' : 'FAIL  ') + name + (info !== '' ? '  [' + info + ']' : '')); if (!ok) failed++; };
 const HEAD = [0, 1.6, 0], rest = { head: HEAD, hands: [null, null] }, f2 = v => +v.toFixed(2);
@@ -26,7 +56,7 @@ const flat = (x, y) => y, wallWorld = (x, y, z) => Math.min(y, z + 2);
   run(l, 720, i => { const hand = k => { const t = (i / 36 + k) % 2, side = k ? 1 : -1; return t < 1.15 ? [side * 0.85, 1.7 - t * 0.5, -0.15] : [side * 0.15, 1.12 + (t - 1.15) * 0.68, -0.15]; }; return { head: HEAD, hands: [hand(0), hand(1)] }; });
   check('can climb between two walls hand over hand', l.head[1] - y > 1.5, f2(l.head[1] - y) + ' m up in 10 s'); }
 for (const hz of [72, 90, 120]) { const l = spawn(flat, 0, 0), sim = new SimulatedPlayer(); sim.move = [0, 1]; for (let i = 0; i < hz * 3; i++) l.step(1 / hz, sim.update(1 / hz)); check(`running gait at ${hz} Hz`, -l.head[2] > 3, f2(-l.head[2] / 3) + ' m/s'); }
-{ const l = spawn(flat), sim = new SimulatedPlayer(); for (let i = 0; i < 100; i++) l.step(1 / 72, sim.update(1 / 72)); const y = l.head[1]; let top = 0; sim.hop = true; for (let i = 0; i < 100; i++) { l.step(1 / 72, sim.update(1 / 72)); top = Math.max(top, l.head[1] - y); } check('preview hop leaves the ground', top > 0.35, f2(top) + ' m'); }
+{ const l = spawn(flat), sim = new SimulatedPlayer(); for (let i = 0; i < 100; i++) l.step(1 / 72, sim.update(1 / 72)); const y = l.head[1]; let top = 0; sim.hop = true; for (let i = 0; i < 100; i++) { l.step(1 / 72, sim.update(1 / 72)); top = Math.max(top, l.head[1] - y); } check('two-handed hop leaves the ground', top > 0.35, f2(top) + ' m'); }
 { // soak test: wander randomly around the real level
   let worst = 9, far = 0, fast = 0, seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; let t = 0, frames = 0;
   for (let run = 0; run < 24; run++) { const l = spawn(solidDistance, 0, 6, rnd() * 6.28), sim = new SimulatedPlayer();
