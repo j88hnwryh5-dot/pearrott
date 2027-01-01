@@ -17,7 +17,7 @@ function trim(mesh, seen) {
 
 let moon = MOON;
 async function bake(mesh, progress) {
-  const count = mesh.pos.length / 3; mesh.bake = new Float32Array(count * 4); let last = performance.now();
+  const count = mesh.pos.length / 3; mesh.bake = new Float32Array(count * 4); mesh.lit = new Float32Array(count * 3); let last = performance.now();
   for (let i = 0; i < count; i++) {
     bakeVertex(mesh, i, worldDistance, moon, MAP.lanterns, LANTERN_COLOR);
     if (mesh.kind && mesh.kind[i] > 6.5) mesh.bake.set([1.5, 1.5, 1.5, 0], i * 4); // crystals and glowing fungus
@@ -38,7 +38,7 @@ function tiles(mesh, size) {
     const map = new Map(), order = [], idx = new Uint32Array(list.length);
     list.forEach((v, i) => { if (!map.has(v)) { map.set(v, order.length); order.push(v); } idx[i] = map.get(v); });
     const out = { idx };
-    for (const [key, n] of [['pos', 3], ['nor', 3], ['col', 3], ['bake', 4], ['kind', 1]]) { out[key] = new Float32Array(order.length * n); order.forEach((v, i) => { for (let a = 0; a < n; a++) out[key][i * n + a] = mesh[key][v * n + a]; }); }
+    for (const [key, n] of [['pos', 3], ['nor', 3], ['col', 3], ['bake', 4], ['lit', 3], ['kind', 1]]) { out[key] = new Float32Array(order.length * n); order.forEach((v, i) => { for (let a = 0; a < n; a++) out[key][i * n + a] = mesh[key][v * n + a]; }); }
     return out;
   });
 }
@@ -55,6 +55,7 @@ function makeGrass() {
     idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2, base + 2, base + 3, base + 4);
   }
   const mesh = { pos: new Float32Array(pos), nor: new Float32Array(nor), idx: new Uint32Array(idx) }; let i = 0;
+  mesh.kind = new Float32Array(pos.length / 3); for (let v = 0; v < mesh.kind.length; v++) mesh.kind[v] = tone[v * 2]; // 0 at the root, 1 at the tip: how much the wind moves it
   return paint(mesh, () => { const t = tone[i++], s = tone[i++], k = 0.45 + t * 0.75; return [(0.27 + s * 0.16) * k, (0.4 + s * 0.06) * k, 0.17 * k]; });
 }
 
@@ -85,7 +86,7 @@ function makeFlame(at) {
 
 /** progress(0..1) is called while building. Returns plain mesh data. */
 export async function buildScenery(cell, progress = () => {}, moonlight = MOON) {
-  moon = moonlight; await breathe(); const parts = [], carve = MAP.sculpt, plain = m => { m.kind = new Float32Array(m.pos.length / 3); return m; };
+  moon = moonlight; await breathe(); const parts = [], carve = MAP.sculpt, plain = m => { m.kind = new Float32Array(m.pos.length / 3).fill((MAP.wet || 0.18) * 0.45); return m; };
   if (carve) parts.push(plain(paint(trim(sculpt(carve.field || MAP.kit.base, carve, carve.cell || cell), carve.keep), carve.color)));
   for (const [field, box, size] of MAP.fine || []) parts.push(plain(paint(sculpt(field, box, size), carve.color)));
   if (MAP.kit) parts.push(MAP.kit.mesh(MAP.extras));
@@ -104,7 +105,9 @@ export function grainPixels(size) {
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const ridge = 1 - Math.abs(wrap(x, y, 9, 4) - 0.5) * 2, g = wrap(x, y, 12, 1) * 0.35 + wrap(x, y, 34, 2) * 0.35 + wrap(x, y, 80, 3) * 0.3;
     const v = Math.max(0, Math.min(255, 128 + (g - 0.5) * 300 - Math.pow(ridge, 9) * 42)), i = (y * size + x) * 4;
-    px[i] = px[i + 1] = px[i + 2] = v; px[i + 3] = 255;
+    px[i] = v; px[i + 3] = 255;
   }
+  const at = (x, y) => px[(((y + size) % size) * size + ((x + size) % size)) * 4]; // green and blue: how steeply it rises each way, for surface relief
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const i = (y * size + x) * 4; px[i + 1] = Math.max(0, Math.min(255, 128 + (at(x + 1, y) - at(x - 1, y)) * 1.6)); px[i + 2] = Math.max(0, Math.min(255, 128 + (at(x, y + 1) - at(x, y - 1)) * 1.6)); }
   return px;
 }

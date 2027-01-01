@@ -12,14 +12,14 @@ export const cleanColour = c => (Array.isArray(c) && c.length === 3 ? c.map(v =>
 export function cleanWear(w) { const out = {}; for (const s of SLOTS) { const i = w && byId[w[s]]; if (i && i.slot === s) out[s] = i.id; } if (!out.head) out.head = 'leaf'; return out; }
 export const PRICES_OK = ITEMS.every(i => i.price >= 0);
 
-const fresh = () => ({ name: 'PEAR' + (1000 + Math.floor(Math.random() * 9000)), colour: [4, 6, 2], coins: 200, owned: ['leaf'], worn: { head: 'leaf' }, day: 0, mods: false, settings: { turn: 'snap', turnAmount: 4, volume: 8, jumpscare: true, narrow: true, level: 'normal', which: 'both' }, stats: { escapes: 0, caught: 0, hits: 0, metres: 0 } });
+const fresh = () => ({ name: 'PEAR' + (1000 + Math.floor(Math.random() * 9000)), colour: [4, 6, 2], coins: 200, owned: ['leaf'], worn: { head: 'leaf' }, day: 0, mods: false, settings: { turn: 'snap', turnAmount: 4, volume: 8, jumpscare: true, narrow: true, level: 'normal', which: 'both', graphics: 'high' }, stats: { escapes: 0, caught: 0, hits: 0, metres: 0 } });
 
 export class Save {
   constructor(store = globalThis.localStorage) { this.store = store; this.working = true; this.data = this.load(); this.dirty = false; this.wait = 0; this.news = []; this.daily(); }
   load() {
     const d = fresh(); try { const raw = JSON.parse(this.store.getItem(KEY)); if (!raw) return d; // every field is checked, so a damaged save can never break the game
       d.name = cleanName(raw.name) || d.name; d.colour = cleanColour(raw.colour); d.coins = clamp(Math.floor(+raw.coins) || 0, 0, 1e7); d.owned = ['leaf', ...new Set((raw.owned || []).filter(i => byId[i] && i !== 'leaf'))]; const w = cleanWear(raw.worn); d.worn = {}; for (const s in w) if (d.owned.includes(w[s])) d.worn[s] = w[s]; if (!d.worn.head) d.worn.head = 'leaf'; d.day = +raw.day || 0; d.mods = raw.mods === true;
-      for (const k in d.settings) if (raw.settings && typeof raw.settings[k] === typeof d.settings[k]) d.settings[k] = raw.settings[k]; for (const k in d.stats) d.stats[k] = Math.max(0, +(raw.stats || {})[k] || 0); d.settings.volume = clamp(d.settings.volume, 0, 9); d.settings.turnAmount = clamp(d.settings.turnAmount, 1, 9); } catch (e) { /* no save yet, or unreadable: start fresh */ } return d;
+      for (const k in d.settings) if (raw.settings && typeof raw.settings[k] === typeof d.settings[k]) d.settings[k] = raw.settings[k]; for (const k in d.stats) d.stats[k] = Math.max(0, +(raw.stats || {})[k] || 0); if (!['low', 'medium', 'high', 'ultra'].includes(d.settings.graphics)) d.settings.graphics = 'high'; d.settings.volume = clamp(d.settings.volume, 0, 9); d.settings.turnAmount = clamp(d.settings.turnAmount, 1, 9); } catch (e) { /* no save yet, or unreadable: start fresh */ } return d;
   }
   write() { try { this.store.setItem(KEY, JSON.stringify(this.data)); this.working = true; } catch (e) { this.working = false; } this.dirty = false; this.wait = 0; }
   /** Saves small changes every few seconds; important ones are written at once. */

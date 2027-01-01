@@ -84,11 +84,16 @@ export const SETTINGS = {
     tunnel: 0.75,           // darkens the edges of your view when flying fast. 0 = off
     calmView: 0.6,          // how narrowed your view is while you are safe. It opens wide in a chase. 0 = always wide
   },
+  // What the GRAPHICS page on the computer switches between. sharp = picture resolution compared with normal (it changes
+  // the next time you enter VR); edges = how much the corners of your view are blurred to save work, 0 to 1.
+  quality: {
+    low: { sharp: 0.9, edges: 1, shadows: 1024, range: 4, fine: false, glow: false },
+    medium: { sharp: 1, edges: 0.6, shadows: 1024, range: 4.5, fine: true, glow: true },
+    high: { sharp: 1.2, edges: 0.35, shadows: 2048, range: 6.5, fine: true, glow: true },
+    ultra: { sharp: 1.45, edges: 0, shadows: 3072, range: 9, fine: true, glow: true },
+  },
   graphics: {
     worldCell: 0.18,        // smaller = smoother world, slower loading
-    shadowMapSize: 1024,
-    shadowRange: 4,
-    foveation: 0.7,         // 0 = sharp edges, 1 = fastest
     targetFrameRate: 72,
     autoQuality: true,      // trims detail by itself if the headset cannot keep up
   },

@@ -6,7 +6,7 @@ import { Locomotion } from './locomotion.js';
 import { Flight } from './flight.js';
 import { PearPhysics } from './pears.js';
 import { makePear } from './bird.js';
-import { worldMaterial, actorMaterial, toGeometry, NearestLamp, lanternLight } from './materials.js';
+import { worldMaterial, actorMaterial, toGeometry, NearestLamp, lanternLight, worldTime, fineDetail, makeGlows, setGlow } from './materials.js';
 import { makeSky, addGlass, addWater } from './sky.js';
 import { Avatar } from './avatar.js';
 import { Sound, fetchSounds } from './sound.js';
@@ -44,7 +44,7 @@ AFRAME.registerComponent('pearrot-game', {
     $('status').textContent = 'Building the lobby'; this.soundFiles = fetchSounds(); this.save = new Save(); const save = this.save.data;
     const scene = (this.scene = this.el.object3D), g = SETTINGS.graphics, renderer = this.el.renderer; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
     const world = (this.world = new World()); for (const z of world.zones) z.open = false; // each tunnel opens once its area has been built
-    this.ground = worldMaterial(); this.blades = worldMaterial({ grain: false, doubleSided: true }); this.sky = makeSky(scene, g, renderer); this.lamp = new NearestLamp(world.lanterns); this.grasses = []; this.flows = [];
+    this.lamp = new NearestLamp(world.lanterns); this.ground = worldMaterial({ lamp: this.lamp }); this.blades = worldMaterial({ grain: false, doubleSided: true }); this.sky = makeSky(scene, g, renderer); this.grasses = []; this.flows = [];
     this.horizon = makeHorizon(); scene.add(this.horizon); this.hubGroup = new THREE.Group(); scene.add(this.hubGroup); this.groups = world.zones.map(z => { const q = new THREE.Group(); q.position.set(z.at[0], 0, z.at[1]); q.rotation.set(0, z.yaw, 0); q.visible = false; scene.add(q); return q; });
     await this.grow(); // waits for the lobby only
 
@@ -62,10 +62,10 @@ AFRAME.registerComponent('pearrot-game', {
     this.mods = this.computer.mods = new Mods(this.save, this.net, (id, mod) => this.modAction(id, mod)); this.menu = new ModMenu(scene, this.mods);
     this.hunterBody = new HunterBody(scene); this.mimicBody = new MimicBody(scene, this.lamp); this.scare = -1; this.zone = null; this.game = null;
     this.xr = new XRInput(SETTINGS); this.rig = $('rig').object3D; this.camera = $('camera').object3D; this.tunnel = new ComfortTunnel(this.camera, SETTINGS.comfort); this.fade = new Fade(this.camera); this.mode = 'menu'; this.pose = { head: [0, 0.6, 0], headQuat: new THREE.Quaternion(), velocity: [0, 0, 0], hands: [0, 1].map(() => ({ pos: [0, 0, 0], quat: new THREE.Quaternion(), grip: 0, visible: false })) };
-    this.q = new THREE.Quaternion(); this.axis = new THREE.Vector3(); this.q2 = new THREE.Quaternion(); this.changed('turn'); this.changed('comfort'); this.tips = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.009, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd070, fog: false })); m.visible = false; scene.add(m); return m; });
+    this.q = new THREE.Quaternion(); this.axis = new THREE.Vector3(); this.q2 = new THREE.Quaternion(); this.changed('turn'); this.changed('comfort'); this.setQuality(); this.tips = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.009, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd070, fog: false })); m.visible = false; scene.add(m); return m; });
     this.el.addEventListener('exit-vr', () => { this.mode = 'menu'; this.save.write(); this.net.leave(); $('loader').hidden = false; if (this.sound) this.sound.context.suspend(); }); addEventListener('pagehide', () => { this.save.write(); this.net.leave(); });
     this.ready = true; $('track').hidden = true; $('status').textContent = 'Stand up and clear some space around you.';
-    const b = $('vr'); b.hidden = false; b.onclick = () => { this.startSound(); const p = this.el.enterVR(); if (p && p.catch) p.catch(e => { $('status').textContent = 'VR did not start: ' + e.message; }); };
+    const b = $('vr'); b.hidden = false; b.onclick = () => { this.startSound(); const r = this.el.renderer.xr; if (r.setFramebufferScaleFactor) r.setFramebufferScaleFactor(this.level().sharp); /* must happen before VR starts */ const p = this.el.enterVR(); if (p && p.catch) p.catch(e => { $('status').textContent = 'VR did not start: ' + e.message; }); };
   },
 
   /** Builds the lobby, then every area, in the background while you play. Resolves when the lobby is ready. */
@@ -77,8 +77,8 @@ AFRAME.registerComponent('pearrot-game', {
   /** An area has been built: put it in the world and open its tunnel. */
   place({ id, made, nav }) {
     const z = this.world.zones.find(q => q.id === id), group = z ? this.groups[z.index] : this.hubGroup, fixed = (mesh, material) => { const m = new THREE.Mesh(toGeometry(mesh), material); m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m); return m; };
-    made.tiles.forEach(t => fixed(t, this.ground)); if (made.grass) { const m = fixed(made.grass, this.blades); m.visible = (this.quality || 0) < 3; this.grasses.push(m); } fixed(made.lanterns, this.blades); if (!z) return;
-    if (z.map.water) this.flows.push(addWater(group, z.map.water)); const n = Object.assign(Object.create(Nav.prototype), nav); z.map.getNav = () => n; z.open = true; if (this.pears) this.wakePears(z); if (this.doors && this.doors[z.index]) this.doors[z.index].visible = false;
+    made.tiles.forEach(t => fixed(t, this.ground)); if (made.grass) { const m = fixed(made.grass, this.blades); m.visible = (this.quality || 0) < 4; this.grasses.push(m); } fixed(made.lanterns, this.blades); const lamps = (z ? z.map : this.world.hub).lanterns; if (lamps.length) group.add(makeGlows(lamps)); if (!z) return;
+    if (z.map.water) this.flows.push(addWater(group, z.map.water, z.map.lanterns, lanternLight)); const n = Object.assign(Object.create(Nav.prototype), nav); z.map.getNav = () => n; z.open = true; if (this.pears) this.wakePears(z); if (this.doors && this.doors[z.index]) this.doors[z.index].visible = false;
   },
   wakePears(z) { this.pears.list.forEach((p, i) => { if (this.pearZone[i] === z.index) p.still = 0; }); },
 
@@ -91,7 +91,7 @@ AFRAME.registerComponent('pearrot-game', {
 
   /** Something was changed on the computer or in the shop. */
   changed(what) {
-    const o = this.save.data.settings; if (what === 'look') { this.avatar.dress(this.save.look); this.net.send({ t: 'look', look: this.save.look }); } if (what === 'turn') this.xr.turning = { kind: o.turn, amount: o.turnAmount }; if (what === 'sound' && this.sound) this.sound.master.gain.value = (o.volume / 9) * SETTINGS.sound.volume * 1.15; if (what === 'comfort') this.tunnel.calm = o.narrow ? SETTINGS.comfort.calmView : 0; if (what === 'rules') { this.net.send({ t: 'rules', rules: { level: o.level, which: o.which } }); this.zone = undefined; }
+    const o = this.save.data.settings; if (what === 'look') { this.avatar.dress(this.save.look); this.net.send({ t: 'look', look: this.save.look }); } if (what === 'turn') this.xr.turning = { kind: o.turn, amount: o.turnAmount }; if (what === 'sound' && this.sound) this.sound.master.gain.value = (o.volume / 9) * SETTINGS.sound.volume * 1.15; if (what === 'comfort') this.tunnel.calm = o.narrow ? SETTINGS.comfort.calmView : 0; if (what === 'graphics') this.setQuality(); if (what === 'rules') { this.net.send({ t: 'rules', rules: { level: o.level, which: o.which } }); this.zone = undefined; }
   },
   /** Difficulty and monsters: the host's choice when you are online. */
   theRules() { const o = this.save.data.settings, r = this.net.online && !this.net.host && this.net.roomRules; return r && SETTINGS.difficulty[r.level] && ['both', 'monster', 'mimic', 'none'].includes(r.which) ? r : { level: o.level, which: o.which }; },
@@ -102,10 +102,16 @@ AFRAME.registerComponent('pearrot-game', {
     try { if (!this.sound) this.sound = new Sound(new Context(), SETTINGS.sound.volume, this.soundFiles); this.sound.context.resume(); } catch (e) { console.warn('Sound unavailable', e); this.sound = null; }
   },
 
+  level() { return SETTINGS.quality[this.save.data.settings.graphics] || SETTINGS.quality.high; },
+  /** Applies the GRAPHICS page. Everything except sharpness changes straight away. */
+  setQuality() {
+    const q = this.level(), r = this.el.renderer; this.quality = 0; this.slowFor = 0; this.average = 0; this.computer.slowed = false; if (r.xr.setFoveation) r.xr.setFoveation(q.edges); this.sky.setShadows(q.shadows, q.range); r.shadowMap.autoUpdate = true; fineDetail.value = q.fine ? 1 : 0; this.glowing = q.glow; this.grasses.forEach(m => { m.visible = true; });
+  },
+
   enterVR() {
     const session = this.el.renderer.xr.getSession && this.el.renderer.xr.getSession(); if (!session) return;
     this.mode = 'waiting'; this.xr.trackedOnce = false; $('loader').hidden = true;
-    if (this.el.renderer.xr.setFoveation) this.el.renderer.xr.setFoveation(SETTINGS.graphics.foveation);
+    this.setQuality();
     const want = SETTINGS.graphics.targetFrameRate, rates = session.supportedFrameRates;
     if (rates && Array.from(rates).includes(want) && session.updateTargetFrameRate) session.updateTargetFrameRate(want).catch(() => {});
   },
@@ -132,7 +138,7 @@ AFRAME.registerComponent('pearrot-game', {
   watchSpeed(delta) {
     if (delta > 200) return; // a pause, not slowness
     const r = this.el.renderer, limit = (1000 / SETTINGS.graphics.targetFrameRate) * 1.15; this.average = this.average ? this.average + (delta - this.average) * 0.02 : delta; this.slowFor = this.average > limit ? (this.slowFor || 0) + delta : 0;
-    if (this.slowFor > 2500 && (this.quality || 0) < 3) { this.quality = (this.quality || 0) + 1; this.slowFor = 0; if (this.quality === 1) r.xr.setFoveation(1); if (this.quality === 2) r.shadowMap.autoUpdate = false; if (this.quality === 3) this.grasses.forEach(m => { m.visible = false; }); }
+    if (this.slowFor > 2500 && (this.quality || 0) < 4) { this.quality = (this.quality || 0) + 1; this.slowFor = 0; this.computer.slowed = true; if (this.quality === 1) r.xr.setFoveation(1); if (this.quality === 2) { this.sky.setShadows(1024, 4); r.shadowMap.autoUpdate = false; } if (this.quality === 3) fineDetail.value = 0; if (this.quality === 4) { this.glowing = false; this.grasses.forEach(m => { m.visible = false; }); } }
     if (this.quality >= 2) { this.tickCount = ((this.tickCount || 0) + 1) % 3; if (!this.tickCount) r.shadowMap.needsUpdate = true; }
   },
 
@@ -198,7 +204,7 @@ AFRAME.registerComponent('pearrot-game', {
     for (const b of [this.hunterBody, this.mimicBody]) if (zone) { b.group.position.set(zone.at[0], 0, zone.at[1]); b.group.rotation.set(0, zone.yaw, 0); }
     if (this.scare >= 0) this.playScare(dt, pose, zone); else { const me = zone ? world.toLocal(zone, head) : null; if (h) this.hunterBody.update(dt, h, me); else this.hunterBody.group.visible = false; if (m && m.here) { this.mimicBody.update(dt, m, me); if (s) s.footfalls({ here: true, vel: m.vel, reveal: m.reveal, hands: m.hands.map(q => ({ touching: q.touching, pos: world.toWorld(zone, q.pos) })) }); } else this.mimicBody.group.visible = false; }
     this.menu.mark(this.mods.get('markers') && zone && this.scare < 0 ? [h && h.state !== 'buried' ? world.toWorld(zone, h.head) : null, m && m.here ? world.toWorld(zone, m.head) : null] : [null, null], head);
-    const risk = this.mods.get('bright') ? 0 : zone && h && this.scare < 0 ? danger(world.toLocal(zone, head), h, m) : 0, dim = (1 - risk * (0.72 + 0.1 * Math.sin(this.time * 4.5))) * (1 - 0.93 * (this.game && !this.mods.get('bright') ? this.game.dark : 0)); lanternLight.value += (dim - lanternLight.value) * (1 - Math.exp(-5 * dt)); // dims slowly: never a fast flash
+    const risk = this.mods.get('bright') ? 0 : zone && h && this.scare < 0 ? danger(world.toLocal(zone, head), h, m) : 0, dim = (1 - risk * (0.72 + 0.1 * Math.sin(this.time * 4.5))) * (1 - 0.93 * (this.game && !this.mods.get('bright') ? this.game.dark : 0)); worldTime.value = this.time; setGlow(lanternLight.value, this.glowing); lanternLight.value += (dim - lanternLight.value) * (1 - Math.exp(-5 * dt)); // dims slowly: never a fast flash
     if (s) { const up = this.camUp || (this.camUp = new THREE.Vector3()); s.listen(head, this.axis.set(0, 0, -1).applyQuaternion(pose.headQuat), up.set(0, 1, 0).applyQuaternion(pose.headQuat)); s.dread(dt, risk, h && h.state !== 'buried' && zone ? world.toWorld(zone, h.head) : null, h ? h.frozen : false); }
     this.fade.update(dt);
   },
@@ -259,7 +265,7 @@ AFRAME.registerComponent('pearrot-game', {
   /** Add ?debug to the address to see measured performance. */
   report(delta) {
     this.frames = (this.frames || 0) + 1; this.clock = (this.clock || 0) + delta; this.slowest = Math.max(this.slowest || 0, delta); if (this.clock < 1000) return;
-    const i = this.el.renderer.info.render, text = `${Math.round((this.frames * 1000) / this.clock)} fps\n${Math.round(this.slowest)} ms worst\n${i.calls} draws  ${Math.round(i.triangles / 1000)}k tris  Q${3 - (this.quality || 0)}`; this.frames = this.clock = this.slowest = 0;
+    const i = this.el.renderer.info.render, text = `${Math.round((this.frames * 1000) / this.clock)} fps\n${Math.round(this.slowest)} ms worst\n${i.calls} draws  ${Math.round(i.triangles / 1000)}k tris  Q${4 - (this.quality || 0)}`; this.frames = this.clock = this.slowest = 0;
     if (!this.board) { const c = document.createElement('canvas'); c.width = 256; c.height = 96; const t = new THREE.CanvasTexture(c); this.board = { c, t }; const m = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.06), new THREE.MeshBasicMaterial({ map: t, fog: false, depthTest: false, transparent: true })); m.renderOrder = 50; m.position.set(0, -0.17, -0.6); this.camera.add(m); }
     const x = this.board.c.getContext('2d'); x.fillStyle = 'rgba(0,0,0,.75)'; x.fillRect(0, 0, 256, 96); x.fillStyle = '#cfe58a'; x.font = '24px monospace'; text.split('\n').forEach((l, n) => x.fillText(l, 8, 28 + n * 28)); this.board.t.needsUpdate = true;
   },

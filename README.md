@@ -12,12 +12,15 @@ An online VR horror game for Meta Quest 3S. No legs, no mercy.
 - **Buttons and keys:** touch them with the tip of your wing (the small gold dot).
 
 ## The lobby
-- **Computer:** rooms, public servers, name, colour, turning, monsters, sound, comfort, players and mods. The blue arrows change page.
+- **Computer:** rooms, public servers, name, colour, turning, monsters, sound, comfort, graphics, players and mods. The blue arrows change page.
 - **Shop:** try cosmetics on the model and buy them with PEAR COINS.
 - **Coins:** 100 a day, 30 for escaping a chase, 15 for hitting a monster with a pear, 10 for every 30 seconds out in the areas.
 
 ## Online
 Players connect directly to each other using [PeerJS](https://peerjs.com) and its free matchmaking server. Nothing needs setting up. Up to 8 players share a room. Because connections are direct, players in the same room can technically find out each other's internet address. Saves are kept by the browser on each headset: clearing its data erases them.
+
+## Graphics
+The GRAPHICS page has low, medium, high (the start setting) and ultra. Sharpness changes the next time you enter VR; the rest changes at once. If the headset cannot keep up, the game turns some detail off by itself. The numbers are in `settings.js` under `quality`.
 
 ## Mod menu
 On the computer, go to MODS, type the secret code and press ENTER. After that, Y on the left controller opens and closes the menu on your left wing; press it with your right wing tip.

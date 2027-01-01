@@ -72,29 +72,32 @@ function lightThrough(field, x, y, z, d, length, softness) {
  * `bake` holds lantern colour (rgb) and moon visibility (a) per vertex.
  */
 export function bakeVertex(mesh, i, field, moon, lanterns, lampColor) {
-  const { pos, nor, col, bake } = mesh, p = i * 3;
+  const { pos, nor, col, bake, lit: from } = mesh, p = i * 3;
   const nx = nor[p], ny = nor[p + 1], nz = nor[p + 2], x = pos[p] + nx * 0.05, y = pos[p + 1] + ny * 0.05, z = pos[p + 2] + nz * 0.05;
   let shade = 0, weight = 1;
   for (const h of [0.12, 0.3, 0.6, 1]) { shade += weight * Math.max(h - field(x + nx * h, y + ny * h, z + nz * h), 0) / h; weight *= 0.72; }
   const open = clamp(1 - shade * 0.42, 0.12, 1);
   for (let a = 0; a < 3; a++) col[p + a] *= open;
   const facing = nx * moon[0] + ny * moon[1] + nz * moon[2];
-  let r = 0, g = 0, b = 0;
+  let r = 0, g = 0, b = 0, sum = 0, sx = 0, sy = 0, sz = 0, bounce = 0;
   for (const lamp of lanterns) {
     const dx = lamp.p[0] - x, dy = lamp.p[1] - y, dz = lamp.p[2] - z, dist = Math.hypot(dx, dy, dz);
     if (dist > 7) continue;
+    bounce += lamp.power * 0.07 * open * (1 - smoothstep(3, 7, dist)) / (0.8 + dist * 0.6); // light that has already bounced off something
     const d = [dx / dist, dy / dist, dz / dist], lit = (nx * d[0] + ny * d[1] + nz * d[2]) * 0.85 + 0.15;
     if (lit <= 0) continue;
     const e = lamp.power * lit * lightThrough(field, x, y, z, d, dist - 0.25, 7) / (0.25 + dist * dist * 0.5) * (1 - smoothstep(4.5, 7, dist));
-    r += e * lampColor[0]; g += e * lampColor[1]; b += e * lampColor[2];
+    r += e * lampColor[0]; g += e * lampColor[1]; b += e * lampColor[2]; sum += e; sx += e * d[0]; sy += e * d[1]; sz += e * d[2];
   }
+  if (from && sum > 0) from.set([sx / sum, sy / sum, sz / sum], p); // its length says how much the light agrees on one direction
+  r += bounce * lampColor[0]; g += bounce * lampColor[1] * 0.9; b += bounce * lampColor[2] * 0.9;
   bake.set([r, g, b, facing > 0 ? lightThrough(field, x, y, z, moon, 9, 9) : 0], i * 4);
 }
 
 /** Joins painted meshes into one, so they cost a single draw call. */
 export function merge(list) {
   const out = {}, count = list.reduce((n, m) => n + m.pos.length / 3, 0);
-  for (const [key, size] of [['pos', 3], ['nor', 3], ['col', 3], ['bake', 4], ['kind', 1]]) {
+  for (const [key, size] of [['pos', 3], ['nor', 3], ['col', 3], ['bake', 4], ['lit', 3], ['kind', 1]]) {
     if (!list[0][key]) continue;
     out[key] = new Float32Array(count * size); let o = 0;
     for (const m of list) { out[key].set(m[key], o); o += m[key].length; }
