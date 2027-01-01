@@ -1,18 +1,14 @@
 // Builds the finished world meshes: terrain, grass and lanterns, with light baked in.
 import { sculpt, paint, bakeVertex, merge, lathe, place } from './sculpt.js';
-import { worldDistance, worldColor, fineDistance, FINE_BOXES, grassSpots, BOUNDS, MOON, LANTERNS, LANTERN_COLOR, MIRROR } from './level.js';
+import { MAP, worldDistance, MOON, LANTERN_COLOR } from './level.js';
 import { noise } from './math.js';
 
 const breathe = () => new Promise(r => setTimeout(r, 0)); // lets the loading bar redraw
 
-/** Removes triangles nobody can ever see (underground and behind the cliffs). */
-function trim(mesh) {
-  const keep = [], { pos, idx } = mesh;
-  for (let t = 0; t < idx.length; t += 3) {
-    const p = idx[t] * 3, x = pos[p], y = pos[p + 1], z = pos[p + 2];
-    if (y < -0.85 || (Math.hypot(x, z) > 13.9 && !(x < -9 && Math.abs(z - MIRROR.z) < 1.6 && y < 2.6))) continue;
-    keep.push(idx[t], idx[t + 1], idx[t + 2]);
-  }
+/** Removes triangles nobody can ever see. */
+function trim(mesh, seen) {
+  const keep = [], { pos, idx } = mesh; if (!seen) return mesh;
+  for (let t = 0; t < idx.length; t += 3) { const p = idx[t] * 3; if (seen(pos[p], pos[p + 1], pos[p + 2])) keep.push(idx[t], idx[t + 1], idx[t + 2]); }
   const map = new Int32Array(pos.length / 3).fill(-1), out = { pos: [], nor: [], idx: new Uint32Array(keep.length) }; let n = 0;
   keep.forEach((v, i) => { if (map[v] < 0) { map[v] = n++; for (let a = 0; a < 3; a++) { out.pos.push(pos[v * 3 + a]); out.nor.push(mesh.nor[v * 3 + a]); } } out.idx[i] = map[v]; });
   out.pos = new Float32Array(out.pos); out.nor = new Float32Array(out.nor);
@@ -22,7 +18,7 @@ function trim(mesh) {
 async function bake(mesh, progress) {
   const count = mesh.pos.length / 3; mesh.bake = new Float32Array(count * 4); let last = performance.now();
   for (let i = 0; i < count; i++) {
-    bakeVertex(mesh, i, worldDistance, MOON, LANTERNS, LANTERN_COLOR);
+    bakeVertex(mesh, i, worldDistance, MOON, MAP.lanterns, LANTERN_COLOR);
     if ((i & 255) === 0 && performance.now() - last > 40) { progress(i / count); await breathe(); last = performance.now(); }
   }
   return mesh;
@@ -40,14 +36,14 @@ function tiles(mesh, size) {
     const map = new Map(), order = [], idx = new Uint32Array(list.length);
     list.forEach((v, i) => { if (!map.has(v)) { map.set(v, order.length); order.push(v); } idx[i] = map.get(v); });
     const out = { idx };
-    for (const [key, n] of [['pos', 3], ['nor', 3], ['col', 3], ['bake', 4]]) { out[key] = new Float32Array(order.length * n); order.forEach((v, i) => { for (let a = 0; a < n; a++) out[key][i * n + a] = mesh[key][v * n + a]; }); }
+    for (const [key, n] of [['pos', 3], ['nor', 3], ['col', 3], ['bake', 4], ['kind', 1]]) { out[key] = new Float32Array(order.length * n); order.forEach((v, i) => { for (let a = 0; a < n; a++) out[key][i * n + a] = mesh[key][v * n + a]; }); }
     return out;
   });
 }
 
 function makeGrass() {
   const pos = [], nor = [], idx = [], tone = [];
-  for (const [x, y, z, size, turn, shade] of grassSpots(1300)) for (let b = 0; b < 6; b++) {
+  for (const [x, y, z, size, turn, shade] of MAP.grassSpots()) for (let b = 0; b < 6; b++) {
     const a = turn + b * 1.05 + shade, c = Math.cos(a), s = Math.sin(a), h = size * (0.7 + ((b * 37) % 10) / 18), w = 0.009 + size * 0.03, lean = h * (0.35 + (b % 3) * 0.22), base = pos.length / 3;
     const bx = x + c * 0.03, bz = z + s * 0.03;
     for (const [t, side] of [[0, -1], [0, 1], [0.55, -0.75], [0.55, 0.75], [1, 0]]) {
@@ -77,15 +73,24 @@ function makeLantern(at) {
   return place(merge([g, ...metal]), at);
 }
 
+/** A small still flame for campfires and fireplaces. */
+function makeFlame(at) {
+  const list = []; for (const [x, z, h, r] of [[0, 0, 0.5, 0.12], [0.09, 0.03, 0.34, 0.08], [-0.08, 0.05, 0.38, 0.08], [0.01, -0.09, 0.3, 0.08]]) {
+    const outline = []; for (let i = 0; i <= 10; i++) { const t = i / 10; outline.push([Math.pow(Math.sin(Math.PI * Math.pow(t, 0.55)), 0.9) * r * (1 - t * 0.35) + 0.001, t * h - 0.45]); }
+    const m = place(paint(lathe(outline, 9), (a, y) => { const t = (y + 0.45) / h; return [1, 0.72 - t * 0.5, 0.25 - t * 0.22]; }), [x, 0, z]); m.bake = new Float32Array((m.pos.length / 3) * 4); for (let i = 0; i < m.bake.length; i += 4) m.bake.set([1.9, 1.7, 1.2, 0], i); list.push(m);
+  } return place(merge(list), at);
+}
+
 /** progress(0..1) is called while building. Returns plain mesh data. */
 export async function buildScenery(cell, progress = () => {}) {
-  await breathe();
-  const world = paint(merge([trim(sculpt((x, y, z) => worldDistance(x, y, z, true), BOUNDS, cell)), ...FINE_BOXES.map(b => sculpt(fineDistance, b, 0.028))]), worldColor);
-  progress(0.3); await breathe();
-  await bake(world, p => progress(0.3 + p * 0.5));
-  const grass = makeGrass();
-  await bake(grass, p => progress(0.8 + p * 0.15));
-  return { tiles: tiles(world, 7), grass, lanterns: merge(LANTERNS.map(l => makeLantern(l.p))) };
+  await breathe(); const parts = [], carve = MAP.sculpt, plain = m => { m.kind = new Float32Array(m.pos.length / 3); return m; };
+  if (carve) parts.push(plain(paint(trim(sculpt(carve.field || MAP.kit.base, carve, carve.cell || cell), carve.keep), carve.color)));
+  for (const [field, box, size] of MAP.fine || []) parts.push(plain(paint(sculpt(field, box, size), carve.color)));
+  if (MAP.kit) parts.push(MAP.kit.mesh(MAP.extras));
+  const world = merge(parts); progress(0.2); await breathe();
+  await bake(world, p => progress(0.2 + p * 0.65));
+  const grass = MAP.grassSpots ? makeGrass() : null; if (grass) await bake(grass, p => progress(0.85 + p * 0.12));
+  return { tiles: tiles(world, 7), grass, lanterns: merge(MAP.lanterns.map(l => (l.flame ? makeFlame : makeLantern)(l.p))) };
 }
 
 /** Grey noise picture used for close-up surface grain. Returns RGBA bytes. */

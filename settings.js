@@ -32,7 +32,6 @@ export const SETTINGS = {
     glideSpeed: 3.2,
     glideGrip: 1.1,         // how quickly you pick up speed and turn
     steer: 2.2,             // how strongly dipping a wing turns you
-    ceiling: 9,
   },
   hunter: {
     enabled: true,          // false = explore in peace
@@ -46,11 +45,32 @@ export const SETTINGS = {
     loseTime: 3, searchTime: 8,
     patience: 5,            // how long it lets you stare before it charges
     burrowAfter: 35,        // seconds without finding you before it goes underground
+    hidesToCheck: 3,        // hiding places it searches after losing you
+    leapSpeed: 5.2, leapRest: 2.6, // its lunge, and how long before it can lunge again
     stunTime: 2.2, stunRest: 5, // a pear to the face: how long it reels, then how long it is immune
     omenEvery: [14, 34],    // seconds between strange noises in the orchard
     standHeight: 1.08, growSpeed: 0.36, maxStretch: 6, turnSpeed: 2.6,
     jumpscare: true,        // false = a gentle fade instead of its face
     catchPause: 4.2,
+  },
+  mimic: {
+    enabled: true,
+    arriveAfter: 8,         // seconds before it joins you
+    honestFor: [55, 130],   // how long it behaves perfectly normally before it may attack
+    nerve: 1,               // higher = attacks sooner once it has stopped being patient
+    mistakeEvery: [16, 40], // seconds between small slips that give it away. Most of the time it is believable
+    attackSpeed: 2.35, attackTime: 9, loseTime: 3,
+    memory: 25,             // seconds it remembers where you were
+    hideAgain: [14, 30],    // how long it stays gone before coming back looking like someone else
+    stunTime: 1.6,
+    attackRange: 5,
+  },
+  // Each level multiplies or replaces the numbers above.
+  difficulty: {
+    easy: { hunter: { huntSpeed: 1.75, searchSpeed: 1.4, angerSpeed: 0.35, sightRange: 7.5, hearingRange: 6.5, patience: 8, firstWake: 45, leapSpeed: 4.2, leapRest: 4, stunTime: 3.2, hidesToCheck: 1 }, mimic: { attackSpeed: 1.95, mistakeEvery: [9, 20], honestFor: [80, 170], attackRange: 4 } },
+    normal: {},
+    hard: { hunter: { huntSpeed: 2.35, angerSpeed: 0.85, sightRange: 12, hearingRange: 11, loseTime: 4.5, patience: 3.5, firstWake: 15, burrowAfter: 25, leapSpeed: 5.8, leapRest: 2, stunTime: 1.6, hidesToCheck: 4 }, mimic: { attackSpeed: 2.6, mistakeEvery: [30, 70], honestFor: [40, 120], attackRange: 6 } },
+    nightmare: { hunter: { huntSpeed: 2.6, searchSpeed: 2, angerSpeed: 1, sightRange: 15, hearingRange: 14, loseTime: 6, patience: 2.5, firstWake: 6, burrowAfter: 18, leapSpeed: 6.4, leapRest: 1.5, stunTime: 1.2, hidesToCheck: 6 }, mimic: { attackSpeed: 2.8, mistakeEvery: [60, 140], honestFor: [25, 110], nerve: 1.5, attackRange: 7 } },
   },
   hands: {
     // Roll of the wing when holding a controller. If your wings look
@@ -64,14 +84,12 @@ export const SETTINGS = {
     tunnel: 0.75,           // darkens the edges of your view when flying fast. 0 = off
     calmView: 0.6,          // how narrowed your view is while you are safe. It opens wide in a chase. 0 = always wide
   },
-  spawn: { x: 0, z: 6, yaw: 0 },
   graphics: {
     worldCell: 0.18,        // smaller = smoother world, slower loading
     shadowMapSize: 1024,
     shadowRange: 4,
     foveation: 0.7,         // 0 = sharp edges, 1 = fastest
     targetFrameRate: 72,
-    fogDensity: 0.042,
     autoQuality: true,      // trims detail by itself if the headset cannot keep up
   },
 };

@@ -58,6 +58,8 @@ export class Sound {
   grab(side) { this.play('cloth', { level: 0.45, rate: 1.2, pan: side * 0.5 }); }
   thud(at, speed) { this.play('hard', { at, rate: 1.35, level: clamp(speed / 5, 0.3, 1.2) }); }
   step(at) { this.play('claw', { at, level: 0.85, rate: 0.8 }); if (Math.random() < 0.4) this.play('bones', { at, level: 0.45, rate: 0.9 }); }
+  /** The Mimic's hands sound exactly like a player's. */
+  footfalls(m) { if (!m.here) return; m.hands.forEach((h, i) => { if (h.touching && !this['m' + i] && Math.hypot(...m.vel) > 0.3) this.play('soft', { at: h.pos, level: m.reveal > 0.5 ? 1.2 : 0.6, rate: m.reveal > 0.5 ? 0.8 : 1 }); this['m' + i] = h.touching; }); }
   caught() { this.play('boom', { level: 0.9 }); this.play('scream', { level: 0.9, rate: 0.8 }); this.play('growl', { level: 0.7, rate: 0.85 }); this.play('bones', { level: 0.9, delay: 0.95 }); }
 
   /** Call every frame with the player's motion. */

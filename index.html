@@ -15,12 +15,15 @@
   #bar { width: 0; height: 100%; background: #f0a044; }
   .error #track { display: none; } .error #status { color: #ffb38a; max-width: 34em; }
   button { font: inherit; font-size: 24px; font-weight: 700; color: #0d1a14; background: #c9e07c; border: 0; border-radius: 999px; padding: 20px 44px; justify-self: center; cursor: pointer; }
+  .set { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; max-width: 720px; margin: auto; } .set button { font-size: 20px; padding: 16px 26px; background: #1d3135; color: #e9edd8; }
+  .set.small button { font-size: 16px; padding: 11px 20px; } .set button[aria-pressed=true] { background: #c9e07c; color: #0d1a14; } .row { margin-top: 22px; } .row span { display: block; margin-bottom: 8px; color: #9fb0a4; }
+  button.plain { background: none; color: #c9e07c; font-size: 17px; padding: 8px 18px; } button.plain:hover { background: #1d3135; }
   #credit { position: fixed; left: 0; right: 0; bottom: 18px; margin: 0; font-size: 13px; color: #9fb0a4; } #credit a { color: inherit; }
-  button:hover { background: #f0a044; } button:focus-visible { outline: 3px solid #fff; }
+  button:hover, .set button:hover { background: #f0a044; color: #0d1a14; } button:focus-visible { outline: 3px solid #fff; }
 </style>
 </head>
 <body>
-<div id="loader"><h1>PEARROT</h1><div id="track"><div id="bar"></div></div><div id="status">Growing the orchard</div><button id="vr" hidden>Enter VR</button><p id="credit">Sounds: “Oculus Audio Pack 01” by Oculus VR, LLC, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, adjusted for this game. Others CC0.</p></div>
+<div id="loader"><h1>PEARROT</h1><div id="track"><div id="bar"></div></div><div id="status">Loading</div><div id="choices" hidden><div id="maps" class="set"></div><div class="row"><span>Difficulty</span><div id="levels" class="set small"><button value="easy">Easy</button><button value="normal">Normal</button><button value="hard">Hard</button><button value="nightmare">Nightmare</button></div></div><div class="row"><span>What hunts you</span><div id="enemies" class="set small"><button value="both">Both</button><button value="monster">Monster</button><button value="mimic">Mimic</button><button value="none">Nothing</button></div></div></div><button id="vr" hidden>Enter VR</button><button id="another" class="plain" hidden>Choose another map</button><p id="credit">Sounds: “Oculus Audio Pack 01” by Oculus VR, LLC, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, adjusted for this game. Others CC0.</p></div>
 <a-scene xr-mode-ui="enabled: false" loading-screen="enabled: false" light="defaultLightsEnabled: false"
   renderer="antialias: true; colorManagement: true; precision: high" webxr="requiredFeatures: local-floor; optionalFeatures: hand-tracking">
   <a-entity id="rig"><a-entity id="camera" camera="active: true; near: 0.04; far: 80; fov: 75" position="0 1.6 0"></a-entity></a-entity>
