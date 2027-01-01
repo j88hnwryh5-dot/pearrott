@@ -70,8 +70,8 @@ export class Sound {
     if (flap < 0.15) this.flapReady = true;
   }
   /** Heartbeat quickens with danger; the hunter's slow breathing follows it around. at = null while it is underground. */
-  dread(dt, danger, at, holdingBreath) {
-    const b = this.loops.breath; if (b && at) this.move(b.p, at); this.ease('breath', at && !holdingBreath ? 1.3 : 0, holdingBreath ? 0.05 : 0.3); this.ease('drone', 0.1 + danger * 0.3, 0.8);
+  dread(dt, danger, at, holdingBreath, cosy = 0) {
+    const b = this.loops.breath; if (b && at) this.move(b.p, at); this.ease('breath', at && !holdingBreath ? 1.3 : 0, holdingBreath ? 0.05 : 0.3); this.ease('drone', (0.1 + danger * 0.3) * (1 - cosy), 0.8); this.ease('night', 1.5 - cosy * 0.9, 0.8);
     if (danger > 0.12 && (this.beat -= dt) <= 0) { this.beat = 1.25 - danger * 0.6; this.play('heart', { level: 0.25 + danger * 0.75, rate: 1 + danger * 0.35 }); }
   }
 }

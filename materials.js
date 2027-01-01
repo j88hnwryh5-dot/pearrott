@@ -165,6 +165,6 @@ export class NearestLamp {
     let best = 0, bd = Infinity; this.list.forEach((l, i) => { const d = Math.hypot(l.p[0] - p[0], l.p[1] - p[1], l.p[2] - p[2]) - (i === this.index ? 0.4 : 0); if (d < bd) { bd = d; best = i; } });
     const want = best === this.index ? this.list[best].power : 0; this.level += (want - this.level) * (1 - Math.exp(-9 * dt));
     if (best !== this.index && this.level < 0.1) { this.index = best; this.position.value.set(...this.list[best].p); }
-    this.color.value.set(...LANTERN_COLOR).multiplyScalar(this.level * lanternLight.value);
+    this.color.value.set(...(this.list[this.index].color || LANTERN_COLOR)).multiplyScalar(this.level * lanternLight.value);
   }
 }

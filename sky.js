@@ -5,6 +5,8 @@ import { makeRandom, noise, smoothstep } from './math.js';
 
 /** Mist in linear light: blue outdoors to match the horizon, near black indoors. */
 const MIST = [[0.011, 0.012, 0.014], [0.03, 0.062, 0.082]];
+/** What the lobby uses instead: warm haze, and soft light from above and below. */
+export const COSY = { mist: [0.3, 0.2, 0.115], above: [0.35, 0.31, 0.25], below: [0.3, 0.24, 0.17] }, NIGHT = { above: [0.15, 0.235, 0.34], below: [0.065, 0.075, 0.075] };
 
 export function glowTexture(stops) {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -54,7 +56,7 @@ export function makeSky(scene, settings, renderer) {
   const light = new THREE.DirectionalLight(new THREE.Color().setRGB(0.54, 0.7, 1), 1.15 * Math.PI), target = new THREE.Object3D();
   light.castShadow = true; light.shadow.mapSize.setScalar(2048); light.shadow.bias = -0.0012; light.shadow.normalBias = 0.015;
   let r = 6.5, pixels = 2048; const cam = light.shadow.camera; cam.left = cam.bottom = -r; cam.right = cam.top = r; cam.near = 1; cam.far = 22; light.target = target;
-  const ambient = new THREE.HemisphereLight(new THREE.Color().setRGB(0.15, 0.235, 0.34), new THREE.Color().setRGB(0.065, 0.075, 0.075), Math.PI);
+  const ambient = new THREE.HemisphereLight(new THREE.Color().setRGB(...NIGHT.above), new THREE.Color().setRGB(...NIGHT.below), Math.PI);
   scene.add(light, target, ambient);
 
   const motes = makePoints(70, () => [(rnd() - 0.5) * 22, 0.2 + rnd() * 3, (rnd() - 0.5) * 22], 0.045, dot, 0xffd28a, 0.55), home = motes.geometry.attributes.position.array.slice(); scene.add(motes);
@@ -64,8 +66,8 @@ export function makeSky(scene, settings, renderer) {
     setShadows(size, range) { if (size === pixels && range === r) return; pixels = size; r = range; light.shadow.mapSize.setScalar(size); if (light.shadow.map) { light.shadow.map.dispose(); light.shadow.map = null; } cam.left = cam.bottom = -r; cam.right = cam.top = r; if (cam.updateProjectionMatrix) cam.updateProjectionMatrix(); },
     /** air = from World.air(). open = can you see outdoors from here? */
     setAir(air, open) {
-      const o = air.outside, mix = MIST[0].map((v, i) => v + (MIST[1][i] - v) * o); scene.fog.color.setRGB(...mix); scene.fog.density = air.fog; renderer.setClearColor(scene.fog.color, 1); group.visible = open;
-      light.intensity = (0.22 + 0.93 * o) * Math.PI; light.castShadow = o > 0.3; ambient.intensity = air.ambient * Math.PI;
+      const o = air.outside, warm = air.warm || 0, blend = (a, b) => a.map((v, i) => v + (b[i] - v) * warm), mix = blend(MIST[0].map((v, i) => v + (MIST[1][i] - v) * o), COSY.mist); ambient.color.setRGB(...blend(NIGHT.above, COSY.above)); ambient.groundColor.setRGB(...blend(NIGHT.below, COSY.below)); scene.fog.color.setRGB(...mix); scene.fog.density = air.fog; renderer.setClearColor(scene.fog.color, 1); group.visible = open;
+      light.intensity = (0.22 * (1 - warm) + 0.93 * o) * Math.PI; light.castShadow = o > 0.3; ambient.intensity = air.ambient * Math.PI;
     },
     update(time, head) {
       group.position.set(head[0], 0, head[2]); clouds.rotation.set(0, time * 0.0035, 0);

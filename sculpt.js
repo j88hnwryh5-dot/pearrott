@@ -79,18 +79,19 @@ export function bakeVertex(mesh, i, field, moon, lanterns, lampColor) {
   const open = clamp(1 - shade * 0.42, 0.12, 1);
   for (let a = 0; a < 3; a++) col[p + a] *= open;
   const facing = nx * moon[0] + ny * moon[1] + nz * moon[2];
-  let r = 0, g = 0, b = 0, sum = 0, sx = 0, sy = 0, sz = 0, bounce = 0;
+  let r = 0, g = 0, b = 0, sum = 0, sx = 0, sy = 0, sz = 0;
   for (const lamp of lanterns) {
+    const tint = lamp.color || lampColor;
     const dx = lamp.p[0] - x, dy = lamp.p[1] - y, dz = lamp.p[2] - z, dist = Math.hypot(dx, dy, dz);
     if (dist > 7) continue;
-    bounce += lamp.power * 0.07 * open * (1 - smoothstep(3, 7, dist)) / (0.8 + dist * 0.6); // light that has already bounced off something
+    const back = lamp.power * 0.07 * open * (1 - smoothstep(3, 7, dist)) / (0.8 + dist * 0.6); r += back * tint[0]; g += back * tint[1] * 0.9; b += back * tint[2] * 0.9; // light that has already bounced off something
     const d = [dx / dist, dy / dist, dz / dist], lit = (nx * d[0] + ny * d[1] + nz * d[2]) * 0.85 + 0.15;
     if (lit <= 0) continue;
-    const e = lamp.power * lit * lightThrough(field, x, y, z, d, dist - 0.25, 7) / (0.25 + dist * dist * 0.5) * (1 - smoothstep(4.5, 7, dist));
-    r += e * lampColor[0]; g += e * lampColor[1]; b += e * lampColor[2]; sum += e; sx += e * d[0]; sy += e * d[1]; sz += e * d[2];
+    const bare = lamp.power * lit / (0.25 + dist * dist * 0.5) * (1 - smoothstep(4.5, 7, dist)); if (bare < 0.012) continue; // too faint to see, so not worth tracing
+    const e = bare * lightThrough(field, x, y, z, d, dist - 0.25, 7);
+    r += e * tint[0]; g += e * tint[1]; b += e * tint[2]; sum += e; sx += e * d[0]; sy += e * d[1]; sz += e * d[2];
   }
   if (from && sum > 0) from.set([sx / sum, sy / sum, sz / sum], p); // its length says how much the light agrees on one direction
-  r += bounce * lampColor[0]; g += bounce * lampColor[1] * 0.9; b += bounce * lampColor[2] * 0.9;
   bake.set([r, g, b, facing > 0 ? lightThrough(field, x, y, z, moon, 9, 9) : 0], i * 4);
 }
 
