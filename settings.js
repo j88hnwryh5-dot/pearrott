@@ -12,14 +12,16 @@ export const SETTINGS = {
     velocitySamples: 8,
     bodyFriction: 7,        // how quickly your belly stops sliding
     headRadius: 0.19,
-    bodyRadius: 0.26,
-    bodyDrop: 0.46,         // body ball sits this far below your eyes
+    // Your eyes rest (bodyDrop + bodyRadius) above the floor. Lower bodyDrop to make
+    // the player shorter still, so even shorter arms can reach the ground.
+    bodyRadius: 0.22,
+    bodyDrop: 0.3,
     snapTurnDegrees: 45,
   },
   hands: {
-    // Roll of the hand model when holding a controller. If your bird hands look
+    // Roll of the wing when holding a controller. If your wings look
     // twisted in the headset, change this one number.
-    controllerRollDegrees: 72,
+    controllerRollDegrees: 40,
     grabDistance: 0.17,
     throwBoost: 1.25,
   },

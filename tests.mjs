@@ -22,10 +22,10 @@ class SimulatedPlayer {
       const side = i ? 1 : -1; let goal = [side * 0.24, EYE - 0.42, -0.3], speed = 12;
       if (this.hopTime >= 0) { // both hands reach down, then shove hard
         const t = this.hopTime, reach = t < 0.16 ? 0.02 : 0.02 + Math.min((t - 0.16) / 0.14, 1) * 0.3, lean = amount > 0.1 ? Math.min(Math.max(t - 0.16, 0) / 0.14, 1) * 0.3 : 0;
-        goal = t < 0.34 ? [side * 0.24 - dirX * lean, EYE - 0.69 - reach, -0.12 - dirZ * lean * (amount > 0.1 ? 1 : 0)] : goal; speed = 60;
+        goal = t < 0.34 ? [side * 0.24 - dirX * lean, EYE - 0.49 - reach, -0.12 - dirZ * lean * (amount > 0.1 ? 1 : 0)] : goal; speed = 60;
       } else if (amount > 0.1) { // alternate strokes: plant, pull past the body, lift, repeat
         const p = (this.phase + i * 0.5) % 1, plant = p < 0.56, k = plant ? p / 0.56 : (p - 0.56) / 0.44, along = (plant ? mix(0.32, -0.34, k) : mix(-0.34, 0.32, k)) * (0.5 + amount * 0.5);
-        goal = [side * 0.22 + dirX * along, EYE - (plant ? 0.765 : 0.765 - Math.sin(k * Math.PI) * 0.22), dirZ * along]; speed = 45;
+        goal = [side * 0.22 + dirX * along, EYE - (plant ? 0.565 : 0.565 - Math.sin(k * Math.PI) * 0.22), dirZ * along]; speed = 45;
       }
       const f = 1 - Math.exp(-speed * dt); for (let a = 0; a < 3; a++) this.hands[i][a] += (goal[a] - this.hands[i][a]) * f;
     }
@@ -41,20 +41,23 @@ function spawn(solid = solidDistance, x = S.spawn.x, z = S.spawn.z, yaw = 0, h =
 const run = (l, n, t, hz = 72) => { for (let i = 0; i < n; i++) l.step(1 / hz, typeof t === 'function' ? t(i) : t); };
 const flat = (x, y) => y, wallWorld = (x, y, z) => Math.min(y, z + 2);
 
-{ const l = spawn(); run(l, 200, rest); const gap = l.head[1] - groundHeight(l.head[0], l.head[2]); check('falls and rests on the ground', l.grounded && gap > 0.6 && gap < 0.85, f2(gap) + ' m eye height'); const p = [...l.head]; run(l, 300, rest); check('no drift or jitter at rest', Math.hypot(l.head[0] - p[0], l.head[2] - p[2]) < 0.02, Math.hypot(...l.head.map((v, i) => v - p[i])).toFixed(4)); }
+{ const l = spawn(); run(l, 200, rest); const gap = l.head[1] - groundHeight(l.head[0], l.head[2]); check('falls and rests on the ground', l.grounded && gap > 0.45 && gap < 0.58, f2(gap) + ' m eye height'); const p = [...l.head]; run(l, 300, rest); check('no drift or jitter at rest', Math.hypot(l.head[0] - p[0], l.head[2] - p[2]) < 0.02, Math.hypot(...l.head.map((v, i) => v - p[i])).toFixed(4)); }
 { const l = spawn(flat); run(l, 120, rest); const y = l.head[1], z0 = l.head[2];
   const at = (d, z) => ({ head: HEAD, hands: [[-0.25, 1.6 - d, z], [0.25, 1.6 - d, z]] });
-  run(l, 30, i => at(0.4 + i * 0.01, -0.3)); run(l, 20, i => at(0.72, -0.3 + i * 0.03)); const dz = z0 - l.head[2];
+  run(l, 30, i => at(0.2 + i * 0.01, -0.3)); run(l, 20, i => at(0.52, -0.3 + i * 0.03)); const dz = z0 - l.head[2];
   check('pulling hands back along the floor moves you forward', dz > 0.4, f2(dz) + ' m'); }
 { const l = spawn(flat); run(l, 120, rest); const y = l.head[1]; let top = 0;
-  run(l, 30, () => ({ head: HEAD, hands: [[-0.25, 0.95, -0.1], [0.25, 0.95, -0.1]] }));
-  run(l, 8, i => ({ head: HEAD, hands: [[-0.25, 0.9 - i * 0.045, -0.1], [0.25, 0.9 - i * 0.045, -0.1]] }));
+  run(l, 30, () => ({ head: HEAD, hands: [[-0.25, 1.15, -0.1], [0.25, 1.15, -0.1]] }));
+  run(l, 8, i => ({ head: HEAD, hands: [[-0.25, 1.1 - i * 0.045, -0.1], [0.25, 1.1 - i * 0.045, -0.1]] }));
   for (let i = 0; i < 90; i++) { l.step(1 / 72, { head: HEAD, hands: [[-0.25, 1.2, -0.3], [0.25, 1.2, -0.3]] }); top = Math.max(top, l.head[1] - y); }
   check('slamming both hands down jumps', top > 0.5 && top < 2.5, f2(top) + ' m'); }
 { // brace between two walls and climb, hand over hand (one flat wall alone just pushes you away)
   const gap = (x, y) => Math.min(y, 0.5 - Math.abs(x)), l = spawn(gap, 0, 0); run(l, 100, rest); const y = l.head[1];
   run(l, 720, i => { const hand = k => { const t = (i / 36 + k) % 2, side = k ? 1 : -1; return t < 1.15 ? [side * 0.85, 1.7 - t * 0.5, -0.15] : [side * 0.15, 1.12 + (t - 1.15) * 0.68, -0.15]; }; return { head: HEAD, hands: [hand(0), hand(1)] }; });
   check('can climb between two walls hand over hand', l.head[1] - y > 1.5, f2(l.head[1] - y) + ' m up in 10 s'); }
+for (const reach of [0.5, 0.55, 0.6]) { // how far below the eyes the hands can get, small child upwards
+  const l = spawn(flat); run(l, 120, rest); const z0 = l.head[2]; const sweep = (k, side) => { const p = k % 1, down = p < 0.5, s = down ? p * 2 : 2 - p * 2; return [side * 0.2, 1.6 - (down ? reach : reach - 0.12), -0.22 + s * 0.4]; };
+  run(l, 216, i => ({ head: HEAD, hands: [sweep(i / 40, -1), sweep(i / 40 + 0.5, 1)] })); check(`arms reaching only ${reach} m below the eyes can walk`, z0 - l.head[2] > 1.2, f2((z0 - l.head[2]) / 3) + ' m/s'); }
 for (const hz of [72, 90, 120]) { const l = spawn(flat, 0, 0), sim = new SimulatedPlayer(); sim.move = [0, 1]; for (let i = 0; i < hz * 3; i++) l.step(1 / hz, sim.update(1 / hz)); check(`running gait at ${hz} Hz`, -l.head[2] > 3, f2(-l.head[2] / 3) + ' m/s'); }
 { const l = spawn(flat), sim = new SimulatedPlayer(); for (let i = 0; i < 100; i++) l.step(1 / 72, sim.update(1 / 72)); const y = l.head[1]; let top = 0; sim.hop = true; for (let i = 0; i < 100; i++) { l.step(1 / 72, sim.update(1 / 72)); top = Math.max(top, l.head[1] - y); } check('two-handed hop leaves the ground', top > 0.35, f2(top) + ' m'); }
 { // soak test: wander randomly around the real level

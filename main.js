@@ -58,7 +58,7 @@ AFRAME.registerComponent('pearrot-game', {
   /** Starts you facing the great tree, whichever way you are standing in your room. */
   respawn(trackedHead, quat) {
     const s = SETTINGS.spawn, f = new THREE.Vector3(0, 0, -1).applyQuaternion(quat), facing = Math.atan2(-f.x, -f.z);
-    this.body.teleport([s.x, groundHeight(s.x, s.z) + 0.85, s.z], s.yaw - facing, trackedHead);
+    this.body.teleport([s.x, groundHeight(s.x, s.z) + 0.65, s.z], s.yaw - facing, trackedHead);
   },
 
   tick(time, delta) {
@@ -78,7 +78,7 @@ AFRAME.registerComponent('pearrot-game', {
     const b = this.body, pose = this.pose, yaw = this.q.setFromAxisAngle(this.axis.set(0, 1, 0), b.yaw);
     this.rig.position.set(...b.rig); this.rig.rotation.set(0, b.yaw, 0);
     pose.headQuat.premultiply(yaw); pose.head = b.head; pose.velocity = b.velocity;
-    pose.hands.forEach((h, i) => { h.visible = b.hands[i].active; h.pos = b.hands[i].pos; h.quat.copy(hands[i].quat).premultiply(yaw); h.grip = hands[i].grip; });
+    pose.hands.forEach((h, i) => { h.visible = b.hands[i].active; h.pos = b.hands[i].pos; h.touching = b.hands[i].touching; h.normal = b.hands[i].normal; h.quat.copy(hands[i].quat).premultiply(yaw); h.grip = hands[i].grip; });
     const held = pose.hands.map(h => { this.axis.set(0, -0.055, -0.045).applyQuaternion(h.quat); return { pos: h.pos, grab: [h.pos[0] + this.axis.x, h.pos[1] + this.axis.y, h.pos[2] + this.axis.z], grip: h.grip, active: h.visible }; });
     const bumps = this.pears.step(dt, held);
     b.hands.forEach((h, i) => { if (h.impact > 0.5) this.xr.pulse(i, 0.15 + h.impact * 0.14, 35); else if (bumps[i]) this.xr.pulse(i, 0.25, 20); });
