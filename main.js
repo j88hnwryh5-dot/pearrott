@@ -39,7 +39,7 @@ import { Modes } from './modes.js';
 import { MODES } from './match.js';
 import { Voice } from './voice.js';
 import { Score } from './score.js';
-import { Trails } from './trails.js';
+import { Trails, Snowfall } from './trails.js';
 import { Owner } from './owner.js';
 import { ModMenu } from './modmenu.js';
 import { RemotePlayer, packPose } from './players.js';
@@ -52,7 +52,7 @@ addEventListener('error', e => fail(e.error || e.message)); addEventListener('un
 /** A line under each place's name as you walk in. */
 /** Once the graphics chip has a map's corners, the headset need not keep a second copy. Nine maps would fill its memory. */
 function forget() { this.array = null; }
-const PLACE = { orchard: 'IT WAS BEAUTIFUL ONCE', circus: 'THE SHOW NEVER ENDED', pizzeria: 'SOMEBODY IS STILL COOKING', mansion: 'NOBODY HAS LEFT SINCE 1911', forest: 'STAY NEAR THE LAMPS', carnival: 'THE RIDES STILL TURN AT NIGHT', caves: 'SOMETHING IS BREATHING DOWN HERE', hospital: 'VISITING HOURS ARE OVER', harbour: 'THE SEA GIVES THEM BACK' };
+const PLACE = { orchard: 'IT WAS BEAUTIFUL ONCE', circus: 'THE SHOW NEVER ENDED', pizzeria: 'SOMEBODY IS STILL COOKING', mansion: 'NOBODY HAS LEFT SINCE 1911', forest: 'STAY NEAR THE LAMPS', carnival: 'THE RIDES STILL TURN AT NIGHT', caves: 'SOMETHING IS BREATHING DOWN HERE', hospital: 'VISITING HOURS ARE OVER', harbour: 'THE SEA GIVES THEM BACK', museum: 'PLEASE DO NOT WAKE THE EXHIBITS', peak: 'THE LAST LIFT LEFT YEARS AGO' };
 const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 AFRAME.registerComponent('pearrot-game', {
@@ -85,7 +85,7 @@ AFRAME.registerComponent('pearrot-game', {
     // Online
     this.server = new Server(SETTINGS.server, window.Peer); this.net = new Net(window.Peer || this.server.Relay, { choose: say => this.server.choose(say), look: () => this.save.look, rules: () => ({ level: save.settings.level, which: save.settings.which }), card: () => ({ device: save.device, key: save.key, bans: save.bans }) }); this.net.what = () => ({ m: MODES.indexOf(this.modes.v.m) + 1, z: this.modes.v.p === 'idle' || this.modes.sandbox ? -1 : this.modes.v.z }); this.others = new Map(); this.puppets = world.zones.map(z => ({ hunter: new PuppetHunter(z.map.solid), mimic: new PuppetMimic(z.map.solid) })); this.monClock = 0; this.sendEvents = [];
     // Machines in the lobby
-    this.computer = new Computer(this.save, this.net, what => this.changed(what)); this.trails = new Trails(scene); this.desk = new ComputerDesk(this.hubGroup, this.computer); this.shop = new Shop(this.hubGroup, this.save, this.lamp, () => this.changed('look')); this.signs();
+    this.computer = new Computer(this.save, this.net, what => this.changed(what)); this.trails = new Trails(scene); this.snowfall = new Snowfall(scene, lean.on ? 110 : 240); this.desk = new ComputerDesk(this.hubGroup, this.computer); this.shop = new Shop(this.hubGroup, this.save, this.lamp, () => this.changed('look')); this.signs();
     this.mods = this.computer.mods = new Mods(this.save, this.net, (id, mod) => this.modAction(id, mod)); this.menu = new ModMenu(scene, this.mods);
     this.bodies = new Wardrobe(scene); this.hunterBody = this.bodies.get('hunter'); this.was = {}; /* what lived in each area last time */ this.mimicBody = new MimicBody(scene, this.lamp); this.scare = -1; this.zone = null; this.game = null;
     this.xr = new XRInput(SETTINGS); this.rig = $('rig').object3D; this.camera = $('camera').object3D; this.tunnel = new ComfortTunnel(this.camera, SETTINGS.comfort); this.fade = new Fade(this.camera); this.mode = 'menu'; this.pose = { head: [0, 0.6, 0], headQuat: new THREE.Quaternion(), velocity: [0, 0, 0], hands: [0, 1].map(() => ({ pos: [0, 0, 0], quat: new THREE.Quaternion(), grip: 0, visible: false })) };
@@ -115,7 +115,7 @@ AFRAME.registerComponent('pearrot-game', {
 
   /** Builds the lobby, then every area, in the background while you play. Resolves when the lobby is ready. */
   grow() {
-    const world = this.world, order = ['hub', 'body-figures', 'body-scare', 'mansion', 'body-rotten', 'body-reaper', 'body-blind', 'body-matron', 'body-drowned', 'body-gunner', 'body-cook', 'body-plumber', 'body-joiner', 'body-torn', 'body-insides', 'orchard', 'pizzeria', 'circus', 'carnival', 'hospital', 'caves', 'harbour', 'forest']; let next = 0;
+    const world = this.world, order = ['hub', 'body-figures', 'body-scare', 'mansion', 'body-rotten', 'body-reaper', 'body-blind', 'body-matron', 'body-drowned', 'body-gunner', 'body-cook', 'body-plumber', 'body-joiner', 'body-mummy', 'body-doll', 'body-yeti', 'body-torn', 'body-insides', 'orchard', 'pizzeria', 'circus', 'carnival', 'hospital', 'caves', 'harbour', 'museum', 'peak', 'forest']; let next = 0;
     return new Promise((done, bad) => { const start = () => { const k = new Worker('./worker.js', { type: 'module' }), go = () => { if (next < order.length) k.postMessage({ id: order[next++], cell: SETTINGS.graphics.worldCell, version: window.PEARROT_VERSION, light: lean.on }); else k.postMessage({ done: true }); };
       k.onerror = e => { const err = new Error(e.message || 'The world could not be built'); this.ready ? console.error(err) : bad(err); }; k.onmessage = ({ data: d }) => { if (d.error) { const e = new Error(d.error); this.ready ? console.error(e) : bad(e); return go(); } if (d.progress !== undefined) { if (d.id === 'hub') $('bar').style.width = Math.round(d.progress * 100) + '%'; return; } if (d.meshes) this.give(d); else this.place(d); if (d.id === 'hub') { done(); start(); } go(); }; go(); }; start(); }); // a second worker joins in once the lobby is done
   },
@@ -221,14 +221,14 @@ AFRAME.registerComponent('pearrot-game', {
   /** The computer and the shop: pressed with the tips of your wings. */
   machines(dt) {
     const h = this.body.head, close = d => { const [x, z] = from(SPOTS[d], (d === 'shop' ? SHOP.back : HUB) - 0.6); return Math.hypot(h[0] - x, h[2] - z); }, c = close('computer'), p = this.shop.inside(h) ? Math.min(close('shop'), 2) : 9, any = Math.min(c, p) < 2.3 || (Math.hypot(h[0], h[2]) < HUB && (this.podiums.near(h) || this.questBoard.near(h))) || this.mods.open || this.modes.wantTips || (this.lift && this.lift.near), tips = this.pose.hands.map((q, i) => { const m = this.tips[i]; m.visible = any && q.visible; if (!m.visible) return null; this.axis.set(0, 0, -0.1).applyQuaternion(q.quat); m.position.set(q.pos[0] + this.axis.x, q.pos[1] + this.axis.y, q.pos[2] + this.axis.z); return [m.position.x, m.position.y, m.position.z]; }), click = hand => { this.xr.pulse(hand, 0.5, 25); if (this.sound) this.sound.play('press', { level: 0.7, rate: 1.2, pan: hand ? 0.4 : -0.4 }); };
-    this.computer.rules = this.theRules(); if (Math.hypot(h[0], h[2]) < HUB + 9) { this.desk.update(dt, c < 2.3 ? tips : [null, null], click); this.shop.eye = h; this.shop.update(dt, p < 2.3 ? tips : [null, null], click, Math.hypot(h[0] - this.shop.mid[0], h[2] - this.shop.mid[1]) < 9); this.podiums.update(dt, h, tips, click); this.questBoard.update(dt, this.questBoard.near(h) ? tips : [null, null], click); if (this.shop.bought) { this.shop.bought = false; this.changed('paid'); } } this.toys.update(dt); this.lift.update(dt); this.ride.update(dt); if (this.beam) this.beam.update(this.time);
+    this.computer.rules = this.theRules(); if (Math.hypot(h[0], h[2]) < SHOP.back + 1) { this.desk.update(dt, c < 2.3 ? tips : [null, null], click); this.shop.eye = h; this.shop.update(dt, p < 2.3 ? tips : [null, null], click, Math.hypot(h[0] - this.shop.mid[0], h[2] - this.shop.mid[1]) < 12); this.podiums.update(dt, h, tips, click); this.questBoard.update(dt, this.questBoard.near(h) ? tips : [null, null], click); if (this.shop.bought) { this.shop.bought = false; this.changed('paid'); } } this.toys.update(dt); this.lift.update(dt); this.ride.update(dt); if (this.beam) this.beam.update(this.time);
     const L = this.menu.hand || 0; this.menu.update(dt, h, this.pose.hands[L], tips[1 - L], this.body.arms, click); if (this.mods.open) this.tips[L].visible = any && (Math.min(c, p) < 2.3 || this.podiums.near(h)) && this.pose.hands[L].visible; this.glitter(dt);
   },
 
   /** The effects people wear. Your own float beside and behind you, so they never get in your eyes. */
   glitter(dt) {
     const list = [], M = this.modes, hide = id => M.beastly(id) || M.isGhost(id) || M.veiled(id), d = this.save.data, h = this.body.head, yaw = this.axis.set(0, 0, 1).applyQuaternion(this.pose.headQuat); if (d.worn.special && !hide(M.me) && !M.spirit) list.push({ id: 0, fx: d.worn.special, head: [h[0] + yaw.x * 0.22, h[1] - 0.28, h[2] + yaw.z * 0.22] });
-    for (const [id, q] of this.others) { const p = this.net.players.get(id); if (p && q.seen && q.group.visible && p.look.w.special && !hide(id) && !M.dead(id)) list.push({ id, fx: p.look.w.special, head: q.pose.head }); } if (this.shop.trying && this.shop.inside(h)) list.push({ id: -1, fx: this.shop.trying, head: this.shop.pose.head }); this.trails.update(dt, list, d.settings.bits ? 1 : 0);
+    for (const [id, q] of this.others) { const p = this.net.players.get(id); if (p && q.seen && q.group.visible && p.look.w.special && !hide(id) && !M.dead(id)) list.push({ id, fx: p.look.w.special, head: q.pose.head }); } if (this.shop.inside(h)) for (const q of this.shop.stands) if (q.fx) list.push({ id: q.id, fx: q.id, head: [q.at[0], q.at[1] + 0.1, q.at[2]] }); if (this.shop.trying && this.shop.inside(h)) list.push({ id: -1, fx: this.shop.trying, head: this.shop.pose.head }); this.trails.update(dt, list, d.settings.bits ? 1 : 0); this.snowfall.update(dt, h, this.zone, this.world, 1);
   },
   /** Anybody who is talking spits feathers, and the louder they are the more of them fly. */
   chatter(dt) {
@@ -329,7 +329,8 @@ AFRAME.registerComponent('pearrot-game', {
       if (e.type === 'veil') s.play('whisper', { at: e.at, level: 1.5 });
       if (e.type === 'wake') { s.play('howl', { at: e.at, level: 1.6 }); s.play('bones', { at: e.at, level: 1.2, delay: 0.6 }); }
       if (e.type === 'sink') s.play('groan', { at: e.at, level: 1.2, rate: 0.8 });
-      if (e.type === 'step' && who !== 'reaper' && who !== 'rotten' && who !== 'matron' && who !== 'joiner') s.step(e.at);
+      if (e.type === 'step' && who !== 'reaper' && who !== 'rotten' && who !== 'matron' && who !== 'joiner' && who !== 'doll') s.step(e.at); if (e.type === 'step' && who === 'doll') s.play('tick', { at: e.at, level: 0.9, rate: 0.8 });
+      if (e.type === 'charge') { s.play('growl', { at: e.at, level: 2.2, rate: 0.7 }); s.play('howl', { at: e.at, level: 0.8, rate: 0.8 }); } if (e.type === 'crash') { s.play('slam', { at: e.at, level: 1.8, rate: 0.8 }); s.play('hurt', { at: e.at, level: 1.3, rate: 0.7 }); }
       if (e.type === 'hear') s.play('growl', { at: e.at, level: 0.9 });
       if (e.type === 'freeze') s.play('bones', { at: e.at, level: 1 });
       if (e.type === 'spot') { s.play('growl', { at: e.at, level: 2, rate: 0.9 }); s.play('strings', { level: 0.5 }); }

@@ -1,4 +1,4 @@
-// The whole world: a lobby in the middle, seven areas around it, each at the end of a tunnel, and two more by lift.
+// The whole world: a lobby in the middle, seven areas around it, each at the end of a tunnel, and four more by lift.
 // Every area keeps its own coordinates; this file moves between those and the world's.
 // Open space here is the UNION of the places you can be: lobby, tunnels and areas.
 import { MapKit } from './mapkit.js';
@@ -12,14 +12,14 @@ export const HUB = 7.2, HALL = 1.1, TALL = 2.5;
 // turn = which way round the lobby (degrees), hall = length of its tunnel. Worked out so that nothing overlaps.
 const PLACES = { mansion: [1.4, 8.2], caves: [55, 21.7], forest: [105.6, 22.3], pizzeria: [154, 6.7], carnival: [210, 18.4], orchard: [263.7, 5], circus: [312.9, 21.3] };
 /** The areas the lift goes to, and where in the world they are. Far enough out that nothing can be seen from one to another. */
-const FAR = { hospital: [155, 40], harbour: [-185, 30] };
-const SIZE = { hospital: 21, harbour: 24, mansion: 18, caves: 21, forest: 23.5, pizzeria: 18.5, carnival: 20.5, orchard: 15, circus: 20 };
+const FAR = { hospital: [155, 40], harbour: [-185, 30], museum: [20, 215], peak: [-20, -215] };
+const SIZE = { hospital: 21, harbour: 24, museum: 21, peak: 24, mansion: 18, caves: 21, forest: 23.5, pizzeria: 18.5, carnival: 20.5, orchard: 15, circus: 20 };
 export const ZONES = [...Object.keys(PLACES), ...Object.keys(FAR)];
 const rad = d => (d * Math.PI) / 180;
 /** Lobby walls between the tunnels: [direction in degrees] of each feature. */
-export const SPOTS = { computer: 28, shop: 337, mirror: 288 };
+export const SPOTS = { computer: 28, shop: 80, mirror: 288 };
 /** The shop: a round room of its own, through a wide opening in the lobby wall. r = how far out its middle is, size = its radius, half = half the width of the opening, back = the wall the counter stands against. */
-export const SHOP = { deg: SPOTS.shop, r: 12.1, size: 3.4, half: 1.5, back: 15.35 };
+export const SHOP = { deg: SPOTS.shop, r: 16, size: 5.2, half: 1.6, back: 21.15 };
 /** A point at a distance from the lobby's middle, in a given direction. */
 export const from = (deg, r, side = 0) => { const a = rad(deg); return [-Math.sin(a) * r + Math.cos(a) * side, -Math.cos(a) * r - Math.sin(a) * side]; };
 
@@ -42,7 +42,7 @@ export class World {
   /** Distance to the nearest solid thing; below zero means inside it. */
   solid(x, y, z) {
     let best = -1; const r = Math.hypot(x, z);
-    if (r < HUB + 26) { let free = r < HUB + 2 ? Math.min(HUB - 0.15 - r, 5.6 - y, y) : -1; const [la, , lb] = cabinSpot(...this.sill, LIFT.deg, [x, y, z]); if (Math.abs(la) < LIFT.half + 1 && lb > -1) free = Math.max(free, Math.min(LIFT.half - Math.abs(la), y, LIFT.tall - y, lb + 0.9, LIFT.deep - lb)); { const [cx, cz] = this.shopMid, [dx, dz] = this.shopDir, u = x * dx + z * dz, v = Math.abs(x * dz - z * dx), far = Math.hypot(x - cx, z - cz); if (far < SHOP.size + 1) free = Math.max(free, Math.min(SHOP.size - 0.13 - far, y, 4.2 - y)); if (v < SHOP.half + 1 && u > HUB - 1 && u < SHOP.r) free = Math.max(free, Math.min(SHOP.half - v, y, TALL - y, u - HUB + 0.9, SHOP.r - SHOP.size + 1.4 - u)); } for (const q of this.near) { const u = x * q.dir[0] + z * q.dir[1]; if (u < HUB - 1 || u > q.end + 1.8) continue; const v = Math.abs(x * q.dir[1] - z * q.dir[0]); if (v > HALL + 1) continue; free = Math.max(free, Math.min(HALL - v, y, TALL - y, u - HUB + 0.9, (q.open ? q.end + 1.6 : q.end - 0.5) - u)); } if (free > best) best = Math.min(free, this.hub.distance(x, y, z)); }
+    if (r < HUB + 26) { let free = r < HUB + 2 ? Math.min(HUB - 0.15 - r, 5.6 - y, y) : -1; const [la, , lb] = cabinSpot(...this.sill, LIFT.deg, [x, y, z]); if (Math.abs(la) < LIFT.half + 1 && lb > -1) free = Math.max(free, Math.min(LIFT.half - Math.abs(la), y, LIFT.tall - y, lb + 0.9, LIFT.deep - lb)); { const [cx, cz] = this.shopMid, [dx, dz] = this.shopDir, u = x * dx + z * dz, v = Math.abs(x * dz - z * dx), far = Math.hypot(x - cx, z - cz); if (far < SHOP.size + 1) free = Math.max(free, Math.min(SHOP.size - 0.13 - far, y, 5 - y)); if (v < SHOP.half + 1 && u > HUB - 1 && u < SHOP.r) free = Math.max(free, Math.min(SHOP.half - v, y, TALL - y, u - HUB + 0.9, SHOP.r - SHOP.size + 1.4 - u)); } for (const q of this.near) { const u = x * q.dir[0] + z * q.dir[1]; if (u < HUB - 1 || u > q.end + 1.8) continue; const v = Math.abs(x * q.dir[1] - z * q.dir[0]); if (v > HALL + 1) continue; free = Math.max(free, Math.min(HALL - v, y, TALL - y, u - HUB + 0.9, (q.open ? q.end + 1.6 : q.end - 0.5) - u)); } if (free > best) best = Math.min(free, this.hub.distance(x, y, z)); }
     for (const q of this.zones) { if (!q.open) continue; const dx = x - q.at[0], dz = z - q.at[1], lx = dx * q.c - dz * q.s, lz = dx * q.s + dz * q.c; if (reach(lx, lz, q.long) > q.size) continue; const d = q.map.solid(lx, y, lz); if (d > best) best = d; } return best;
   }
 

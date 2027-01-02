@@ -6,7 +6,7 @@ import { clamp, smoothstep } from './math.js';
 
 /** hits = when each blow lands, in seconds. style = what it does with its right hand. far = how far away its eyes are while it holds you. */
 const SCENES = {
-  hunter: { style: 'tear', far: 0.72 }, scare: { style: 'tear', far: 0.74 }, blind: { style: 'tear', far: 0.74 }, rotten: { style: 'tear', far: 1.02 }, mimic: { style: 'bite', far: 0.9 },
+  hunter: { style: 'tear', far: 0.72 }, scare: { style: 'tear', far: 0.74 }, blind: { style: 'tear', far: 0.74 }, rotten: { style: 'tear', far: 1.02 }, mummy: { style: 'tear', far: 0.76 }, doll: { style: 'tear', far: 0.74 }, yeti: { style: 'tear', far: 0.9 }, mimic: { style: 'bite', far: 0.9 },
   reaper: { style: 'sweep', hits: [1.25, 1.95, 2.55] }, matron: { style: 'stab', hits: [1.15, 1.6, 2.0, 2.45] }, drowned: { style: 'hook', hits: [1.25, 2.3] },
   gunner: { style: 'shoot', hits: [1.55, 2.4] }, cook: { style: 'smash', hits: [1.15, 1.75, 2.35] }, plumber: { style: 'plunge', hits: [1.2, 2.3] }, joiner: { style: 'smash', hits: [1.3, 2.35] },
 };

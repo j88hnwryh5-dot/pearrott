@@ -17,6 +17,8 @@ export const PLACES = {
   circus: { bed: [[o('CRWDConv_Restaurant_LOOP_01'), 0.32, 0.55]], extras: [[[o('MUSCKeyd_PipeOrganCreepy_OS_01')], [55, 120], 0.35, 1], [[o('MUSCStngr_MarchingSnare_OS_01')], [45, 110], 0.25, 0.6]], tune: 'waltz' },
   hospital: { bed: [[o('MACHHvac_HVAC_LOOP_01'), 0.15, 0.6], [o('AMBHome_RoomTone_LOOP_02'), 0.3, 1]], extras: [[[f('drip-2'), f('drip-4')], [4, 12], 0.4, 1], [[o('DOORMetl_HatchClose_OS_01'), o('METLImpt_BucketDrop_OS_01')], [30, 80], 0.4, 0.8]] },
   harbour: { bed: [[o('WATRLap_WaterLapping_LOOP_01'), 1.2, 0.9]], extras: [[[c('seagull-1'), c('seagull-3')], [20, 60], 0.3, 0.6], [[c('bell-3')], [14, 34], 0.35, 0.55]] },
+  museum: { bed: [[o('AMBHome_RoomTone_LOOP_02'), 0.35, 0.8], [c('clock_tick-3'), 0.07, 0.8]], extras: [[[o('DOORWood_FrontDoorClose_OS_01')], [40, 95], 0.4, 0.7], [[o('DOORHdwr_OfficeDoorKnob_OS_01')], [30, 80], 0.5, 0.8]], tune: 'lonely' },
+  peak: { bed: [[c('wind-4'), 0.5, 0.8]], extras: [[[f('wolf_howl-1'), f('wolf_howl-2')], [30, 80], 0.4, 0.95], [[o('WOODFric_CreaksCreepyReverb_OS_01')], [18, 50], 0.5, 1.1]] },
 };
 
 /** Recordings of single piano keys: [file, which key]. 57 = the A below middle C. Every other key is one of these played faster or slower. */

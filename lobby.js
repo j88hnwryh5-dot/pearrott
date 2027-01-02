@@ -8,17 +8,23 @@ const SOFT = [1, 0.76, 0.48], rad = d => (d * Math.PI) / 180;
 /** One dial for how bright every soft lamp is. */
 const GLOW = 0.5;
 /** Where each corner is, in degrees round the room. They sit between the tunnels. */
-const FIRE = 80, BOOKS = 130, SOFA = 182, NEST = 246;
+const FIRE = 337, BOOKS = 130, SOFA = 182, NEST = 246;
 
 /** The game podiums. */
-export const PODIUMS = [{ mode: 'free', deg: 139, r: 3.75, ring: 'leaf' }, { mode: 'hunt', deg: 80, r: 3.6, ring: 'coral' }, { mode: 'imposter', deg: 287, r: 3.6, ring: 'sky' }, { mode: 'sandbox', deg: 246, r: 3.6, ring: 'butter' }, { mode: 'infect', deg: 28, r: 3.5, ring: 'sage' }, { mode: 'hot', deg: 349.3, r: 4.5, ring: 'coral' }, { mode: 'rush', deg: 182, r: 3.75, ring: 'butter' }], PODIUM = { top: 0.52, desk: 0.56, low: 0.37 };
+export const PODIUMS = [{ mode: 'free', deg: 139, r: 3.75, ring: 'leaf' }, { mode: 'hunt', deg: 67.6, r: 4.5, ring: 'coral' }, { mode: 'imposter', deg: 287, r: 3.6, ring: 'sky' }, { mode: 'sandbox', deg: 246, r: 3.6, ring: 'butter' }, { mode: 'infect', deg: 28, r: 3.5, ring: 'sage' }, { mode: 'hot', deg: 337, r: 3.4, ring: 'coral' }, { mode: 'rush', deg: 182, r: 3.75, ring: 'butter' }], PODIUM = { top: 0.52, desk: 0.56, low: 0.37 };
 /** The quest board, above the books. */
 export const QUEST_WALL = { deg: BOOKS, y: 2.12 };
 /** Where the toys are. toys.js makes the parts that move. */
 export const TOYS = { hoop: { deg: 249, out: 0.5, y: 1.72 }, tramp: { r: 0.78, h: 0.17 }, bag: { deg: BOOKS - 9, r: 5.3, high: 3.75, long: 2.95 }, targets: [[-0.95, 1.45, 0.16], [0.05, 1.85, 0.22], [1.0, 1.5, 0.16]].map(([side, y, slide]) => ({ deg: SOFA, r: 5.95, side, y, slide, drop: 1.5 })), trays: [[166, 4.15], [198, 4.15]] };
 
-/** The display stands in the shop. phi = which way round the room from the counter, in degrees. */
-export const STANDS = [{ id: 'crown', phi: 70 }, { id: 'phones', phi: 100 }, { id: 'hat', phi: 130 }, { id: 'spinner', phi: -70 }, { id: 'mask', phi: -100 }, { id: 'flower', phi: -130 }], STAND = { r: 2.5, y: 0.82 };
+/**
+ * What stands in the shop. phi = which way round the room from the counter (degrees), r = how far from the middle.
+ * kind: head = a wooden head, body = a whole wooden bird, hand = a cushion, fx = a bowl that the effect drifts out of.
+ */
+export const STANDS = [
+  ...['crown', 'viking', 'wizard', 'pirate', 'unicorn'].map((id, i) => ({ id, phi: 50 + i * 20, r: 4.15, kind: 'head' })), ...['goggles', 'mask', 'tache'].map((id, i) => ({ id, phi: -50 - i * 20, r: 4.15, kind: 'head' })), { id: 'lei', phi: -110, r: 4.15, kind: 'head' }, { id: 'boxing', phi: -130, r: 4.15, kind: 'hand' },
+  ...['royal', 'hoodie', 'cape', 'raincoat'].map((id, i) => ({ id, phi: [55, -55, 125, -125][i], r: 2.05, kind: 'body' })), { id: 'fx-gold', phi: 148, r: 3.9, kind: 'fx' }, { id: 'fx-confetti', phi: -148, r: 3.9, kind: 'fx' },
+], STAND = { y: 0.82, body: 1.02 };
 
 export function makeLobby(zones, { HUB: R, HALL, TALL, SPOTS, SHOP, from }) {
   const k = new MapKit(), rnd = makeRandom(11);
@@ -58,20 +64,24 @@ export function makeLobby(zones, { HUB: R, HALL, TALL, SPOTS, SHOP, from }) {
   /** A bright round room of its own: a striped awning over a wide opening, the counter at the far end, and stands to browse. */
   function shop() {
     const S = SHOP.deg, r0 = SHOP.r, q = SHOP.size, c = at(S, r0, 0), open = shellAngle(S + 180), gaps = [[open, SHOP.half * 2, TALL]], B = SHOP.back, near = r0 - q, spot = (phi, r, y) => { const [x, z] = from(S + phi, r); return [c[0] + x, y, c[2] + z]; };
-    k.disc([c[0], -0.1, c[2]], q + 0.3, 0.2, { mat: 'oak' }); [[2.0, 'oat'], [1.86, 'sky'], [1.2, 'oat'], [1.08, 'butter']].forEach(([r, mat], i) => k.disc([c[0], 0.006 + i * 0.006, c[2]], r, 0.02, { mat, ghost: true }));
-    k.shell(c, [[q + 0.1, -0.2], [q + 0.1, 2.9], [q - 0.35, 3.35]], 0.14, { mat: 'limewash', sides: 30, gaps }); for (const [r, lo, hi, mat] of [[q + 0.07, 0, 0.7, 'honey'], [q + 0.03, 0.72, 0.78, 'oat'], [q + 0.03, 2.78, 2.86, 'coral']]) k.shell(c, [[r, lo], [r, hi]], 0.14, { mat, sides: 30, gaps, ghost: true });
-    k.shell(c, [[q + 0.15, 3.1], [0.05, 4.15]], 0.1, { mat: 'honey', sides: 24 }); for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.28319; k.bar([c[0] + Math.cos(a) * (q - 0.1), 3.05, c[2] + Math.sin(a) * (q - 0.1)], [c[0] + Math.cos(a) * 0.2, 3.98, c[2] + Math.sin(a) * 0.2], 0.075, 0.05, { mat: 'oak', sides: 7 }); }
+    k.disc([c[0], -0.1, c[2]], q + 0.3, 0.2, { mat: 'oak' }); [[3.3, 'oat'], [3.14, 'sky'], [2.5, 'oat'], [2.38, 'butter'], [1.3, 'oat'], [1.18, 'coral']].forEach(([r, mat], i) => k.disc([c[0], 0.006 + i * 0.006, c[2]], r, 0.02, { mat, ghost: true }));
+    k.shell(c, [[q + 0.1, -0.2], [q + 0.1, 3.3], [q - 0.45, 3.85]], 0.14, { mat: 'limewash', sides: 40, gaps }); for (const [r, lo, hi, mat] of [[q + 0.07, 0, 0.7, 'honey'], [q + 0.03, 0.72, 0.78, 'oat'], [q + 0.03, 3.16, 3.25, 'coral']]) k.shell(c, [[r, lo], [r, hi]], 0.14, { mat, sides: 30, gaps, ghost: true });
+    k.shell(c, [[q + 0.15, 3.55], [0.05, 4.95]], 0.1, { mat: 'honey', sides: 24 }); for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.28319; k.bar([c[0] + Math.cos(a) * (q - 0.1), 3.5, c[2] + Math.sin(a) * (q - 0.1)], [c[0] + Math.cos(a) * 0.2, 4.76, c[2] + Math.sin(a) * 0.2], 0.075, 0.05, { mat: 'oak', sides: 7 }); }
     // the way in
     const L = near + 0.55 - R, mid = R + L / 2 - 0.02; for (const s of [-1, 1]) face(S, mid, TALL / 2, [0.2, TALL + 0.2, L + 0.1], { side: s * (SHOP.half + 0.1), mat: 'honey' }); face(S, mid, -0.1, [SHOP.half * 2 + 0.4, 0.2, L + 0.5], { mat: 'oak' }); face(S, mid, TALL + 0.1, [SHOP.half * 2 + 0.4, 0.2, L + 0.1], { mat: 'honey' }); face(S, mid, 0.01, [1.7, 0.02, L + 0.3], { mat: 'sky', ghost: true });
-    for (const s of [-1, 1]) face(S, R - 0.08, TALL / 2, [0.18, TALL, 0.3], { side: s * (SHOP.half + 0.03), mat: 'oat', round: 0.03 }); face(S, R - 0.08, TALL + 0.02, [SHOP.half * 2 + 0.24, 0.2, 0.34], { mat: 'oat', round: 0.03 }); face(S, R - 0.24, 2.86, [1.9, 0.44, 0.08], { mat: 'honey' });
+    for (const s of [-1, 1]) face(S, R - 0.08, TALL / 2, [0.42, TALL + 0.1, 0.34], { side: s * (SHOP.half + 0.17), mat: 'oat', round: 0.03 }); face(S, R - 0.08, TALL + 0.06, [SHOP.half * 2 + 0.76, 0.28, 0.38], { mat: 'oat', round: 0.03 }); face(S, R - 0.24, 2.86, [1.9, 0.44, 0.08], { mat: 'honey' });
     for (let i = 0; i < 9; i++) face(S, R - 0.42, 2.5, [0.345, 0.035, 0.62], { side: (i - 4) * 0.345, mat: i % 2 ? 'oat' : 'coral', pitch: 0.35, round: 0.006, ghost: true }); k.scallops(at(S, R - 0.71, 2.4, -1.55), at(S, R - 0.71, 2.4, 1.55), 0.15, 9, 'coral');
     // the counter wall
     face(S, B - 0.24, 1.2, [3.1, 1.5, 0.1], { mat: 'sage' }); for (const s of [-1, 1]) face(S, B - 0.3, 1.25, [0.12, 2.5, 0.2], { side: s * 1.6, mat: 'honey' }); face(S, B - 0.55, 2.42, [3.6, 0.08, 1], { mat: 'coral', pitch: 0.2 }); k.scallops(at(S, B - 1, 2.29, -1.8), at(S, B - 1, 2.29, 1.8), 0.2, 12, 'coral');
     const [mx, , mz] = at(S, B - 1, 0, -0.95); k.disc([mx, 0.1, mz], 0.42, 0.2, { mat: 'butter' }); k.disc([mx, 0.05, mz], 0.52, 0.1, { mat: 'honey' }); face(S, B - 0.5, 0.2, [1.5, 0.4, 0.4], { side: 0.6, mat: 'honey' });
-    // stands with a wooden head on each, for things to try: see Shop in board.js
-    for (const { phi } of STANDS) { const p = spot(phi, STAND.r, 0), top = STAND.y - 0.3; k.turned(p, [[0.24, 0], [0.25, 0.04], [0.13, 0.09], [0.085, 0.2], [0.085, top - 0.1], [0.2, top - 0.03], [0.21, top]], { mat: 'honey' }); k.bar([p[0], top, p[2]], [p[0], STAND.y - 0.1, p[2]], 0.045, 0.05, { mat: 'oak' }); k.ball([p[0], STAND.y, p[2]], [0.165, 0.185, 0.165], { mat: 'oak' }); k.disc([p[0], 0.008, p[2]], 0.42, 0.02, { mat: 'coral', ghost: true }); }
-    for (const phi of [45, -45, 150, -150]) { const p = spot(phi, q - 0.42, 0); plant(p, Math.abs(phi) > 100 ? 0.6 : 0.8); }
-    light([c[0], 2.75, c[2]], 6.5, 0.9); light(at(S, B - 1.5, 2.15), 3); for (const phi of [80, -80]) light(spot(phi, 2.5, 2.2), 2.6); light(at(S, near + 0.1, 2.1), 2);
+    // stands for things to try: see Shop in board.js
+    for (const { phi, r, kind } of STANDS) {
+      const p = spot(phi, r, 0), y = kind === 'body' ? STAND.body : STAND.y, top = kind === 'body' ? 0.34 : y - (kind === 'head' ? 0.3 : 0.1); k.turned(p, [[0.24, 0], [0.25, 0.04], [0.13, 0.09], [0.085, 0.2], [0.085, Math.max(top - 0.1, 0.22)], [0.2, top - 0.03], [0.21, top]], { mat: 'honey' }); k.disc([p[0], 0.008, p[2]], 0.42, 0.02, { mat: kind === 'body' ? 'sage' : 'coral', ghost: true });
+      if (kind === 'head' || kind === 'body') k.ball([p[0], y, p[2]], [0.165, 0.185, 0.165], { mat: 'oak' }); if (kind === 'head') k.bar([p[0], top, p[2]], [p[0], y - 0.1, p[2]], 0.045, 0.05, { mat: 'oak' }); if (kind === 'body') { k.ball([p[0], y - 0.34, p[2]], [0.225, 0.235, 0.205], { mat: 'oak' }); k.bar([p[0], y - 0.22, p[2]], [p[0], y - 0.08, p[2]], 0.09, 0.07, { mat: 'oak', ghost: true }); k.bar([p[0], top, p[2]], [p[0], y - 0.5, p[2]], 0.05, 0.05, { mat: 'oak' }); } if (kind === 'hand') k.ball([p[0], top + 0.03, p[2]], [0.17, 0.05, 0.17], { mat: 'carpet' }); if (kind === 'fx') { k.turned([p[0], top, p[2]], [[0.07, 0], [0.16, 0.05], [0.19, 0.12], [0.165, 0.12]], { mat: 'copper' }); k.ball([p[0], top + 0.07, p[2]], [0.15, 0.04, 0.15], { mat: 'bulb', ghost: true }); }
+    }
+    for (const phi of [33, -33, 160, -160]) plant(spot(phi, q - 0.45, 0), Math.abs(phi) > 100 ? 0.75 : 0.95); { const [bx, , bz] = c; k.disc([bx, 0.24, bz], 0.72, 0.3, { mat: 'sky', round: 0.1 }); k.disc([bx, 0.05, bz], 0.6, 0.12, { mat: 'honey' }); k.turned([bx, 0.38, bz], [[0.2, 0], [0.24, 0.16], [0.2, 0.24]], { mat: 'clay' }); for (let i = 0; i < 9; i++) { const a = i * 2.4, o = 0.16 + (i % 3) * 0.07; k.sweep([[bx, 0.58, bz], [bx + Math.cos(a) * o, 0.95 - (i % 3) * 0.1, bz + Math.sin(a) * o], [bx + Math.cos(a) * o * 2.2, 0.88 - (i % 3) * 0.12, bz + Math.sin(a) * o * 2.2]], [0.012, 0.05, 0.007], { mat: 'leaf', ghost: true, per: 4 }); } } // a round seat in the middle
+    for (const s of [-1, 1]) { const m = spot(s * 90, q - 0.1, 2.25), a = rad(S + s * 90); k.box(m, [2.3, 0.5, 0.08], { yaw: a, mat: 'honey', round: 0.02 }); } for (const phi of [60, 85, 110, -60, -85, -110]) { const p = spot(phi, q - 0.06, 1.55); k.box(p, [0.9, 0.06, 0.24], { yaw: rad(S + phi), mat: 'honey' }); for (let i = 0; i < 4; i++) { const u = (i - 1.5) * 0.2, a = rad(S + phi), x = p[0] + Math.cos(a) * u - Math.sin(a) * -0.03, z = p[2] - Math.sin(a) * u - Math.cos(a) * -0.03; if ((i + phi) % 3) k.turned([x, p[1] + 0.03, z], [[0.05, 0], [0.065, 0.06], [0.06, 0.12], [0.03, 0.14]], { mat: ['coral', 'sky', 'butter', 'sage'][(i + Math.abs(phi)) % 4], ghost: true }); } }
+    light([c[0], 3.3, c[2]], 8, 1.2); light(at(S, B - 1.5, 2.15), 3.4); for (const phi of [55, 105, -55, -105]) light(spot(phi, 3.5, 2.5), 2.8, 0.8); light(at(S, near + 0.2, 2.1), 2.2); light(at(S, R + 1.6, 2.05), 1.8);
   }
   function fireplace() {
     const F = FIRE; face(F, R - 0.75, 0.05, [2.2, 0.1, 1], { mat: 'hearth', round: 0.03 }); for (const s of [-1, 1]) face(F, R - 0.35, 0.62, [0.45, 1.15, 0.6], { side: s * 0.78, mat: 'hearth' }); face(F, R - 0.12, 0.6, [1.2, 1.1, 0.1], { mat: 'brick' }); face(F, R - 0.35, 1.1, [1.3, 0.32, 0.58], { mat: 'hearth' });
@@ -113,7 +123,7 @@ export function makeLobby(zones, { HUB: R, HALL, TALL, SPOTS, SHOP, from }) {
   }
   /** Soft lamps, and a string of little bulbs all the way round. */
   function lights() {
-    light([0, 3.3, 0], 8); for (const [d, r, p] of [[SPOTS.computer + 9, 5.5, 2.6], [SPOTS.shop - 1, 5.2, 3], [SPOTS.mirror, 5.6, 2.6], [BOOKS, 5.5, 2.8], [SOFA, 5.4, 2.8], [NEST, 5.4, 2.8], [FIRE, 4.9, 2.4]]) light(at(d, r, 2.6), p);
+    light([0, 3.3, 0], 8); for (const [d, r, p] of [[SPOTS.computer + 9, 5.5, 2.6], [SHOP.deg, 5.6, 3], [SPOTS.mirror, 5.6, 2.6], [BOOKS, 5.5, 2.8], [SOFA, 5.4, 2.8], [NEST, 5.4, 2.8], [FIRE, 4.9, 2.4]]) light(at(d, r, 2.6), p);
     const n = 14, r = R - 0.42; for (let i = 0; i < n; i++) { const a = (i / n) * 6.28319, b = ((i + 1) / n) * 6.28319, p = t => { const q = a + (b - a) * t; return [Math.cos(q) * r, 3.48 - Math.sin(t * Math.PI) * 0.22, Math.sin(q) * r]; }; k.sweep([0, 0.25, 0.5, 0.75, 1].map(p), Array(5).fill(0.007), { mat: 'honey', ghost: true, sides: 4 }); for (let j = 0; j < 6; j++) { const q = p((j + 0.5) / 6); k.ball([q[0], q[1] - 0.045, q[2]], [0.032, 0.042, 0.032], { mat: 'bulb', ghost: true }); } }
   }
 

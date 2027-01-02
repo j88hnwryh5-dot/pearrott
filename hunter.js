@@ -17,7 +17,7 @@ export class Hunter {
     this.bury();
   }
 
-  bury() { this.state = 'buried'; this.climbing = false; this.spot = null; this.cast = this.charge = -1; this.recharge = 2.5; this.mark = null; this.aware = 0; this.unseen = 0; this.stretch = 0; this.rise = 0; this.lean = 0.25; this.sees = false; this.think = 0; this.goal = null; this.wait = 0; this.stun = 0; this.guard = 0; this.frozen = false; this.stared = 0; this.roam = 0; this.grab = 0; this.attack = -1; this.rest = 0; this.idle = null; this.hides = []; this.peek = 0; this.roll = 0; this.here = 0; this.open = false; this.knows = false; this.hop = 0; this.beat = 0; this.gone = false; this.fading = 6; this.claw = [...this.pos]; this.pos[1] = -4; this.head = [...this.pos]; }
+  bury() { this.state = 'buried'; this.run = -1; this.climbing = false; this.spot = null; this.cast = this.charge = -1; this.recharge = 2.5; this.mark = null; this.aware = 0; this.unseen = 0; this.stretch = 0; this.rise = 0; this.lean = 0.25; this.sees = false; this.think = 0; this.goal = null; this.wait = 0; this.stun = 0; this.guard = 0; this.frozen = false; this.stared = 0; this.roam = 0; this.grab = 0; this.attack = -1; this.rest = 0; this.idle = null; this.hides = []; this.peek = 0; this.roll = 0; this.here = 0; this.open = false; this.knows = false; this.hop = 0; this.beat = 0; this.gone = false; this.fading = 6; this.claw = [...this.pos]; this.pos[1] = -4; this.head = [...this.pos]; }
 
   get kind() { return (this.s && this.s.kind) || 'hunter'; }
   /** Every solid part as a capsule [from, to, radius], matching the model. The arms only matter while it hunts. */
@@ -100,7 +100,7 @@ export class Hunter {
       if (this.state === 'rising' && this.rise >= 1) this.state = 'stalk'; if (this.state === 'sinking' && this.rise <= 0) { this.bury(); events.push({ type: 'sunk' }); } return events;
     }
     this.guard = Math.max(this.guard - dt, 0); this.rest = Math.max(this.rest - dt, 0); this.here = this.nav.nearest(this.pos[0], this.pos[1] - s.standHeight - this.stretch, this.pos[2]);
-    if (this.stun > 0) { this.cast = this.charge = -1; this.stun -= dt; const k = Math.exp(-5 * dt); this.vel[0] *= k; this.vel[1] *= k; this.slip(this.vel[0] * dt, this.vel[1] * dt, this.nav.nodes[this.here].y, this.vel); this.poseHead(p, dt, false); this.walk(dt, events); return events; }
+    if (this.stun > 0) { this.run = -1; this.cast = this.charge = -1; this.stun -= dt; const k = Math.exp(-5 * dt); this.vel[0] *= k; this.vel[1] *= k; this.slip(this.vel[0] * dt, this.vel[1] * dt, this.nav.nodes[this.here].y, this.vel); this.poseHead(p, dt, false); this.walk(dt, events); return events; }
     const dx = p[0] - this.pos[0], dz = p[2] - this.pos[2], flat = Math.hypot(dx, dz), dist = Math.hypot(flat, p[1] - this.pos[1]);
 
     // LOOK. Being behind it, far away or behind something solid keeps you hidden.
@@ -113,12 +113,14 @@ export class Hunter {
     this.aware = clamp(this.aware + (this.sees ? dt / (0.25 + dist * 0.1) * (1 - 0.6 * still) * (this.frozen ? 0.15 : 1) : -dt * 0.35), 0, 1);
     if (this.sees && this.aware >= 1 && this.state !== 'hunt') { this.state = 'hunt'; events.push({ type: 'spot', at: [...this.head] }); }
     // STATUE. While it is stalking you it stops dead whenever you look at it. Stare too long and it charges.
-    const look = player.look, watched = s.statue === 'always' ? watchers.some(q => !q.hidden && this.watchedBy(q, 20)) : s.statue === 'stalk' && look && !player.hidden && this.state === 'stalk' && dist < 13 && -(dx * look[0] + (p[1] - this.head[1]) * look[1] + dz * look[2]) / (Math.hypot(dx, p[1] - this.head[1], dz) || 1) > 0.86 && this.clear([this.pos[0], this.pos[1] + 0.35, this.pos[2]], p);
+    const look = player.look, watched = s.statue === 'copycat' ? this.copies(dt, player, watchers, dist) : s.statue === 'always' ? watchers.some(q => !q.hidden && this.watchedBy(q, 20)) : s.statue === 'stalk' && look && !player.hidden && this.state === 'stalk' && dist < 13 && -(dx * look[0] + (p[1] - this.head[1]) * look[1] + dz * look[2]) / (Math.hypot(dx, p[1] - this.head[1], dz) || 1) > 0.86 && this.clear([this.pos[0], this.pos[1] + 0.35, this.pos[2]], p);
     if (watched) this.idle = null; if (watched && !this.frozen) events.push({ type: 'freeze', at: [...this.head] }); this.frozen = !!watched; this.stared = watched ? this.stared + dt : Math.max(this.stared - dt * 0.5, 0);
-    if (watched && s.statue !== 'always' && this.stared > s.patience) { this.frozen = false; this.stared = 0; this.aware = 1; this.state = 'hunt'; this.unseen = 0; events.push({ type: 'spot', at: [...this.head] }); }
+    if (watched && s.statue !== 'always' && s.statue !== 'copycat' && this.stared > s.patience) { this.frozen = false; this.stared = 0; this.aware = 1; this.state = 'hunt'; this.unseen = 0; events.push({ type: 'spot', at: [...this.head] }); }
     if (this.frozen) { this.vel = [0, 0]; this.attack = -1; if (this.open && this.touches(p)) events.push({ type: 'catch' }); return events; } // do not hug the statue
     // BURROW. If it cannot find you it sinks away, and comes up somewhere worse.
     this.roam = this.state === 'stalk' && this.aware < 0.2 ? this.roam + dt : 0; if (this.roam > s.burrowAfter && this.solid(this.pos[0], this.nav.nodes[this.here].y - 1, this.pos[2]) < 0 && this.stretch < 0.05 && this.nav.nodes[this.here].y < 2.4) { this.dug = this.pos[1] - s.standHeight; this.idle = null; this.state = 'sinking'; this.rise = 1; this.roam = 0; events.push({ type: 'sink', at: [...this.pos] }); return events; }
+    // SCENT. Some things do not need to see you. Every so often it simply knows, and turns towards you.
+    if (s.scent && this.state !== 'hunt' && (this.nose = (this.nose ?? s.scent) - dt) <= 0) { this.nose = s.scent * (0.8 + this.rnd() * 0.4); if (!player.hidden && p[1] > -20) { events.push({ type: 'hear', at: [...this.head] }); this.state = 'search'; this.seek(p); this.hides = []; this.idle = null; this.wait = 2; this.think = 0; } }
     // LISTEN. Hard slaps and flaps carry; slow, gentle movement does not.
     if (this.state !== 'hunt' && !(this.state === 'search' && this.wait > s.searchTime - 1) && player.noise > 0.12 && dist < player.noise * s.hearingRange) { if (this.state !== 'search') events.push({ type: 'hear', at: [...this.head] }); this.state = 'search'; this.seek([p[0] + this.rnd() - 0.5, p[1], p[2] + this.rnd() - 0.5]); this.hides = this.hidingPlaces(this.goal); this.idle = null; this.wait = s.searchTime; this.think = 1.2; this.plan(...this.goal); }
 
@@ -145,7 +147,7 @@ export class Hunter {
     if (this.state === 'hunt' && (this.climbing || (this.stretch > 0.8 && this.lane(this.spot)) || (flat < 1.6 && this.sees && above < 0.6 && (flat < 0.9 || this.lane(this.spot, 0.08))))) { wx = ax; wz = az; }
     else { const next = this.nav.downhill(here, this.field), c = this.field[here] >= 1e9 ? this.nav.point(here) : next === here ? this.goal : this.nav.point(next); wx = c[0] - this.pos[0]; wz = c[2] - this.pos[2]; }
     const l = Math.hypot(wx, wz), top = (this.state === 'hunt' ? s.huntSpeed + anger * s.angerSpeed : this.state === 'search' ? s.searchSpeed : s.stalkSpeed) * (1 - 0.35 * this.stretch / (s.maxStretch || 1)) * this.gait, pace = this.idle || busy ? 0 : l < 0.25 ? l * 2 : top, k = 1 - Math.exp(-4.5 * dt);
-    if (!busy && this.strike(dt, p, dx, dz, flat, above, events)) { /* the attack drives it */ } else {
+    if (!busy && this.charge_(dt, p, dx, dz, flat, above, events)) { /* nothing turns it now */ } else if (!busy && this.strike(dt, p, dx, dz, flat, above, events)) { /* the attack drives it */ } else {
     this.vel[0] += ((l ? wx / l : 0) * pace - this.vel[0]) * k; this.vel[1] += ((l ? wz / l : 0) * pace - this.vel[1]) * k; }
     const under = this.nav.nodes[here].y, foot = this.climbing ? this.surface(this.pos[0], this.pos[2], this.pos[1]) : under; this.slip(this.vel[0] * dt, this.vel[1] * dt, foot, this.vel);
     const edge = this.map.navRadius; if (edge) { const mid = Math.min(Math.max(this.pos[2], -(this.map.long || 0)), 0), r = Math.hypot(this.pos[0], this.pos[2] - mid); if (r > edge) { this.pos[0] *= edge / r; this.pos[2] = mid + (this.pos[2] - mid) * edge / r; } }
@@ -157,7 +159,7 @@ export class Hunter {
     if (this.climbing) { const rose = base - (this.stood ?? level); if (Math.abs(rose) > 0.3) this.stretch = clamp(this.stretch - rose, 0, s.maxStretch); this.stood = base; if (base < level + 0.6 && !over) { this.climbing = false; } } else this.stood = level; // its legs fold as it steps up onto a roof
     this.pos[1] += (low + s.standHeight + this.stretch - this.pos[1]) * (1 - Math.exp(-4 * dt));
     this.roll += ((this.state === 'hunt' ? Math.sin((this.sway = (this.sway || 0) + dt * 1.3)) * 0.26 : 0) - this.roll) * (1 - Math.exp(-3 * dt)); // scuttles at a slant
-    const face = this.state === 'hunt' || this.sees ? [ax, az] : this.vel, want = Math.atan2(-face[0], -face[1]); let turn = want - this.yaw; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); this.yaw += clamp(turn, -s.turnSpeed * dt, s.turnSpeed * dt) * (Math.hypot(...face) > 0.1 ? 1 : 0);
+    const face = this.run >= 0.65 ? this.aim : this.state === 'hunt' || this.sees ? [ax, az] : this.vel, want = Math.atan2(-face[0], -face[1]); let turn = want - this.yaw; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); this.yaw += clamp(turn, -s.turnSpeed * dt, s.turnSpeed * dt) * (Math.hypot(...face) > 0.1 ? 1 : 0);
     this.poseHead(this.state === 'hunt' ? this.spot : p, dt, this.state === 'hunt'); this.walk(dt, events);
     // The clawed hand leaves the ground and reaches for you. It takes a moment, so you can still pull away.
     const near = this.state === 'hunt' && this.open ? clamp(1 - (Math.hypot(p[0] - this.pos[0], p[1] - this.pos[1], p[2] - this.pos[2]) - 0.75) / 1.1, 0, 1) : 0; this.grab += (near * 0.95 - this.grab) * (1 - Math.exp(-5 * dt)); this.claw = this.feet[1].pos.map((v, i) => v + (p[i] - v) * this.grab);
@@ -179,6 +181,17 @@ export class Hunter {
     } this.think = 0;
   }
 
+  /** COPYCAT. True while she must hold still: everybody near her is standing still. Wait too long and she takes a few steps anyway. */
+  copies(dt, player, watchers, dist) {
+    if (this.state === 'rising' || this.state === 'sinking') return false; const near = watchers.filter(q => q.head && Math.hypot(...q.head.map((v, i) => v - this.pos[i])) < 16), quiet = near.length > 0 && near.every(q => (q.stillness || 0) > 0.45 && !(q.noise > 0.15)); if (!quiet) { this.itch = 0; return false; } this.itch = (this.itch || 0) + dt; const t = this.itch % 8.5; void dist; void player; return t < 7.2;
+  }
+  /** CHARGE. It stops and roars, then runs at where you were without turning. If it meets a wall instead of you, it is stunned. */
+  charge_(dt, p, dx, dz, flat, above, events) {
+    const s = this.s; if (!s.rush) return false; this.breath = Math.max((this.breath ?? 2) - dt, 0); if (this.run === undefined) this.run = -1;
+    if (this.run < 0) { if (this.state !== 'hunt' || !this.sees || this.breath > 0 || this.attack >= 0 || this.stretch > 0.4 || this.climbing || flat < 2.6 || flat > 11 || Math.abs(above) > 1.3 || !this.lane(p, 0.16)) return false; this.run = 0; events.push({ type: 'charge', at: [...this.head] }); }
+    const was = this.run; this.run += dt; if (this.run < 0.85) { this.vel[0] *= Math.exp(-9 * dt); this.vel[1] *= Math.exp(-9 * dt); if (this.run < 0.65) this.aim = [dx / (flat || 1), dz / (flat || 1)]; this.ran = null; return true; }
+    const v = s.huntSpeed * 2.5; if (this.ran && was > 0.95) { const made = Math.hypot(this.pos[0] - this.ran[0], this.pos[2] - this.ran[1]) / dt; if (made < v * 0.35) { this.run = -1; this.breath = s.rush; this.vel = [0, 0]; this.stun = 1.7; events.push({ type: 'crash', at: [...this.pos] }); return true; } } this.ran = [this.pos[0], this.pos[2]]; this.vel = [this.aim[0] * v, this.aim[1] * v]; if (this.run > 2.1) { this.run = -1; this.breath = s.rush; } return true;
+  }
   /** ATTACK. Rears back, throws itself at you, then needs a moment to gather itself: your chance to get away. */
   strike(dt, p, dx, dz, flat, above, events) {
     if (this.attack < 0) { if (this.state !== 'hunt' || !this.open || this.rest > 0 || flat > 2.3 || flat < 0.7 || Math.abs(above) > 1.1 || this.stretch > 0.5 || !this.lane(p, 0.08)) return false; /* never at a railing */ this.attack = 0; events.push({ type: 'attack', at: [...this.head] }); }

@@ -17,6 +17,8 @@ const teeth = (n, wide, y, z, long, way, deep = 0.035) => { const t = []; for (l
 const cloth = (x, y, z, long, w, flat, folds, deep) => { const t = clamp(-y / long, 0, 1), a = Math.atan2(x, z), W = w(t), D = W * flat; return Math.max((H(x / W, z / D) - 1) * D * 0.9 + Math.sin(a * folds + y * 2.5) * deep * t, y - 0.03 + Math.abs(x) * 0.25, -long - 0.03 * Math.sin(a * 5) - y); };
 const legs = (x, y, z, top, low, r, apart) => { const a = Math.abs(x) - apart; return Math.max(H(a, z) - r - 0.006 * Math.sin(y * 34), y - top, low - y); }, boots = (x, y, z, low, apart) => ellipsoid(Math.abs(x), y, z, apart, low + 0.03, -0.05, 0.085, 0.075, 0.15);
 
+export { teeth, cloth, legs, boots, plainJaw, coatArm, slab, n3, rough };
+
 // ---- The Gunslinger: a stitched leather face, one brass spyglass for an eye, and a blunderbuss for an arm ----
 export const GUNNER_JAW = [0, -0.09, 0.0];
 function gunnerHead() {

@@ -8,6 +8,7 @@ import { finish, steel, HunterBody } from './hunterbody.js';
 import { blindParts, JAW, CHEEK, THROAT } from './blind.js';
 import { scareParts, rottenParts, SCARE_JAW, ROTTEN_JAW } from './shapes-new.js';
 import { matronParts, drownedParts, MATRON_JAW, DROWNED_JAW } from './shapes-deep.js';
+import { mummyParts, dollParts, yetiParts, MUMMY_JAW, DOLL_JAW, YETI_JAW } from './shapes-more.js';
 import { gunnerParts, cookParts, plumberParts, joinerParts, GUNNER_JAW, COOK_JAW, PLUMBER_JAW, JOINER_JAW, MUZZLE, CUP } from './shapes-tools.js';
 
 const H = Math.hypot, INK = [0.3, 0.02, 0.025], RED = [0.2, 0.05, 0.05], PALE = [0.36, 0.25, 0.22], DARK = [0.03, 0.008, 0.01], BONE = [0.5, 0.46, 0.38], ROBE = [0.075, 0.075, 0.085], FADED = [0.19, 0.185, 0.2];
@@ -45,7 +46,7 @@ function reaperScythe() { // replaces the right hand: bone fused to an old haft,
 
 const dress = (m, skin, shine) => { m.kind.fill(shine * 0.45); m.skin.fill(skin); return m; };
 /** The raw shapes of a monster. worker.js makes these in the background, so that meeting one never freezes your view. */
-export const rawParts = form => (form === 'blind' ? blindParts() : form === 'scare' ? scareParts() : form === 'rotten' ? rottenParts() : form === 'matron' ? matronParts() : form === 'drowned' ? drownedParts() : form === 'gunner' ? gunnerParts() : form === 'cook' ? cookParts() : form === 'plumber' ? plumberParts() : form === 'joiner' ? joinerParts() : { ...reaperHood(), torso: dress(reaperRobe(), 9, 0.05), upper: rod(0.6, 0.021, 0.036, boneRod), fore: rod(0.6, 0.019, 0.034, boneRod), left: clawHand(5, 0.3, boneRod), right: reaperScythe() });
+export const rawParts = form => (form === 'blind' ? blindParts() : form === 'scare' ? scareParts() : form === 'rotten' ? rottenParts() : form === 'matron' ? matronParts() : form === 'drowned' ? drownedParts() : form === 'gunner' ? gunnerParts() : form === 'cook' ? cookParts() : form === 'plumber' ? plumberParts() : form === 'joiner' ? joinerParts() : form === 'mummy' ? mummyParts() : form === 'doll' ? dollParts() : form === 'yeti' ? yetiParts() : { ...reaperHood(), torso: dress(reaperRobe(), 9, 0.05), upper: rod(0.6, 0.021, 0.036, boneRod), fore: rod(0.6, 0.019, 0.034, boneRod), left: clawHand(5, 0.3, boneRod), right: reaperScythe() });
 const store = {}, parts = form => store[form] || (store[form] = Object.fromEntries(Object.entries(rawParts(form)).map(([k, m]) => [k, toGeometry(m)])));
 export const giveParts = (form, meshes) => { if (!store[form]) store[form] = Object.fromEntries(Object.entries(meshes).map(([k, m]) => [k, toGeometry(m)])); };
 export const bodyReady = form => form === 'hunter' || !!store[form];
@@ -60,6 +61,9 @@ const FRAME = {
   gunner: { hinge: GUNNER_JAW, rest: 0.03, wide: 0.5, L: 0.58, G: 0.58, down: 0.27, back: 0.09, hang: 0.5, shoulder: [0.21, -0.05], wrist: 0.08, restless: 0.03 },
   cook: { hinge: COOK_JAW, rest: 0.04, wide: 0.5, L: 0.56, G: 0.56, down: 0.26, back: 0.07, hang: 0.3, shoulder: [0.24, -0.06], wrist: 0.08, restless: 0.08 },
   plumber: { hinge: PLUMBER_JAW, rest: 0.05, wide: 0.6, L: 0.58, G: 0.58, down: 0.27, back: 0.09, hang: 0.3, shoulder: [0.21, -0.05], wrist: 0.08, restless: 0.06 },
+  mummy: { hinge: MUMMY_JAW, rest: 0.05, wide: 0.55, L: 0.58, G: 0.58, down: 0.27, back: 0.09, hang: 0.25, shoulder: [0.2, -0.05], wrist: 0.06, restless: 0.02 },
+  doll: { hinge: DOLL_JAW, rest: 0.0, wide: 0.45, L: 0.52, G: 0.52, down: 0.25, back: 0.06, hang: 0.5, shoulder: [0.18, -0.06], wrist: 0.05, restless: 0.01 },
+  yeti: { hinge: YETI_JAW, rest: 0.05, wide: 0.6, L: 0.6, G: 0.6, down: 0.26, back: 0.12, hang: 0.3, shoulder: [0.33, -0.08], wrist: 0.07, restless: 0.05 },
   joiner: { hinge: JOINER_JAW, rest: 0.03, wide: 0.4, L: 0.58, G: 0.58, down: 0.28, back: 0.09, hang: 0.25, shoulder: [0.27, -0.05], wrist: 0.08, restless: 0.02 },
 };
 /** Forms whose right hand is a tool that points where the hand points. */

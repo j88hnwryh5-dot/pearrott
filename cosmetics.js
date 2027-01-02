@@ -3,12 +3,14 @@
 import { smin, limb, ellipsoid, ball, noise, mix3, clamp, smoothstep } from './math.js';
 import { sculpt, paint, lathe, merge, place } from './sculpt.js';
 import { bodyShape } from './bird.js';
+import { MORE, COVERS } from './cosmetics-more.js';
 const H = Math.hypot, tint = (m, c, rough = 0.12) => paint(m, (x, y, z) => { const v = 1 - rough / 2 + noise(x * 60, y * 60, z * 60) * rough; return c.map(q => q * v); });
 const GOLD = [0.98, 0.72, 0.2], ring = (r, t) => (x, y, z, flat = 1) => H(H(x, z) - r, y * flat) - t;
 
 /** Cloth that follows the body: thick = how far out it sits, low and high = where it ends, cut = extra holes. Arms and tail stay free. */
 const cloth = (colour, { thick = 0.013, low = -0.46, high = -0.225, cut = () => -9, box = 0.0155 } = {}) => paint(sculpt((x, y, z) => { const ax = Math.abs(x), fold = (noise(x * 16, y * 9, z * 16) - 0.5) * 0.006; return Math.max(bodyShape(x, y, z) - thick - 0.0065 + fold, y - high, low - y, 0.078 - H(ax - 0.215, y + 0.245, (z - 0.01) * 0.9), z - 0.235, cut(x, y, z)); }, { min: [-0.31, -0.54, -0.3], max: [0.31, -0.16, 0.28] }, box), colour);
 const SHAPES = {
+  ...MORE,
   shirt: () => cloth((x, y) => (Math.sin(y * 118) > 0 ? [0.14, 0.16, 0.2] : [0.92, 0.88, 0.76])),
   vest: () => cloth((x, y, z) => (z < 0 && Math.abs(x) < 0.05 && Math.abs(((y + 0.3) * 26) % 1) < 0.28 && Math.abs(x) > 0.02 ? GOLD : Math.sin(x * 190) > 0.86 ? [0.3, 0.12, 0.14] : [0.2, 0.07, 0.1]), { cut: (x, y, z) => (z < 0.02 ? Math.min(0.1 + (y + 0.34) * 0.9, 0.2) * (y > -0.34 ? 1 : 0) - Math.abs(x) + (y > -0.34 ? 0 : 0.006) : -9) }),
   jacket: () => merge([cloth((x, y, z) => (z < 0 && Math.abs(x) < 0.052 ? [0.9, 0.82, 0.6] : Math.abs(y + 0.445) < 0.014 ? [0.1, 0.09, 0.1] : [0.62, 0.07, 0.08]), { thick: 0.021, cut: (x, y, z) => (z < 0 ? 0.03 - Math.abs(x) : -9) }), paint(sculpt((x, y, z) => { const a = Math.abs(x); return Math.max(H(H(x * 0.96, z - 0.01) - 0.168, (y + 0.222) * 0.55) - 0.021, z < -0.08 ? 0.05 - a : -9); }, { min: [-0.22, -0.28, -0.22], max: [0.22, -0.16, 0.24] }, 0.0125), () => [0.42, 0.04, 0.05])]),
@@ -42,7 +44,7 @@ const made = {};
 /** The mesh for a cosmetic, or null for the leaves, which every bird already has. */
 export const shapeOf = id => (SHAPES[id] ? made[id] || (made[id] = SHAPES[id]()) : null);
 /** Some head items take the place of the leaf; the rest sit around it. */
-export const hidesLeaf = id => ['party', 'hat', 'crown', 'spinner', 'pumpkin', 'santa'].includes(id);
+export const hidesLeaf = id => ['party', 'hat', 'crown', 'spinner', 'pumpkin', 'santa', ...COVERS].includes(id);
 /** The part of an item that turns by itself: [shape, height above the middle of the head, turns per second, how much it bobs]. */
 export const SPINS = { spinner: ['spinner-top', [0, 0.318, 0.02], 1.6, 0], halo: ['halo-top', [0, 0.36, 0.02], 0.12, 0.012] };
 const LEAVES = { autumn: [2.6, 0.42, 0.16], gold: [2.9, 1.35, 0.2] };
