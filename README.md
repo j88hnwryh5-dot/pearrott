@@ -91,14 +91,22 @@ A Quest 2 starts on LOW by itself. LOW uses simpler models and surfaces, no movi
 The GRAPHICS page has low, medium, high (the start setting) and ultra. Sharpness changes the next time you enter VR; the rest changes at once. If the headset cannot keep up, the game turns some detail off by itself. The numbers are in `settings.js` under `quality`.
 
 ## Mod menu
-On the computer, go to MODS, type the secret code and press ENTER. After that, Y on the left controller opens and closes the menu on your left wing; press it with your right wing tip.
+On the computer, go to MODS, type a secret code and press ENTER. There are two: one makes you the OWNER, the other makes you an ADMIN. To change from one to the other, press OPTION 3 (lock), then type the other code. After that, Y on the left controller opens and closes the menu on your left wing; press it with your right wing tip.
 
 Mods work when you play alone and in private rooms. They are always off in public servers. In a private room, the mods that control monsters only work if your headset is the one running them in that area.
 
-The code is a toy lock, not security. This website's files are public, so somebody determined could work it out.
+The codes are a toy lock, not security. This website's files are public, so somebody determined could work it out.
 
-## Owner menu
-The code that unlocks the mod menu also unlocks its OWNER page. Anyone you give the code to becomes an owner too.
+## Owner and admin menus
+The owner's code gives an OWNER page in the mod menu and a gold OWNER badge above your name. The admin code gives an ADMIN page and a blue ADMIN badge. Everybody in the room sees the badges, in public servers too. Anyone you give a code to gets what it gives.
+
+| | Owner | Admin |
+|---|---|---|
+| Mod menu, soundboard, ghost menu, practice bird | Yes | Yes |
+| Kick | Anybody but another owner | Ordinary players only |
+| Ban and unban | Yes | No |
+| Be a monster outside a match | Yes | No |
+
 - **KICK**: removes a player. They cannot come back for a minute. **BAN**: press twice. They cannot join any room you are in until you press UNBAN. Both also work in public servers and during matches. Owners cannot remove other owners.
 - **BE**: turns you into the Hunter, the Blind One or the Reaper outside a match. Alone or in private rooms only.
 - **PRACTICE BIRD**: a bird only you can see, for trying out your claws.
@@ -106,7 +114,7 @@ The code that unlocks the mod menu also unlocks its OWNER page. Anyone you give 
 - **SCARY SOUNDBOARD**: 15 sounds. Pick who hears them and where they come from: behind them, all around them, or from you.
 - **GHOST MENU**: be invisible and fly through walls, appear behind somebody, ghost words, footsteps, a tap on the wing, flickering lights, lights out, flying pears, and a figure in the dark. Alone, everything is tested on yourself.
 
-Haunting only works in private rooms, outside matches. Anyone can stop an owner's tricks by hiding them on the computer's PLAYERS page. With JUMPSCARES off, sounds are quieter and the figure never appears. The lights flash under two times a second, for people sensitive to flashing.
+Haunting only works in private rooms, outside matches. Anyone can stop these tricks by hiding them on the computer's PLAYERS page. With JUMPSCARES off, sounds are quieter and the figure never appears. The lights flash under two times a second, for people sensitive to flashing.
 
 Limits: there is no central server, so a ban only works in rooms where an owner who banned them is, or has been since the room opened. A banned player who clears their browser data looks like somebody new.
 

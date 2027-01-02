@@ -42,7 +42,7 @@ import { Score } from './score.js';
 import { Trails, Snowfall } from './trails.js';
 import { Owner } from './owner.js';
 import { ModMenu } from './modmenu.js';
-import { RemotePlayer, packPose } from './players.js';
+import { NameTag, RemotePlayer, packPose } from './players.js';
 import { PuppetHunter, PuppetMimic, packHunter, packMimic } from './puppets.js';
 
 const $ = id => document.getElementById(id), DEBUG = new URLSearchParams(location.search).has('debug');
@@ -91,7 +91,7 @@ AFRAME.registerComponent('pearrot-game', {
     this.xr = new XRInput(SETTINGS); this.rig = $('rig').object3D; this.camera = $('camera').object3D; this.tunnel = new ComfortTunnel(this.camera, SETTINGS.comfort); this.fade = new Fade(this.camera); this.mode = 'menu'; this.pose = { head: [0, 0.6, 0], headQuat: new THREE.Quaternion(), velocity: [0, 0, 0], hands: [0, 1].map(() => ({ pos: [0, 0, 0], quat: new THREE.Quaternion(), grip: 0, visible: false })) };
     this.q = new THREE.Quaternion(); this.axis = new THREE.Vector3(); this.q2 = new THREE.Quaternion(); this.changed('turn'); this.changed('comfort'); this.setQuality(); this.tips = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.009, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd070, fog: false })); m.visible = false; scene.add(m); return m; });
     this.el.addEventListener('exit-vr', () => { this.mode = 'menu'; this.save.write(); this.net.leave(); this.voice.set(0); if (this.sound) this.sound.context.suspend(); this.wait(); }); addEventListener('pagehide', () => { this.save.write(); this.net.leave(); });
-    this.hazards = new Hazards(this); this.kill = new KillScene(this); this.ride = new Ride(this); this.voice = this.computer.voice = new Voice(this.net); this.modes = this.computer.modes = new Modes(this); this.mods.owner = new Owner(this);
+    this.hazards = new Hazards(this); this.kill = new KillScene(this); this.ride = new Ride(this); this.voice = this.computer.voice = new Voice(this.net); this.modes = this.computer.modes = new Modes(this); this.mods.owner = new Owner(this); NameTag.badgeOf = n => { const q = [...this.net.players.values()].find(p => p.look.n === n); return q ? this.net.roleOf(q.id) : n === this.save.data.name ? this.mods.role : ''; };
     this.podiums = new Podiums(this, this.hubGroup); this.toys = new Toys(this, this.hubGroup); this.lift = new LiftCar(this); this.questBoard = new QuestBoard(this.hubGroup, this.save, QUEST_WALL, () => this.changed('paid')); this.modes.pick = Math.min(save.settings.mode, MODES.length - 1); this.modes.hud.quiet = () => !this.save.data.settings.words && !this.modes.playing && this.mode === 'xr'; this.changed('view'); if (this.figures) this.give(this.figures);
     await lobby; this.ready = true; for (const e of ['click', 'keydown']) addEventListener(e, () => this.go());
     const now = navigator.userActivation && navigator.userActivation.isActive, app = 'getDigitalGoodsService' in window; this.wait(); if (now || app) this.go(); // pressed while loading, or opened as an installed app: straight in
@@ -242,7 +242,7 @@ AFRAME.registerComponent('pearrot-game', {
     for (const e of net.takeEvents()) {
       if (e.t === 'v') { this.voice.hear(e.id, e.d); continue; } if (e.t === 'clock') { this.ride.hear(e.v); continue; } this.modes.event(e); if (e.t === 'add') this.voice.tell(true);
       if (e.t === 'joined' || e.t === 'left') { for (const o of this.others.values()) o.remove(); this.others.clear(); this.zone = undefined; if (e.t === 'joined') for (const id of net.players.keys()) this.meet(id); }
-      if (e.t === 'add') this.meet(e.id); if (e.t === 'gone' && this.others.has(e.id)) { this.others.get(e.id).remove(); this.others.delete(e.id); } if (e.t === 'look' && this.others.has(e.id)) this.others.get(e.id).dress(net.players.get(e.id).look); if (e.t === 'rules') this.zone = undefined;
+      if (e.t === 'add') this.meet(e.id); if (e.t === 'gone' && this.others.has(e.id)) { this.others.get(e.id).remove(); this.others.delete(e.id); } if (e.t === 'look' && this.others.has(e.id)) this.others.get(e.id).dress(net.players.get(e.id).look, net.roleOf(e.id)); if (e.t === 'owners') for (const [id, o] of this.others) if (net.players.has(id)) o.tag.set(net.players.get(id).look.n, net.roleOf(id)); if (e.t === 'rules') this.zone = undefined;
       if (e.t === 'mon' && this.puppets[e.z] && this.ownerOf(e.z) === e.id) { const p = this.puppets[e.z]; if (e.h) p.hunter.take(e.h); if (e.m) p.mimic.take(e.m, e.k); if (this.zone && this.zone.index === e.z) for (const v of e.ev) if (v && typeof v.type === 'string') this.react(v, this.zone, false); }
       if (e.t === 'pear') { const [i, x, y, z, u, v, w, carried] = e.v, p = this.pears.list[i]; if (p && p.heldBy < 0) { p.pos = [x, y, z]; p.vel = [u, v, w]; p.still = 0; p.carried = !!carried; p.away = carried ? 0.5 : 0; p.mine = 0; } }
       if (e.t === 'act' && this.game && this.zone && e.z === this.zone.index) { if (e.a === 'caughtH' || e.a === 'caughtM') this.game.caughtSomeone(e.a === 'caughtM' ? 'mimic' : 'hunter'); const h = this.game.hunter; if (e.a === 'hitH' && e.v && h.hittable && h.stagger(e.v, this.near(e.id))) this.shout({ type: 'hurt', at: [...h.head] }); if (e.a === 'hitM' && e.v && this.game.mimic) { const r = this.game.mimic.hit(e.v); if (r) this.shout({ type: r === 'hurt' ? 'mimicHurt' : 'flinch', at: [...this.game.mimic.head] }); } }
@@ -252,7 +252,7 @@ AFRAME.registerComponent('pearrot-game', {
     // Pears you are holding or have just thrown
     this.pearClock = (this.pearClock || 0) + dt; if (net.online && this.pearClock > 0.09) { this.pearClock = 0; this.pears.list.forEach((p, i) => { const have = p.heldBy >= 0; if (have || p.mine > 0) { p.mine = have ? 3 : p.still > 0.3 ? 0 : p.mine - 0.09; net.send({ t: 'pear', v: [i, ...p.pos, ...p.vel, have ? 1 : 0].map(v => Math.round(v * 1000) / 1000) }); } }); }
   },
-  meet(id) { if (this.others.has(id)) return; const o = new RemotePlayer(this.scene, this.world.lanterns); o.dress(this.net.players.get(id).look); o.tagged = this.save.data.settings.tags; this.others.set(id, o); },
+  meet(id) { if (this.others.has(id)) return; const o = new RemotePlayer(this.scene, this.world.lanterns); o.dress(this.net.players.get(id).look, this.net.roleOf(id)); o.tagged = this.save.data.settings.tags; this.others.set(id, o); },
   near(id) { const o = this.others.get(id); return this.zone && o ? this.world.toLocal(this.zone, o.pose.head) : [0, 0, 0]; },
   /** The player whose headset runs the monsters in an area: whoever there has been in the room longest. */
   ownerOf(z) { let best = this.zone && this.zone.index === z ? this.net.me : Infinity; for (const [id, o] of this.others) if (o.zone === z && id < best) best = id; return best; },
