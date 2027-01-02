@@ -1,5 +1,5 @@
-// Online rooms. Players connect directly to each other (WebRTC). PeerJS's free matchmaking server is
-// only used to find each other. One player in each room, the host, passes messages between the rest.
+// Online rooms. Players meet through the PEARROT server when it is running (relay.js). Without it they connect
+// directly to each other (WebRTC), and PeerJS's free matchmaking server helps them find each other. One player in each room, the host, passes messages between the rest.
 // If the host leaves, somebody else in the room takes over within a few seconds.
 import { cleanLook, cleanForm } from './save.js';
 import { clamp } from './math.js';
@@ -22,11 +22,13 @@ const sleep = s => new Promise(r => setTimeout(r, s * 1000));
 
 export class Net {
   /** PeerClass is PeerJS. look() gives your name and cosmetics; rules() gives the host's monster settings. */
-  constructor(PeerClass, { look, rules, card = () => ({}) }) { // card() = { device, key, bans } from your save
+  constructor(PeerClass, { look, rules, card = () => ({}), choose = null }) { this.choose = choose; this.quiet = new Map(); this.why = ''; // card() = { device, key, bans } from your save
     this.Peer = PeerClass; this.look = look; this.rules = rules; this.card = card; this.shut = new Map(); this.players = new Map(); this.events = []; this.status = PeerClass ? 'OFFLINE' : 'NO CONNECTION'; this.state = 'offline'; this.run = 0; this.reset(); this.hidden = new Set(); this.counts = null;
   }
   reset() { this.players.clear(); this.links = new Map(); this.me = 0; this.hostId = 0; this.host = false; this.up = null; this.next = 1; this.room = null; this.clock = 0; this.waiting = {}; this.last = null; this.owners = new Set(); this.bans = new Map(); this.kicked = new Map(); }
   get online() { return this.state === 'online'; }
+  /** Are you playing through the server, or directly? */
+  get relayed() { return !!(this.peer && this.peer.line); }
   get count() { return this.online ? this.players.size + 1 : 1; }
 
   // ---- Joining and leaving ----
@@ -37,17 +39,20 @@ export class Net {
   /** Joins public server n, or the first one with space. */
   async public(n = 0) {
     if (n) return this.enter({ id: 'public-' + n, name: 'PUBLIC ' + n, open: true, n }, true);
-    for (let i = 1; i <= SERVERS; i++) { const r = await this.enter({ id: 'public-' + i, name: 'PUBLIC ' + i, open: true, n: i }, true); if (r !== 'full' && r !== 'ban' && r !== 'kick') return r; } this.status = 'ALL SERVERS ARE FULL'; return 'full';
+    let silent = 0; for (let i = 1; i <= SERVERS; i++) { if (this.quiet.get('public-' + i) > Date.now()) { silent++; continue; } const r = await this.enter({ id: 'public-' + i, name: 'PUBLIC ' + i, open: true, n: i }, true); if (r === 'silent') silent++; else if (r !== 'full' && r !== 'ban' && r !== 'kick') return r; } this.quiet.clear(); this.status = silent ? 'NO SERVER ANSWERED. TRY AGAIN' : 'ALL SERVERS ARE FULL'; return 'full'; // one that does not answer must never keep you out of the rest
   }
 
   /** make = open the room if nobody is there. fresh = it must not exist yet. */
   async enter(room, make, fresh = false) {
     if (!this.Peer) { this.status = 'ONLINE PLAY DID NOT LOAD'; return 'failed'; } const run = this.leave(false); this.state = 'joining'; this.status = 'CONNECTING...'; const still = () => run === this.run; const shut = this.shut.get(room.id); if (shut > Date.now()) { this.state = 'offline'; this.status = SORRY.kick; return 'kick'; }
+    if (this.choose) { const P = await this.choose(s => { if (still()) this.status = s; }); if (!still()) return 'left'; this.Peer = P; this.status = 'CONNECTING...'; if (!P) { this.state = 'offline'; this.status = 'ONLINE PLAY DID NOT LOAD'; return 'failed'; } }
+    const failed = () => { this.state = 'offline'; this.status = `COULD NOT CONNECT (${this.why || 'NO ANSWER'})`.toUpperCase(); return 'failed'; };
     for (let tries = 0; tries < 4 && still(); tries++) {
-      if (!fresh) { const r = await this.connect(room, run); if (!still()) return 'left'; if (SORRY[r]) { this.state = 'offline'; this.status = SORRY[r]; return r; } if (r === 'ok' || r === 'full') { if (r === 'full') { this.state = 'offline'; this.status = 'THAT ROOM IS FULL'; } return r; } if (r === 'failed') { this.state = 'offline'; this.status = 'COULD NOT CONNECT'; return r; } if (!make) { this.state = 'offline'; this.status = 'NO ROOM CALLED ' + room.name; return 'missing'; } }
-      const r = await this.claim(room, run); if (!still()) return 'left'; if (r === 'ok') return r; if (r === 'failed') break; if (fresh) { this.state = 'offline'; this.status = 'THAT CODE IS TAKEN'; return 'taken'; } await sleep(0.4); // somebody opened it at the same moment: join them
+      if (make && !fresh) { const r = await this.claim(room, run); if (!still()) return 'left'; if (r === 'ok') return r; if (r === 'failed') return failed(); } // quickest first: open it, and if that is refused somebody is already there
+      if (!fresh) { const r = await this.connect(room, run); if (!still()) return 'left'; if (SORRY[r]) { this.state = 'offline'; this.status = SORRY[r]; return r; } if (r === 'ok' || r === 'full') { if (r === 'full') { this.state = 'offline'; this.status = 'THAT ROOM IS FULL'; } return r; } if (r === 'silent') { this.state = 'offline'; this.status = 'FOUND IT, BUT IT DID NOT ANSWER'; this.quiet.set(room.id, Date.now() + WAIT); return r; } if (r === 'failed') return failed(); if (!make) { this.state = 'offline'; this.status = 'NO ROOM CALLED ' + room.name; return 'missing'; } await sleep(0.4); continue; }
+      const r = await this.claim(room, run); if (!still()) return 'left'; if (r === 'ok') return r; if (r === 'failed') break; if (fresh) { this.state = 'offline'; this.status = 'THAT CODE IS TAKEN'; return 'taken'; }
     }
-    if (still()) { this.state = 'offline'; this.status = 'COULD NOT CONNECT'; } return 'failed';
+    return still() ? failed() : 'left';
   }
 
   /** Becomes the host of a room. */
@@ -56,19 +61,19 @@ export class Net {
       let peer, over = false; const end = r => { if (over) return; over = true; clearTimeout(timer); if (r !== 'ok' && peer) peer.destroy(); done(r); }, timer = setTimeout(() => end('failed'), 12000);
       try { peer = new this.Peer(PREFIX + room.id); } catch (e) { return end('failed'); }
       peer.on('open', () => { if (run !== this.run) return end('left'); this.peer = peer; this.host = true; this.me = this.hostId = number; this.next = Math.max(this.next, number + 1); this.room = room; this.state = 'online'; this.status = 'CONNECTED'; this.events.push({ t: 'joined' }); this.prove(); end('ok'); });
-      peer.on('error', e => { if (!over) end(e.type === 'unavailable-id' ? 'taken' : 'failed'); }); peer.on('disconnected', () => { if (!over || run !== this.run || peer.destroyed) return; try { peer.reconnect(); } catch (e) { /* players already here stay connected */ } });
+      peer.on('error', e => { if (!over) { this.why = e.type; end(e.type === 'unavailable-id' ? 'taken' : 'failed'); } }); peer.on('lost', () => { if (over && run === this.run && this.peer === peer) this.moveHost(); }); peer.on('disconnected', () => { if (!over || run !== this.run || peer.destroyed) return; try { peer.reconnect(); } catch (e) { /* players already here stay connected */ } });
       peer.on('connection', c => this.greet(c, run));
     });
   }
   /** Connects to a room somebody else is hosting. */
   connect(room, run, number = 0) {
     return new Promise(done => {
-      let peer, over = false; const end = r => { if (over) return; over = true; clearTimeout(timer); if (r !== 'ok' && peer) peer.destroy(); done(r); }, timer = setTimeout(() => end('failed'), 15000);
+      let peer, over = false; let found = false; const end = r => { if (over) return; over = true; clearTimeout(timer); if (r !== 'ok' && peer) peer.destroy(); done(r); }, timer = setTimeout(() => { this.why = ''; end(found ? 'silent' : 'failed'); }, 12000);
       try { peer = new this.Peer(); } catch (e) { return end('failed'); }
-      peer.on('error', e => { if (!over) end(e.type === 'peer-unavailable' ? 'missing' : 'failed'); });
-      peer.on('open', () => { const c = peer.connect(PREFIX + room.id, { reliable: true, serialization: 'json' }); c.on('open', () => c.send({ t: 'hi', look: this.look(), was: number, dev: this.card().device }));
+      peer.on('error', e => { if (!over) { this.why = e.type; end(e.type === 'peer-unavailable' ? 'missing' : 'failed'); } });
+      peer.on('open', () => { found = true; const c = peer.connect(PREFIX + room.id, { reliable: true, serialization: 'json' }); c.on('open', () => c.send({ t: 'hi', look: this.look(), was: number, dev: this.card().device }));
         c.on('data', m => { if (run !== this.run) return; if (m && m.t === 'full') return end('full'); if (m && m.t === 'no') { const why = m.why === 'ban' ? 'ban' : 'kick'; if (!over) return end(why); return this.thrown(why); } if (m && m.t === 'welcome' && !over) { this.peer = peer; this.up = c; this.host = false; this.me = m.you | 0; this.hostId = m.host | 0; this.room = room; this.state = 'online'; this.status = 'CONNECTED'; this.heard = 0; this.players.clear(); for (const p of (m.players || []).slice(0, MAX_PLAYERS)) this.add(p.id, p.look); this.roomRules = m.rules; this.next = this.me + 1; this.events.push({ t: 'joined' }); this.prove(); return end('ok'); } if (over) { this.heard = 0; this.receive(m, 0); } });
-        c.on('close', () => { if (!over) return end('missing'); if (run === this.run && this.up === c) this.moveHost(); }); });
+        c.on('error', () => end('silent')); c.on('close', () => { if (!over) return end('missing'); if (run === this.run && this.up === c) this.moveHost(); }); });
     });
   }
   /** The host has gone. The longest-standing player reopens the room and the others follow. */
@@ -98,7 +103,7 @@ export class Net {
 
   /** Asks every public server how many people are in it. */
   async scan() {
-    if (!this.Peer || this.scanning) return; this.scanning = true; this.counts = Array(SERVERS).fill(null); const peer = new this.Peer();
+    if (!this.Peer || this.scanning) return; this.scanning = true; this.counts = Array(SERVERS).fill(null); if (this.choose && !this.online) { const P = await this.choose(() => {}); if (!P) { this.scanning = false; return; } if (this.state === 'offline') this.Peer = P; } const peer = new this.Peer();
     peer.on('open', () => { for (let i = 1; i <= SERVERS; i++) { if (this.online && this.room.n === i) { this.counts[i - 1] = this.count; continue; } const c = peer.connect(PREFIX + 'public-' + i, { reliable: true, serialization: 'json' }); c.on('open', () => c.send({ t: 'ask' })); c.on('data', m => { if (m && m.t === 'count') this.counts[i - 1] = clamp(m.n | 0, 0, MAX_PLAYERS); c.close(); }); } });
     peer.on('error', e => { const m = /public-(\d+)/.exec(e.message || ''); if (m) this.counts[m[1] - 1] = 0; }); await sleep(8); this.scanning = false; peer.destroy();
   }

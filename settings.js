@@ -79,6 +79,8 @@ export const SETTINGS = {
     grabDistance: 0.17,
     throwBoost: 1.25,
   },
+  // The game server's address (see "Your own server" in README.md). If it is not running, players connect directly.
+  server: 'pearrot-j88hnwryh5.onrender.com',
   window: { at: [0, -0.35, 4.6] },  // where the web page looks into the lobby from before you enter VR
   sound: { volume: 0.8 },     // 0 = silent
   comfort: {

@@ -1,0 +1,10 @@
+{
+  "name": "pearrot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The PEARROT game server",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "ws": "^8.18.0" },
+  "engines": { "node": ">=20" }
+}

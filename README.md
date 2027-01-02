@@ -16,8 +16,17 @@ An online VR horror game for Meta Quest 3S. No legs, no mercy.
 - **Shop:** try cosmetics on the model and buy them with PEAR COINS.
 - **Coins:** 100 a day, 30 for escaping a chase, 15 for hitting a monster with a pear, 10 for every 30 seconds out in the areas.
 
+## Your own server
+`server.js` is the game server. GitHub Pages cannot run it, so it lives on [Render](https://render.com), which has a free plan.
+
+1. Upload all the files to GitHub first.
+2. Open `https://render.com/deploy?repo=https://github.com/j88hnwryh5-dot/pearrott`, sign in and approve it.
+3. When Render says **Live**, check the address is `pearrot-j88hnwryh5.onrender.com`. If it is different, put the real one in `settings.js` next to `server:`.
+
+The free server sleeps after 15 quiet minutes and takes about a minute to wake. It stores nothing. Only pages on the address in `render.yaml` (`ORIGINS`) may use it: change that if the game moves.
+
 ## Online
-Players connect directly to each other using [PeerJS](https://peerjs.com) and its free matchmaking server. Nothing needs setting up. Up to 8 players share a room. Because connections are direct, players in the same room can technically find out each other's internet address. Saves are kept by the browser on each headset: clearing its data erases them.
+With the server running, everything except voices goes through it. Without it, players connect directly to each other using [PeerJS](https://peerjs.com) and its free matchmaking server, which some home and school networks block. The computer's ROOM page says which one you are using. Everybody in a room needs the same one. Up to 8 players share a room. On direct connections, and whenever voice chat is on, players in the same room can technically find out each other's internet address. Saves are kept by the browser on each headset: clearing its data erases them.
 
 ## Game modes
 The room's host starts them on the computer's GAME page.

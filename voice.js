@@ -35,7 +35,7 @@ export class Voice {
    * Every frame. me = your head; where(id) -> head or null; rule(id, mode) -> 'near', 'all' or 'none'.
    */
   update(dt, me, where, rule) {
-    const n = this.net; if (n.peer !== this.peer) { for (const id of [...this.calls.keys()]) this.drop(id); this.peer = n.peer; this.told = ''; const p = n.peer; if (p && p.on) p.on('call', c => this.incoming(c)); } this.tell(); if (!this.stream) return;
+    const n = this.net, wire = n.peer && n.peer.line ? (this.want ? n.peer.line() : null) : n.peer; if (wire !== this.peer) { for (const id of [...this.calls.keys()]) this.drop(id); this.peer = wire; this.told = ''; const p = wire; if (p && p.on) p.on('call', c => this.incoming(c)); } this.tell(); if (!this.stream) return;
     const x = this.sound && this.sound.context; if (x && !this.meter) { const s = x.createMediaStreamSource(this.stream); this.meter = x.createAnalyser(); this.meter.fftSize = 256; s.connect(this.meter); } if (this.meter) { const l = this.loud(this.meter); this.quick = (this.quick || 0) + (l - (this.quick || 0)) * 0.45; this.level += (l - this.level) * (l > this.level ? 0.5 : 0.08); }
     this.wait = (this.wait || 0) - dt; const ring = this.wait <= 0; if (ring) this.wait = 2;
     for (const p of n.players.values()) { const on = p.mic && p.mic.p && p.mic.m > 0 && !n.hidden.has(p.id), c = this.calls.get(p.id); if (!on) { if (c) this.drop(p.id); continue; } if (!c && ring && n.me < p.id && this.peer && this.peer.call) { const call = this.peer.call(p.mic.p, this.stream); if (call) this.hold(p.id, call); } } // the longer-standing player rings

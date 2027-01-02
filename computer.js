@@ -39,7 +39,7 @@ export class Computer {
   /** The words on the screen: { pages, page, lines, foot }. */
   screen() {
     const d = this.save.data, o = d.settings, n = this.net, p = this.title, L = [], r = this.rules || o, where = n.online ? `IN ROOM: ${n.room.name}` : 'NOT IN A ROOM';
-    if (p === 'ROOM') L.push(where, n.online ? `PLAYERS: ${n.count} OF 8${n.host ? '   YOU ARE HOST' : ''}` : n.status, '', `CODE: ${this.code}_`, '', 'ENTER   JOIN THIS CODE', 'OPTION 1  MAKE PRIVATE ROOM', 'OPTION 2  JOIN A PUBLIC ROOM', 'OPTION 3  LEAVE ROOM');
+    if (p === 'ROOM') L.push(where, n.online ? `PLAYERS: ${n.count} OF 8${n.host ? '   YOU ARE HOST' : ''}` : n.status, n.online ? `${n.count < 2 ? 'NOBODY ELSE YET.  ' : ''}${n.relayed ? 'USING THE SERVER' : 'DIRECT CONNECTION'}` : '', `CODE: ${this.code}_`, '', 'ENTER   JOIN THIS CODE', 'OPTION 1  MAKE PRIVATE ROOM', 'OPTION 2  JOIN A PUBLIC ROOM', 'OPTION 3  LEAVE ROOM');
     if (p === 'PUBLIC') { L.push(where, n.online ? '' : n.status); const c = n.counts || []; for (let i = 0; i < 4; i++) L.push([0, 4].map(j => { const v = c[i + j]; return `${i + j + 1}: ${v == null ? (n.scanning ? '...' : '-  ') : v + '/8'}`.padEnd(11); }).join(' ')); L.push('NUMBER    JOIN THAT SERVER', 'OPTION 1  FIRST WITH SPACE', 'OPTION 2  CHECK AGAIN'); }
     if (p === 'NAME') L.push('YOUR NAME', '', `${this.name}_`, '', 'TYPE, THEN PRESS ENTER', 'OTHER PLAYERS SEE THIS.', "DON'T USE YOUR REAL NAME.");
     if (p === 'COLOUR') L.push('YOUR COLOUR', '', ...['RED', 'GREEN', 'BLUE'].map((c, i) => `${this.channel === i ? '>' : ' '} ${c.padEnd(6)} ${d.colour[i]}`), '', 'PRESS A NUMBER, 0 TO 9', 'OPTIONS 1-3 PICK THE ROW');

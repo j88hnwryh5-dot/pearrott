@@ -19,6 +19,7 @@ import { Fade } from './fade.js';
 import { XRInput } from './input.js';
 import { Save } from './save.js';
 import { Net } from './net.js';
+import { Server } from './relay.js';
 import { Computer } from './computer.js';
 import { ComputerDesk, Shop, Board } from './board.js';
 import { Mods } from './mods.js';
@@ -64,7 +65,7 @@ AFRAME.registerComponent('pearrot-game', {
     const pearGeo = toGeometry(makePear()), pearSkin = actorMaterial(this.lamp, { roughness: 0.5 }); this.pearMeshes = this.pears.list.map((p, i) => { const m = new THREE.Mesh(pearGeo, pearSkin); m.castShadow = m.receiveShadow = true; m.rotation.set(0, i * 1.7, i % 2 ? 1.3 : 0.15); scene.add(m); return m; });
 
     // Online
-    this.net = new Net(window.Peer, { look: () => this.save.look, rules: () => ({ level: save.settings.level, which: save.settings.which }), card: () => ({ device: save.device, key: save.key, bans: save.bans }) }); this.others = new Map(); this.puppets = world.zones.map(z => ({ hunter: new PuppetHunter(z.map.solid), mimic: new PuppetMimic(z.map.solid) })); this.monClock = 0; this.sendEvents = [];
+    this.server = new Server(SETTINGS.server, window.Peer); this.net = new Net(window.Peer || this.server.Relay, { choose: say => this.server.choose(say), look: () => this.save.look, rules: () => ({ level: save.settings.level, which: save.settings.which }), card: () => ({ device: save.device, key: save.key, bans: save.bans }) }); this.others = new Map(); this.puppets = world.zones.map(z => ({ hunter: new PuppetHunter(z.map.solid), mimic: new PuppetMimic(z.map.solid) })); this.monClock = 0; this.sendEvents = [];
     // Machines in the lobby
     this.computer = new Computer(this.save, this.net, what => this.changed(what)); this.desk = new ComputerDesk(this.hubGroup, this.computer); this.shop = new Shop(this.hubGroup, this.save, this.lamp, () => this.changed('look')); this.signs();
     this.mods = this.computer.mods = new Mods(this.save, this.net, (id, mod) => this.modAction(id, mod)); this.menu = new ModMenu(scene, this.mods);

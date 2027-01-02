@@ -2,42 +2,45 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>PROJECT PEARROT</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>PEARROT: a VR horror game</title>
+<meta name="description" content="A multiplayer VR horror game for Meta Quest. Climb, flap and hide.">
+<meta name="theme-color" content="#060d10">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 6c3 0 4 3 5 7 1 3 5 5 5 9 0 5-4 8-10 8S6 27 6 22c0-4 4-6 5-9 1-4 2-7 5-7z' fill='%23c9e07c'/%3E%3Cpath d='M16 7c0-3 1-5 4-6' stroke='%23835a2d' stroke-width='2' fill='none'/%3E%3Ccircle cx='12.500' cy='18' r='3' fill='%23060d10'/%3E%3Ccircle cx='19.500' cy='18' r='3' fill='%23060d10'/%3E%3Cpath d='M13 23h6l-3 4z' fill='%23f0a044'/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script src="https://aframe.io/releases/1.8.0/aframe.min.js"></script>
 <script>if (!window.AFRAME) document.write('<script src="https://cdn.jsdelivr.net/npm/aframe@1.8.0/dist/aframe.min.js"><\/script>');</script>
-<!-- Gives every file a version, so the headset can never mix saved old files with new ones. -->
-<script type="importmap">
-{"imports": {"./avatar.js": "./avatar.js?v=3f35459", "./bird.js": "./bird.js?v=3f35459", "./extras.js": "./extras.js?v=3f35459", "./fade.js": "./fade.js?v=3f35459", "./flight.js": "./flight.js?v=3f35459", "./game.js": "./game.js?v=3f35459", "./hunter.js": "./hunter.js?v=3f35459", "./hunterbody.js": "./hunterbody.js?v=3f35459", "./input.js": "./input.js?v=3f35459", "./level.js": "./level.js?v=3f35459", "./locomotion.js": "./locomotion.js?v=3f35459", "./main.js": "./main.js?v=3f35459", "./map-fair.js": "./map-fair.js?v=3f35459", "./map-indoor.js": "./map-indoor.js?v=3f35459", "./map-orchard.js": "./map-orchard.js?v=3f35459", "./map-wild.js": "./map-wild.js?v=3f35459", "./mapkit.js": "./mapkit.js?v=3f35459", "./materials.js": "./materials.js?v=3f35459", "./math.js": "./math.js?v=3f35459", "./mimic.js": "./mimic.js?v=3f35459", "./mimicbody.js": "./mimicbody.js?v=3f35459", "./nav.js": "./nav.js?v=3f35459", "./pears.js": "./pears.js?v=3f35459", "./scenery.js": "./scenery.js?v=3f35459", "./sculpt.js": "./sculpt.js?v=3f35459", "./settings.js": "./settings.js?v=3f35459", "./sky.js": "./sky.js?v=3f35459", "./sound.js": "./sound.js?v=3f35459"}}
-</script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script>if (!window.Peer) document.write('<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"><\/script>');</script>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #081217; color: #e9edd8; font: 16px/1.4 ui-rounded, "SF Pro Rounded", system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+  :root { --night: #060d10; --mist: #20343a; --pear: #c9e07c; --lamp: #f0a044; --bone: #e9edd8; --quiet: #a3b3a6; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--night); color: var(--bone); font: 17px/1.5 ui-rounded, "SF Pro Rounded", system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
   [hidden] { display: none !important; }
-  #loader { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; background: #081217; padding: 20px; overflow-y: auto; -webkit-overflow-scrolling: touch; } /* scrolls if the window is short, so nothing is ever cut off */
-  #loader > :first-child { margin-top: auto; } #loader > :last-child { margin-bottom: auto; } #loader > * { flex-shrink: 0; }
-  h1 { margin: 0; line-height: 1.1; font-size: clamp(34px, min(9vw, 11vh), 76px); letter-spacing: -.03em; font-weight: 800; color: #c9e07c; }
-  #track { width: min(300px, 70vw); height: 6px; border-radius: 3px; background: #1b2b2f; overflow: hidden; }
-  #bar { width: 0; height: 100%; background: #f0a044; }
-  .error #track { display: none; } .error #status { color: #ffb38a; max-width: 34em; }
-  button { font: inherit; font-size: 24px; font-weight: 700; color: #0d1a14; background: #c9e07c; border: 0; border-radius: 999px; padding: 20px 44px; justify-self: center; cursor: pointer; }
-  .set { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; max-width: 720px; margin: auto; } .set button { font-size: 20px; padding: 16px 26px; background: #1d3135; color: #e9edd8; }
-  .set.small button { font-size: 16px; padding: 11px 20px; } .set button[aria-pressed=true] { background: #c9e07c; color: #0d1a14; } .row { margin-top: 14px; } .row span { display: block; margin-bottom: 6px; color: #9fb0a4; }
-  button.plain { background: none; color: #c9e07c; font-size: 17px; padding: 8px 18px; } button.plain:hover { background: #1d3135; }
-  #credit { margin: 14px 0 0; font-size: 13px; color: #9fb0a4; } #credit a { color: inherit; }
-  button:hover, .set button:hover { background: #f0a044; color: #0d1a14; } button:focus-visible { outline: 3px solid #fff; }
+  #loader { position: fixed; inset: 0; z-index: 20; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: var(--night); cursor: pointer; }
+  #loader.live { background: none; justify-content: flex-end; }
+  #track { width: min(280px, 60vw); height: 6px; border-radius: 3px; background: #16262b; overflow: hidden; } #bar { width: 0; height: 100%; background: var(--lamp); transition: width .25s; }
+  #status { max-width: 24em; font-size: 24px; font-weight: 700; text-wrap: balance; } #status:empty, .error #track, #loader:not(.live) #credit { display: none; }
+  .live #status { padding: 12px 28px; border-radius: 14px; background: #060d10d9; } .error #status { color: #ffb38a; }
+  #credit { margin: 14px 0 0; padding: 3px 10px; border-radius: 8px; font-size: 12px; color: var(--quiet); background: #060d10b0; } #credit a { color: inherit; }
 </style>
 </head>
 <body>
-<div id="loader"><h1>PEARROT</h1><div id="track"><div id="bar"></div></div><div id="status">Loading</div><div id="choices" hidden><div id="maps" class="set"></div><div class="row"><span>Difficulty</span><div id="levels" class="set small"><button value="easy">Easy</button><button value="normal">Normal</button><button value="hard">Hard</button><button value="nightmare">Nightmare</button></div></div><div class="row"><span>What hunts you</span><div id="enemies" class="set small"><button value="both">Both</button><button value="monster">Monster</button><button value="mimic">Mimic</button><button value="none">Nothing</button></div></div></div><button id="vr" hidden>Enter VR</button><button id="another" class="plain" hidden>Choose another map</button><p id="credit">Sounds: “Oculus Audio Pack 01” by Oculus VR, LLC, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, adjusted for this game. Others CC0.</p></div>
+<div id="loader"><div id="track"><div id="bar"></div></div><div id="status" role="status"></div>
+  <p id="credit">Sounds: “Oculus Audio Pack 01” by Oculus VR, LLC, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, adjusted for this game. Others CC0. Surface photos: Poly Haven, CC0.</p>
+</div>
 <a-scene xr-mode-ui="enabled: false" loading-screen="enabled: false" light="defaultLightsEnabled: false"
   renderer="antialias: true; colorManagement: true; precision: high" webxr="requiredFeatures: local-floor; optionalFeatures: hand-tracking">
   <a-entity id="rig"><a-entity id="camera" camera="active: true; near: 0.04; far: 80; fov: 75" position="0 1.6 0"></a-entity></a-entity>
 </a-scene>
-<script>if (!window.AFRAME) { document.getElementById('status').textContent = 'The A-Frame library did not download. Check your internet connection and reload.'; }</script>
-<script>
-  // If the game cannot load, say so instead of sitting there.
-  setTimeout(() => { const s = document.getElementById('status'); if (s.textContent === 'Loading') s.textContent = 'The game files did not finish loading. Check your internet, then reload this page.'; }, 15000);
+<script type="module">
+  // Ask for the newest copy of every file first, so a headset never mixes old files with new ones.
+  const files = 'avatar beasts bird blind blocks board build computer cosmetics extras fade flight game gore grip haunt hunter hud hunterbody input items level lobby locomotion main map-fair map-indoor map-more map-orchard map-wild mapkit match materials math mimic mimicbody modes modmenu mods nav net owner pears photos players puppets relay save scenery sculpt settings sky sound store tricks voice worker world'.split(' '), status = document.getElementById('status');
+  document.querySelector('#credit a').addEventListener('click', e => e.stopPropagation());
+  const got = await Promise.all(files.map(f => fetch(`./${f}.js`, { cache: 'no-cache' }).then(r => r.ok ? r.text() : null, () => null))), lost = files.filter((f, i) => got[i] === null);
+  // A fingerprint of the whole game: areas saved on the headset are used again only while it stays the same.
+  const print = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(got.join('\n')))); window.PEARROT_VERSION = Array.from(print.slice(0, 8), b => b.toString(16).padStart(2, '0')).join('');
+  if (!window.AFRAME) status.textContent = 'The A-Frame library did not download. Check your internet connection and reload.';
+  else if (lost.length) status.textContent = 'These files are missing from the website: ' + lost.map(f => f + '.js').join(', ');
+  else import('./main.js').catch(e => { status.textContent = 'Something went wrong: ' + e.message; });
 </script>
-<script type="module" src="./main.js?v=3f35459"></script>
 </body>
 </html>

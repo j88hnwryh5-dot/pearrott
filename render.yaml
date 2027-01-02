@@ -1,0 +1,12 @@
+# Tells Render how to run server.js. The free plan is enough.
+services:
+  - type: web
+    name: pearrot-j88hnwryh5
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /
+    envVars:
+      - key: ORIGINS
+        value: https://j88hnwryh5-dot.github.io
