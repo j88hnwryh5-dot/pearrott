@@ -2,7 +2,7 @@
 
 An online VR horror game for Meta Quest 3S. No legs, no mercy.
 
-**Play:** open the GitHub Pages address in the Quest browser and pull the trigger anywhere on the page. You are in the lobby straight away. (Web browsers do not let a page start VR without one press.) The first visit builds the areas; after that they are kept on the headset and load much faster, until the game is updated. Seven areas lead off it by tunnel: Mansion, Caves, Forest, Pizzeria, Carnival, Orchard and Circus. The **lift** goes to two more: the Hospital and the Harbour. Walk in and touch a button. Each player rides by themselves, and not during a match.
+**Play:** open the GitHub Pages address in the Quest browser and pull the trigger anywhere on the page. You are in the lobby straight away. (Web browsers do not let a page start VR without one press.) The first visit builds the areas; after that they are kept on the headset and load much faster, until the game is updated. Seven areas lead off it by tunnel: Mansion, Caves, Forest, Pizzeria, Carnival, Orchard and Circus. The **lift** goes to four more: the Hospital, the Harbour, the Museum and the Peak. Walk in and touch a button. Each player rides by themselves, and not during a match.
 
 ## Controls
 - **Move:** push off the ground and walls with your hands. Slam both down to jump.
@@ -13,7 +13,7 @@ An online VR horror game for Meta Quest 3S. No legs, no mercy.
 
 ## The lobby
 - **Computer:** rooms, public servers (with the game and map each one is playing), games, quests, profile, name, colour, voice, players, turning, controls, comfort, view, sound, monsters, graphics and mods. The blue arrows change page.
-- **Shop:** its own round room, through the wide opening with the striped awning. Touch something on a stand to see it at the counter, try things on the model and buy them with PEAR COINS. Buying takes two presses. MINE shows everything you own. SPECIAL has effects that float around you. Things marked LIMITED are only sold in certain months, but you keep them for good.
+- **Shop:** its own big round room, between the Caves and the Forest, through the opening with the striped awning. Sixteen stands hold hats, faces, neck things, whole outfits, gloves and effects. Touch something on a stand to see it at the counter, try things on the model and buy them with PEAR COINS. Buying takes two presses. MINE shows everything you own. SPECIAL has effects that float around you. Things marked LIMITED are only sold in certain months, but you keep them for good.
 - **Podiums:** one each for REGULAR, BE THE MONSTER, IMPOSTER, SANDBOX, INFECTION, HOT PEAR and PEAR RUSH. Touch PLAY on the desk in front. MAP picks where the match is.
 - **Toys:** pear hoop, swinging targets, trampoline, and a plush monster to punch. Pears go back to their trays by themselves.
 - **Quest board:** three quests a day and three harder ones each week, the same for everybody, with a bonus for all three. Collect what you earned on the shelf under the board, or on the computer's QUESTS page. Anything you forget to collect is paid when the day or week ends. Daily quests can all be done alone; some weekly ones need a game.
@@ -53,7 +53,7 @@ All four give a warning first. They are in every map in regular play, on the MON
 When you ARE one of them, A (or both fists together) uses the tool.
 - **Sandbox** (1+, private or offline): Y opens the menu with a BUILD page. Trigger places a shape, B removes the one you point at. 120 shapes at most; they are not saved. FURNITURE has sofas, lamps, trees and more. With nothing chosen, squeeze a shape or a piece of furniture to carry it, and let go while moving to throw it. WORLD changes the light, mist and gravity for everybody, and adds up to five monsters in the area you are standing in.
 
-Monsters (shop, MONSTER tab): The Monster leaps with A, The Blind One sees only noise but kills with one touch, The Reaper has a scythe arm and vanishes for 6 seconds with A. The Scarecrow is fast but cannot move while a bird looks at it, and The Rotten One hops with A. The Matron charges with A, and The Drowned One's light shows him every bird for 4 seconds with A. Duck for real to squeeze into low places. With bare hands, hold both fists together instead of pressing A or X.
+Monsters (shop, MONSTER tab): The Monster leaps with A, The Blind One sees only noise but kills with one touch, The Reaper has a scythe arm and vanishes for 6 seconds with A. The Scarecrow is fast but cannot move while a bird looks at it, and The Rotten One hops with A. The Mummy smells every bird for a few seconds with A, The Doll leaps and The Yeti charges. The Matron charges with A, and The Drowned One's light shows him every bird for 4 seconds with A. Duck for real to squeeze into low places. With bare hands, hold both fists together instead of pressing A or X.
 
 If the host leaves, the match ends. The host's headset is the referee, so a cheating host could cheat.
 
@@ -67,9 +67,12 @@ If the host leaves, the match ends. The host's headset is the referee, so a chea
 | The Rotten One | It hops. Move while it gathers itself |
 | The Matron | She only sees you move. Freeze, and stay quiet |
 | The Drowned One | He is slow, but he hardly ever gives up. Keep moving |
+| The Mummy | It smells you every few seconds, even if you are silent. Keep moving, or get in a den |
+| The Doll | She stands still while everybody stands still. Do not wait too long, she cheats |
+| The Yeti | He roars, then charges in a straight line. Step aside near a wall and he knocks himself out |
 | The Mimic | It copies a bird. It drops the act within seconds of being alone with you, so stay with friends |
 
-**Dens:** six hiding places in every map (wardrobes, lockers, crates, booths, hollow stumps and rocks), closed by a curtain. Get in while it cannot see you and stay quiet. If it saw you go in, or hears you, it drags you out.
+**Dens:** six to eight hiding places in every map (wardrobes, lockers, crates, booths, hollow stumps and rocks), closed by a curtain. Get in while it cannot see you and stay quiet. If it saw you go in, or hears you, it drags you out.
 
 ## Voice chat
 Your microphone is off until you turn it on at the computer (VOICE page). NEARBY reaches about 20 metres; WHOLE ROOM reaches everyone. Speech travels through the game server like everything else, so it works on any network the game works on. It is squeezed to about 8 KB a second, sent only while you are talking, sent only to players who are near enough to hear it, and never recorded. In a private room you hear friends even if your own microphone is off. In a public room you hear nobody until you turn your own voice on. During a match it is always NEARBY, except in meetings. Ghosts are heard only by ghosts. On the PLAYERS page, a number mutes that player; press it again to hide them completely, and again to go back to normal. Click either thumbstick to mute yourself at any moment.
@@ -140,12 +143,15 @@ Turn on LEFT HANDED on the CONTROLS page. The stick, the buttons and the menu ha
 | `plants.js`, `furnish.js`, `map-dress.js` | Grass, leaves and ivy; furniture; and where it all goes |
 | `kinds.js`, `roam.js` | How each monster behaves, and drawing the ones that are not the original |
 | `map-dens.js` | Hiding places |
+| `map-museum.js`, `map-peak.js` | The Museum and the Peak |
+| `shapes-more.js` | Models for the Mummy, the Doll and the Yeti |
+| `trails.js` | Effects that float around birds, and the snow on the Peak |
 | `podium.js`, `toys.js`, `quests.js` | The lobby's podiums, toys and daily quests |
 | `worker.js` | Builds areas in the background while you play |
 | `net.js`, `players.js`, `puppets.js` | Online rooms, other players, shared monsters |
 | `owner.js`, `grip.js`, `gore.js`, `photos.js` | Owner page, grabbing rules, gore, surface photos |
 | `haunt.js`, `tricks.js` | Soundboard and ghost menu, and the checks on what they send |
-| `save.js`, `items.js`, `cosmetics.js` | Saving, the shop's stock, cosmetic shapes |
+| `save.js`, `items.js`, `cosmetics.js`, `cosmetics-more.js` | Saving, the shop's stock, cosmetic shapes |
 | `shapes-tools.js`, `specials.js`, `hazards.js` | The four monsters with tools: their models, when they use them, and what it does to you |
 | `party.js` | Infection, Hot Pear and Pear Rush |
 | `match.js`, `modes.js`, `hud.js` | The referee, what each headset does with it, and words in view |
