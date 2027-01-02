@@ -7,6 +7,7 @@ import { BUILD } from './build.js';
 import { finish, steel, HunterBody } from './hunterbody.js';
 import { blindParts, JAW, CHEEK, THROAT } from './blind.js';
 import { scareParts, rottenParts, SCARE_JAW, ROTTEN_JAW } from './shapes-new.js';
+import { matronParts, drownedParts, MATRON_JAW, DROWNED_JAW } from './shapes-deep.js';
 
 const H = Math.hypot, INK = [0.3, 0.02, 0.025], RED = [0.2, 0.05, 0.05], PALE = [0.36, 0.25, 0.22], DARK = [0.03, 0.008, 0.01], BONE = [0.5, 0.46, 0.38], ROBE = [0.075, 0.075, 0.085], FADED = [0.19, 0.185, 0.2];
 export { BUILD } from './build.js';
@@ -43,7 +44,7 @@ function reaperScythe() { // replaces the right hand: bone fused to an old haft,
 
 const dress = (m, skin, shine) => { m.kind.fill(shine * 0.45); m.skin.fill(skin); return m; };
 /** The raw shapes of a monster. worker.js makes these in the background, so that meeting one never freezes your view. */
-export const rawParts = form => (form === 'blind' ? blindParts() : form === 'scare' ? scareParts() : form === 'rotten' ? rottenParts() : { ...reaperHood(), torso: dress(reaperRobe(), 9, 0.05), upper: rod(0.6, 0.021, 0.036, boneRod), fore: rod(0.6, 0.019, 0.034, boneRod), left: clawHand(5, 0.3, boneRod), right: reaperScythe() });
+export const rawParts = form => (form === 'blind' ? blindParts() : form === 'scare' ? scareParts() : form === 'rotten' ? rottenParts() : form === 'matron' ? matronParts() : form === 'drowned' ? drownedParts() : { ...reaperHood(), torso: dress(reaperRobe(), 9, 0.05), upper: rod(0.6, 0.021, 0.036, boneRod), fore: rod(0.6, 0.019, 0.034, boneRod), left: clawHand(5, 0.3, boneRod), right: reaperScythe() });
 const store = {}, parts = form => store[form] || (store[form] = Object.fromEntries(Object.entries(rawParts(form)).map(([k, m]) => [k, toGeometry(m)])));
 export const giveParts = (form, meshes) => { if (!store[form]) store[form] = Object.fromEntries(Object.entries(meshes).map(([k, m]) => [k, toGeometry(m)])); };
 export const bodyReady = form => form === 'hunter' || !!store[form];
@@ -53,6 +54,8 @@ const FRAME = {
   reaper: { hinge: HINGE, rest: 0.03, wide: 0.42, L: 0.6, G: 0.6, down: 0.24, back: 0.13, hang: 1, shoulder: [0.19, -0.04], wrist: 0.12, restless: 0 },
   scare: { hinge: SCARE_JAW, rest: 0.03, wide: 0.75, L: 0.6, G: 0.6, down: 0.31, back: 0.1, hang: 0.3, shoulder: [0.27, 0], wrist: 0.06, restless: 0.05 },
   rotten: { hinge: ROTTEN_JAW, rest: 0.05, wide: 0.5, L: 0.5, G: 0.5, down: 0.66, back: 0.1, hang: 0.3, shoulder: [0.42, 0.36], wrist: 0.04, restless: 0.03 },
+  matron: { hinge: MATRON_JAW, rest: 0.03, wide: 0.6, L: 0.6, G: 0.6, down: 0.27, back: 0.09, hang: 0.7, shoulder: [0.19, -0.05], wrist: 0.08, restless: 0.14 },
+  drowned: { hinge: DROWNED_JAW, rest: 0.06, wide: 0.5, L: 0.56, G: 0.56, down: 0.28, back: 0.14, hang: 0.35, shoulder: [0.29, -0.08], wrist: 0.07, restless: 0.04 },
 };
 
 /** A player-driven monster. Everything follows your real head and hands. */
@@ -73,7 +76,7 @@ class Beast {
     if (this.neck) this.span(this.neck, a.set(0, 0.05, 0.05).applyQuaternion(this.torso.quaternion).add(this.torso.position), b.set(0, -0.07, 0.075).applyQuaternion(this.head.quaternion).add(this.head.position), THROAT, sh.set(s, 0.3, k));
     this.arms.forEach((arm, i) => {
       const h = pose.hands[i], show = h.visible, side = arm.side; for (const p of [arm.upper, arm.fore, arm.end]) p.visible = show; if (!show) return; sh.set(side * F.shoulder[0], F.shoulder[1], 0).applyQuaternion(this.torso.quaternion).add(this.torso.position);
-      const scythe = side > 0 && this.form === 'reaper'; a.set(0, 0, scythe ? 0.0 : F.wrist).applyQuaternion(h.quat).add(b.set(...h.pos)); this.bend(arm.upper, arm.fore, sh, a, pole.set(side * k + s * 0.5, -0.15, -side * s + k * 0.5), this.L, this.L);
+      const scythe = side > 0 && (this.form === 'reaper' || this.form === 'matron' || this.form === 'drowned'); a.set(0, 0, scythe ? 0.0 : F.wrist).applyQuaternion(h.quat).add(b.set(...h.pos)); this.bend(arm.upper, arm.fore, sh, a, pole.set(side * k + s * 0.5, -0.15, -side * s + k * 0.5), this.L, this.L);
       arm.end.position.copy(a); arm.end.quaternion.copy(h.quat); if (!scythe) arm.end.quaternion.multiply(this.q.setFromAxisAngle(c.set(1, 0, 0), -h.grip * 0.7)); arm.end.scale.set(scythe ? 1 : side, 1, 1);
     });
     if (this.pole) { const low = ground ? ground(hp[0], hp[1] - 0.4, hp[2]) : hp[1] - BUILD[this.form].eye; a.set(0, -0.6, 0).applyQuaternion(this.torso.quaternion).add(this.torso.position); b.set(a.x, Math.min(low - 0.03, a.y - 0.05), a.z); this.span(this.pole, a, b, 1, sh.set(s, 0, k)); } // one wooden leg, as long as it needs to be
@@ -103,8 +106,10 @@ class Crawler {
   remove() { this.group.parent && this.group.parent.remove(this.group); }
 }
 export const makeBeast = (scene, form) => (form === 'hunter' ? new Crawler(scene) : new Beast(scene, form));
+/** What replaces a right hand, as points along it: a syringe and a boat hook. */
+const LONG_HAND = { matron: [[0, -0.15], [0, -0.4], [0, -0.65]], drowned: [[0, -0.15], [0, -0.38], [-0.2, -0.45]] };
 /** Where each form can hurt: points and radii in the world, from its real hands and head. */
 export function reachOf(form, pose) {
-  const out = [], f = new THREE.Vector3(); pose.hands.forEach((h, i) => { if (!h.visible) return; if (form === 'reaper' && i === 1) { for (const [y, z] of [[0, -0.35], [0, -0.55], [-0.1, -0.78], [-0.3, -0.9], [-0.5, -0.9]]) { f.set(0, y, z).applyQuaternion(h.quat); out.push([h.pos[0] + f.x, h.pos[1] + f.y, h.pos[2] + f.z, 0.16]); } return; } f.set(0, 0, -0.1).applyQuaternion(h.quat); out.push([h.pos[0] + f.x, h.pos[1] + f.y, h.pos[2] + f.z, 0.2]); });
+  const out = [], f = new THREE.Vector3(); pose.hands.forEach((h, i) => { if (!h.visible) return; if (form === 'reaper' && i === 1) { for (const [y, z] of [[0, -0.35], [0, -0.55], [-0.1, -0.78], [-0.3, -0.9], [-0.5, -0.9]]) { f.set(0, y, z).applyQuaternion(h.quat); out.push([h.pos[0] + f.x, h.pos[1] + f.y, h.pos[2] + f.z, 0.16]); } return; } if (i === 1 && LONG_HAND[form]) { for (const [y, z] of LONG_HAND[form]) { f.set(0, y, z).applyQuaternion(h.quat); out.push([h.pos[0] + f.x, h.pos[1] + f.y, h.pos[2] + f.z, 0.17]); } return; } f.set(0, 0, -0.1).applyQuaternion(h.quat); out.push([h.pos[0] + f.x, h.pos[1] + f.y, h.pos[2] + f.z, 0.2]); });
   if (form === 'blind') { const p = pose.head; for (const d of [0, 0.35, 0.7, 1.05]) out.push([p[0], p[1] - d, p[2], 0.34]); } return out; // the Blind One kills with any part of itself
 }

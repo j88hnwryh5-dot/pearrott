@@ -2,6 +2,7 @@
 import { sculpt, paint, bakeVertex, merge, lathe, place } from './sculpt.js';
 import { MAP, worldDistance, MOON, LANTERN_COLOR } from './level.js';
 import { noise } from './math.js';
+import { growAll } from './plants.js';
 
 const breathe = () => new Promise(r => setTimeout(r, 0)); // lets the loading bar redraw
 
@@ -20,7 +21,7 @@ async function bake(mesh, progress) {
   const count = mesh.pos.length / 3; mesh.bake = new Float32Array(count * 4); mesh.lit = new Float32Array(count * 3); let last = performance.now();
   for (let i = 0; i < count; i++) {
     bakeVertex(mesh, i, worldDistance, moon, MAP.lanterns, LANTERN_COLOR);
-    if (mesh.kind && mesh.kind[i] > 6.5) mesh.bake.set([1.5, 1.5, 1.5, 0], i * 4); // crystals and glowing fungus
+    if (mesh.kind && mesh.kind[i] > 6.5 && mesh.kind[i] < 7.5) mesh.bake.set([1.5, 1.5, 1.5, 0], i * 4); // crystals and glowing fungus
     if ((i & 255) === 0 && performance.now() - last > 40) { progress(i / count); await breathe(); last = performance.now(); }
   }
   return mesh;
@@ -38,25 +39,16 @@ function tiles(mesh, size) {
     const map = new Map(), order = [], idx = new Uint32Array(list.length);
     list.forEach((v, i) => { if (!map.has(v)) { map.set(v, order.length); order.push(v); } idx[i] = map.get(v); });
     const out = { idx };
-    for (const [key, n] of [['pos', 3], ['nor', 3], ['col', 3], ['bake', 4], ['lit', 3], ['kind', 1], ['skin', 1]]) { out[key] = new Float32Array(order.length * n); order.forEach((v, i) => { for (let a = 0; a < n; a++) out[key][i * n + a] = mesh[key][v * n + a]; }); }
+    for (const [key, n] of [['pos', 3], ['nor', 3], ['col', 3], ['bake', 4], ['lit', 3], ['kind', 1], ['skin', 1]]) { if (!mesh[key]) continue; out[key] = new Float32Array(order.length * n); order.forEach((v, i) => { for (let a = 0; a < n; a++) out[key][i * n + a] = mesh[key][v * n + a]; }); }
     return out;
   });
 }
 
-function makeGrass() {
-  const pos = [], nor = [], idx = [], tone = [];
-  for (const [x, y, z, size, turn, shade] of MAP.grassSpots()) for (let b = 0; b < 6; b++) {
-    const a = turn + b * 1.05 + shade, c = Math.cos(a), s = Math.sin(a), h = size * (0.7 + ((b * 37) % 10) / 18), w = 0.009 + size * 0.03, lean = h * (0.35 + (b % 3) * 0.22), base = pos.length / 3;
-    const bx = x + c * 0.03, bz = z + s * 0.03;
-    for (const [t, side] of [[0, -1], [0, 1], [0.55, -0.75], [0.55, 0.75], [1, 0]]) {
-      pos.push(bx + c * lean * t * t - s * w * side, y + h * t, bz + s * lean * t * t + c * w * side);
-      nor.push(c * 0.35, 0.93, s * 0.35); tone.push(t, shade);
-    }
-    idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2, base + 2, base + 3, base + 4);
-  }
-  const mesh = { pos: new Float32Array(pos), nor: new Float32Array(nor), idx: new Uint32Array(idx) }; let i = 0;
-  mesh.kind = new Float32Array(pos.length / 3); for (let v = 0; v < mesh.kind.length; v++) mesh.kind[v] = tone[v * 2]; // 0 at the root, 1 at the tip: how much the wind moves it
-  return paint(mesh, () => { const t = tone[i++], s = tone[i++], k = 0.45 + t * 0.75; return [(0.27 + s * 0.16) * k, (0.4 + s * 0.06) * k, 0.17 * k]; });
+/** Lights every clump once, at its middle, and gives all of it the same light. */
+async function bakeClumps(mesh, progress) {
+  const count = mesh.pos.length / 3; mesh.bake = new Float32Array(count * 4); mesh.lit = new Float32Array(count * 3); const spot = { pos: new Float32Array(3), nor: new Float32Array([0, 1, 0]), col: new Float32Array(3), bake: new Float32Array(4), lit: new Float32Array(3) }; let last = performance.now();
+  for (let c = 0; c < mesh.clumps.length; c++) { const [from, to, at] = mesh.clumps[c], n = at[3]; spot.pos.set(n ? [at[0] + n[0] * 0.15, at[1], at[2] + n[2] * 0.15] : at.slice(0, 3)); spot.nor.set(n || [0, 1, 0]); spot.col.fill(1); bakeVertex(spot, 0, worldDistance, moon, MAP.lanterns, LANTERN_COLOR); for (let v = from; v < to; v++) { mesh.bake.set(spot.bake, v * 4); for (let a = 0; a < 3; a++) mesh.col[v * 3 + a] *= spot.col[0]; } if ((c & 63) === 0 && performance.now() - last > 40) { progress(c / mesh.clumps.length); await breathe(); last = performance.now(); } }
+  delete mesh.clumps; return mesh;
 }
 
 /** Pear-shaped glowing glass in a dark metal cage. */
@@ -89,11 +81,11 @@ export async function buildScenery(cell, progress = () => {}, moonlight = MOON) 
   moon = moonlight; await breathe(); const parts = [], carve = MAP.sculpt, plain = m => { m.kind = new Float32Array(m.pos.length / 3).fill((MAP.wet || 0.18) * 0.45); m.skin = new Float32Array(m.pos.length / 3).fill(20); return m; };
   if (carve) parts.push(plain(paint(trim(sculpt(carve.field || MAP.kit.base, carve, carve.cell || cell), carve.keep), carve.color)));
   for (const [field, box, size] of MAP.fine || []) parts.push(plain(paint(sculpt(field, box, size), carve.color)));
-  if (MAP.kit) parts.push(MAP.kit.mesh(MAP.extras));
+  const pieces = MAP.kit || MAP.parts; if (pieces) parts.push(pieces.mesh(MAP.extras));
   const world = merge(parts); progress(0.2); await breathe();
   await bake(world, p => progress(0.2 + p * 0.65));
-  const grass = MAP.grassSpots ? makeGrass() : null; if (grass) await bake(grass, p => progress(0.85 + p * 0.12));
-  return { tiles: tiles(world, 7), grass, lanterns: merge(MAP.lanterns.filter(l => !l.hidden).map(l => (l.flame ? makeFlame : makeLantern)(l.p))) };
+  const plants = [...(MAP.grassSpots ? MAP.grassSpots().map(p => ['grass', ...p]) : []), ...((pieces && pieces.greens) || [])], green = plants.length ? await bakeClumps(growAll(plants), p => progress(0.85 + p * 0.12)) : null;
+  const shown = MAP.lanterns.filter(l => !l.hidden); return { tiles: tiles(world, 7), grass: green ? tiles(green, 9) : [], lanterns: shown.length ? merge(shown.map(l => (l.flame ? makeFlame : makeLantern)(l.p))) : null };
 }
 
 /** Grey noise picture used for close-up surface grain. Returns RGBA bytes. */

@@ -9,7 +9,7 @@ import { figureParts } from './shapes-new.js';
 let world = null, store;
 /** Hands the area over without copying it. */
 function send(id, { made, nav }, saved) {
-  const keep = new Set(); for (const m of [...made.tiles, made.grass, made.lanterns]) if (m) for (const v of Object.values(m)) if (v && v.buffer) keep.add(v.buffer);
+  const keep = new Set(); for (const m of [...made.tiles, ...made.grass, made.lanterns]) if (m) for (const v of Object.values(m)) if (v && v.buffer) keep.add(v.buffer);
   postMessage({ id, made, nav, saved }, [...keep]);
 }
 onmessage = async ({ data: { id, cell, version, done } }) => {

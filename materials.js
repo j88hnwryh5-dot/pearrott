@@ -27,14 +27,25 @@ export function inject(source, include, code) {
 /** Tiles, planks, bricks, canvas folds, wallpaper and metal plates, drawn from world position so they cost no textures. */
 const PATTERNS = `
 float seam(float v, float w) { float f = fwidth(v), d = abs(fract(v - 0.5) - 0.5); return mix(1.0, smoothstep(w - f, w + f, d), clamp(0.5 / (f * 6.0 + 0.001), 0.0, 1.0)); }
+float soft(float d) { float f = fwidth(d) + 0.004; return smoothstep(f, -f, d); }
+/* An old damask print: pointed petals in a frame of stems, repeated like bricks. */
+float damask(vec2 q) { vec2 c = q * vec2(2.0, 1.25); c.x += 0.5 * mod(floor(c.y), 2.0); vec2 f = fract(c) - 0.5; f.x = abs(f.x); float r = length(f * vec2(1.15, 0.9)), a = atan(f.x, f.y); float petal = 0.2 + 0.09 * cos(a * 4.0) + 0.05 * cos(a * 8.0 + 0.6), heart = length((f - vec2(0.0, 0.02)) * vec2(1.6, 1.0)) - 0.075;
+  float stem = abs(length(f - vec2(0.5, 0.0)) - 0.27 - 0.03 * sin(f.y * 25.0)) - 0.012, bud = length((f - vec2(0.5, 0.0)) * vec2(1.7, 1.0)) - 0.1; return clamp(soft(r - petal) - soft(abs(r - petal * 0.62) - 0.022) * 0.8 - soft(heart) * 0.5 + soft(stem) * 0.7 + soft(bud), 0.0, 1.0); }
+/* Panelled wood up to waist height: a bevelled field inside a frame. */
+float panels(vec2 q, float y) { vec2 c = vec2(fract(q.x * 1.55) - 0.5, (y - 0.55) / 0.645); vec2 d = abs(c) - vec2(0.36, 0.38); float e = max(d.x, d.y); return mix(1.0, 0.45, soft(abs(e) - 0.012)) * mix(0.9, 1.06, soft(e + 0.07)) * mix(0.55, 1.0, seam(q.x * 1.55, 0.008)); }
 float pattern(vec3 p, vec3 n, float kind, float g) {
-  if (kind < 0.5 || kind > 6.5) return 1.0; bool floorish = n.y > 0.6; vec2 q = floorish ? p.xz : vec2(n.x > n.z ? p.z : p.x, p.y);
+  if (kind < 0.5 || (kind > 6.5 && kind < 7.5)) return 1.0; bool floorish = n.y > 0.6; vec2 q = floorish ? p.xz : vec2(n.x > n.z ? p.z : p.x, p.y);
   if (kind < 1.5) { vec2 t = q * 2.2; vec2 c = floor(t); return mix(0.4, 1.0, seam(t.x, 0.025) * seam(t.y, 0.025)) * (mod(c.x + c.y, 2.0) < 0.5 ? 0.5 : 1.0); }
   if (kind < 2.5) { float a = floorish ? q.x : q.y; float row = floor(a * 5.5); float tone = fract(sin(row * 12.9) * 43758.5); return mix(0.4, 1.0, seam(a * 5.5, 0.04)) * (0.72 + tone * 0.45) * mix(0.75, 1.0, seam((floorish ? q.y : q.x) * 0.45 + tone, 0.008)); }
   if (kind < 3.5) { float row = floor(q.y * 9.0); return mix(0.5, 1.0, seam(q.y * 9.0, 0.06) * seam(q.x * 3.6 + mod(row, 2.0) * 0.5, 0.03)) * (0.8 + 0.35 * fract(sin(row * 7.1 + floor(q.x * 3.6 + mod(row, 2.0) * 0.5) * 3.7) * 9731.0)); }
-  if (kind < 4.5) return 0.82 + 0.2 * sin(q.x * 11.0 + g * 3.0);
-  if (kind < 5.5) { if (p.y - floor(p.y / 3.4) * 3.4 < 0.95) return 0.55 * mix(0.5, 1.0, seam(q.x * 1.6, 0.03)); float s = fract(q.x * 3.2); float motif = smoothstep(0.24, 0.16, length(vec2(s - 0.5, fract(q.y * 2.4 + floor(q.x * 3.2) * 0.5) - 0.5))); return (s < 0.5 ? 0.92 : 1.06) + motif * 0.55; }
-  vec2 m = q * 1.1; vec2 r = abs(fract(m) - 0.5); return mix(0.45, 1.0, seam(m.x, 0.012) * seam(m.y, 0.012)) * (1.0 + 0.35 * smoothstep(0.02, 0.01, length(r - 0.44)));
+  if (kind < 4.5) { float w = q.x * 8.0 + sin(q.x * 2.3 + 1.0) * 1.8 + sin(p.y * 0.7) * 0.5, f = 0.5 + 0.5 * sin(w); return (0.52 + 0.55 * sqrt(f)) * (0.86 + 0.18 * smoothstep(-0.1, 0.9, p.y)) * (1.0 - 0.3 * smoothstep(0.55, 0.75, g) * smoothstep(1.4, 0.1, p.y)); } /* cloth hanging in folds, grubby near the ground */
+  if (kind < 5.5) { float y = p.y - floor(p.y / 3.4) * 3.4; if (y < 0.95) return panels(q, y); return 0.9 + damask(q) * 0.42; }
+  if (kind < 6.5) { vec2 m = q * 1.1; vec2 r = abs(fract(m) - 0.5); return mix(0.45, 1.0, seam(m.x, 0.012) * seam(m.y, 0.012)) * (1.0 + 0.35 * smoothstep(0.02, 0.01, length(r - 0.44))); }
+  if (kind < 8.5) { vec2 t = q * 6.4; vec2 c = floor(t); float odd = fract(sin(dot(c, vec2(12.9, 78.2))) * 43758.5); return mix(0.42, 1.0, seam(t.x, 0.045) * seam(t.y, 0.045)) * (0.9 + odd * 0.14) * (odd > 0.985 ? 0.35 : 1.0); } /* glazed wall tiles, a few of them gone */
+  if (kind < 9.5) { float row = floor(q.y * 2.6), x = q.x * (1.25 + 0.3 * fract(sin(row * 3.7) * 91.3)) + fract(sin(row * 7.3) * 53.1); float odd = fract(sin(floor(x) * 5.3 + row * 9.1) * 9731.0); return mix(0.34, 1.0, seam(q.y * 2.6, 0.03) * seam(x, 0.018)) * (0.78 + odd * 0.34); } /* big dressed blocks */
+  if (kind < 10.5) { float a = texture2D(grainMap, vec2(q.x * 0.3, q.y * 4.2)).r, b = texture2D(grainMap, vec2(q.x * 0.9 + 0.4, q.y * 9.0)).r; return 0.35 + a * 0.75 + b * 0.55; } /* straw */
+  if (kind < 11.5) { float row = floor(q.y * 5.0), x = q.x * 4.0 + mod(row, 2.0) * 0.5 + fract(sin(row * 4.1) * 7.3) * 0.2; float odd = fract(sin(floor(x) * 5.3 + row * 9.1) * 9731.0), down = fract(q.y * 5.0); return (0.45 + 0.55 * smoothstep(0.0, 0.3, 1.0 - down) + 0.1) * mix(0.5, 1.0, seam(x, 0.03)) * (0.75 + odd * 0.4); } /* overlapping shingles */
+  vec2 m = q * 1.62; return mix(0.5, 1.0, seam(m.x, 0.02) * seam(m.y, 0.02)) * (0.93 + 0.12 * g); /* hung ceiling tiles */
 }`;
 
 /** Brightness of every lantern in the orchard, 0..1. They dim when the hunter is near. */
@@ -89,9 +100,9 @@ export function worldMaterial({ grain = true, doubleSided = false, light = lante
     if (grain) {
       s.fragmentShader = inject(s.fragmentShader, 'color_fragment', `
       vec3 faceN = normalize(vFace), gw = grainWeights(faceN); float sort = floor(vKind + 0.02), gloss = clamp((vKind - sort) / 0.45, 0.0, 1.0), eyeDist = length(vEye);
-      vec3 gx = texture2D(grainMap, vSpot.zy * 0.45).rgb, gy = texture2D(grainMap, vSpot.xz * 0.45).rgb, gz = texture2D(grainMap, vSpot.xy * 0.45).rgb; float grain = gx.r * gw.x + gy.r * gw.y + gz.r * gw.z, tone = 1.0; vec3 bumped = faceN; float layer = floor(vSkin + 0.5), puddle = 0.0; bool real = photoOn > 0.5 && layer > 0.5;
-      if (!real || (sort > 0.5 && sort < 1.5) || (sort > 4.5 && sort < 5.5)) tone = pattern(vSpot, abs(faceN), sort, grain);
-      if (real) { vec4 shot; if (layer > 19.5) { float green = smoothstep(1.12, 1.42, vColor.g / max(vColor.r, 0.001)); vec4 under = photo(vSpot, gw, layer > 20.5 ? 12.0 : 4.0); shot = green > 0.02 ? mix(under, photo(vSpot, gw, 6.0), green) : under; } else shot = photo(vSpot, gw, layer);
+      vec3 gx = texture2D(grainMap, vSpot.zy * 0.45).rgb, gy = texture2D(grainMap, vSpot.xz * 0.45).rgb, gz = texture2D(grainMap, vSpot.xy * 0.45).rgb; float grain = gx.r * gw.x + gy.r * gw.y + gz.r * gw.z, tone = 1.0; vec3 bumped = faceN; float layer = floor(vSkin + 0.5); bool dado = sort > 4.5 && sort < 5.5 && mod(vSpot.y, 3.4) < 0.95; if (dado) { layer = 3.0; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.026, 0.017) * dot(diffuseColor.rgb, vec3(1.0)) * 12.0, 0.85); } float puddle = 0.0; bool real = photoOn > 0.5 && layer > 0.5;
+      if (!real || (sort > 0.5 && sort < 1.5) || (sort > 3.5 && sort < 5.5) || sort > 7.5) tone = pattern(vSpot, abs(faceN), sort, grain);
+      if (real) { vec4 shot; if (layer > 19.5) { float green = smoothstep(0.98, 1.3, vColor.g / max(vColor.r, 0.001)); vec4 under = photo(vSpot, gw, layer > 20.5 ? 6.0 : 4.0); under.rgb = mix(vec3(dot(under.rgb, vec3(0.34))), under.rgb, 0.35); if (green > 0.02) { vec4 lush = photo(vSpot, gw, 12.0); green = smoothstep(0.35, 0.65, green + (lush.a - under.a) * 0.5); shot = mix(under, lush, green); } else shot = under; } else shot = photo(vSpot, gw, layer);
         float far = smoothstep(6.0, 18.0, eyeDist); vec3 tint = mix(shot.rgb * 2.5, vec3(1.0), far * 0.35); diffuseColor.rgb *= layer > 10.5 && layer < 11.5 ? mix(vec3(1.0), tint, 0.8) : tint; puddle = layer > 19.5 ? smoothstep(0.56, 0.68, texture2D(grainMap, vSpot.xz * 0.055 + 0.31).r + (0.5 - shot.a) * 0.16) * smoothstep(0.9, 0.97, faceN.y) * (1.0 - smoothstep(1.12, 1.42, vColor.g / max(vColor.r, 0.001))) : 0.0; /* rain standing in the low places */ tone *= 0.35 + shot.a * 1.3; gloss *= clamp(0.5 + shot.a, 0.4, 1.25); diffuseColor.rgb /= max(0.35 + shot.a * 1.3, 0.3) * 0.5 + 0.5; }
       if (fineDetail > 0.5) {
         vec3 fine = texture2D(grainMap, (gw.y > 0.5 ? vSpot.xz : gw.x > gw.z ? vSpot.zy : vSpot.xy) * 2.3).rgb; float near = 1.0 - smoothstep(2.0, 9.0, eyeDist); diffuseColor.rgb *= 1.0 + (fine.r - 0.5) * 0.45 * near;
@@ -103,7 +114,7 @@ export function worldMaterial({ grain = true, doubleSided = false, light = lante
     }
     s.fragmentShader = inject(s.fragmentShader, 'lights_fragment_end', `
       reflectedLight.directDiffuse *= vBake.a;` + (grain ? `
-      if (fineDetail > 0.5 && vKind < 6.9) { vec3 toEye = vEye / max(eyeDist, 0.001); float metal = step(5.5, sort);
+      if (fineDetail > 0.5 && (vKind < 6.9 || vKind > 7.6)) { vec3 toEye = vEye / max(eyeDist, 0.001); float metal = step(5.5, sort) * step(sort, 6.5);
         reflectedLight.indirectDiffuse += lanternShade(diffuseColor.rgb, vBake.rgb * lanternLight, vLit, faceN, bumped, toEye, gloss, metal);
         /* the nearest lantern, mirrored in anything polished. Where no lantern light was baked, something is in the way. */
         vec3 toLamp = (viewMatrix * vec4(lampPos, 1.0)).xyz + vViewPosition; float lampFar = length(toLamp); vec3 away = normalize(vViewPosition); float lined = max(dot(normal, normalize(toLamp / lampFar + away)), 0.0), slant = pow(1.0 - max(dot(normal, away), 0.0), 3.0), open = smoothstep(0.015, 0.14, vBake.r);

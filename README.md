@@ -2,7 +2,7 @@
 
 An online VR horror game for Meta Quest 3S. No legs, no mercy.
 
-**Play:** open the GitHub Pages address in the Quest browser and pull the trigger anywhere on the page. You are in the lobby straight away. (Web browsers do not let a page start VR without one press.) The first visit builds the areas; after that they are kept on the headset and load much faster, until the game is updated. Seven areas lead off it: Mansion, Caves, Forest, Pizzeria, Carnival, Orchard and Circus.
+**Play:** open the GitHub Pages address in the Quest browser and pull the trigger anywhere on the page. You are in the lobby straight away. (Web browsers do not let a page start VR without one press.) The first visit builds the areas; after that they are kept on the headset and load much faster, until the game is updated. Seven areas lead off it by tunnel: Mansion, Caves, Forest, Pizzeria, Carnival, Orchard and Circus. The **lift** goes to two more: the Hospital and the Harbour. Walk in and touch a button. Each player rides by themselves, and not during a match.
 
 ## Controls
 - **Move:** push off the ground and walls with your hands. Slam both down to jump.
@@ -40,7 +40,7 @@ The room's host starts them at the podiums in the lobby, or on the computer's GA
 - **Imposter** (3+): one secret shapeshifter. X changes shape. Squeeze a body to report it, or press CALL A MEETING where you start (once each). A tie votes nobody out. Birds also win after 8 minutes.
 - **Sandbox** (1+, private or offline): Y opens the menu with a BUILD page. Trigger places a shape, B removes the one you point at. 120 shapes at most; they are not saved.
 
-Monsters (shop, MONSTER tab): The Monster leaps with A, The Blind One sees only noise but kills with one touch, The Reaper has a scythe arm and vanishes for 6 seconds with A. The Scarecrow is fast but cannot move while a bird looks at it, and The Rotten One hops with A. Duck for real to squeeze into low places. With bare hands, hold both fists together instead of pressing A or X.
+Monsters (shop, MONSTER tab): The Monster leaps with A, The Blind One sees only noise but kills with one touch, The Reaper has a scythe arm and vanishes for 6 seconds with A. The Scarecrow is fast but cannot move while a bird looks at it, and The Rotten One hops with A. The Matron charges with A, and The Drowned One's light shows him every bird for 4 seconds with A. Duck for real to squeeze into low places. With bare hands, hold both fists together instead of pressing A or X.
 
 If the host leaves, the match ends. The host's headset is the referee, so a cheating host could cheat.
 
@@ -52,6 +52,8 @@ If the host leaves, the match ends. The host's headset is the referee, so a chea
 | The Reaper | It turns invisible. Listen for whispers |
 | The Scarecrow | It only moves when nobody is looking |
 | The Rotten One | It hops. Move while it gathers itself |
+| The Matron | She only sees you move. Freeze, and stay quiet |
+| The Drowned One | He is slow, but he hardly ever gives up. Keep moving |
 | The Mimic | It copies a bird |
 
 **Dens:** six hiding places in every map (wardrobes, lockers, crates, booths, hollow stumps and rocks), closed by a curtain. Get in while it cannot see you and stay quiet. If it saw you go in, or hears you, it drags you out.
@@ -95,7 +97,9 @@ GORE can be turned off on the computer's COMFORT page. Public servers only ever 
 | `settings.js` | Every number worth changing, including each difficulty |
 | `world.js` | The lobby, the tunnels, and where each area sits |
 | `level.js`, `map-*.js`, `mapkit.js`, `nav.js` | The areas, their building pieces, and where enemies can walk. `map-more.js` holds the far half of each map |
-| `blind.js`, `shapes-new.js` | Models for the Blind One, the Scarecrow, the Rotten One and the podium figures |
+| `blind.js`, `shapes-new.js`, `shapes-deep.js` | Models for the Blind One, the Scarecrow, the Rotten One, the podium figures, the Matron and the Drowned One |
+| `lift.js`, `liftcar.js`, `beam.js` | The lift's cabins, its doors and ride, and the lighthouse's light |
+| `plants.js`, `furnish.js`, `map-dress.js` | Grass, leaves and ivy; furniture; and where it all goes |
 | `kinds.js`, `roam.js` | How each monster behaves, and drawing the ones that are not the original |
 | `map-dens.js` | Hiding places |
 | `podium.js`, `toys.js`, `quests.js` | The lobby's podiums, toys and daily quests |

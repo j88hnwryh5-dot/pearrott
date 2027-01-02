@@ -9,7 +9,7 @@ export const QUESTS = [
   { id: 'meet', text: 'MEET 3 DIFFERENT MONSTERS', on: 'meet', n: 3, set: true, pay: 120, sort: 'brave' },
   { id: 'long', text: 'STAY ALIVE OUTSIDE FOR 5 MINUTES', on: 'outside', n: 300, pay: 100, sort: 'out' },
   { id: 'maps', text: 'VISIT 4 DIFFERENT MAPS', on: 'visit', n: 4, set: true, pay: 80, sort: 'out' },
-  ...[['mansion', 'THE MANSION'], ['caves', 'THE CAVES'], ['forest', 'THE FOREST'], ['pizzeria', 'THE PIZZERIA'], ['carnival', 'THE CARNIVAL'], ['orchard', 'THE ORCHARD'], ['circus', 'THE CIRCUS']].map(([z, name]) => ({ id: 'in-' + z, text: `LAST 2 MINUTES IN ${name}`, on: 'outside', where: z, n: 120, pay: 90, sort: 'out' })),
+  ...[['mansion', 'THE MANSION'], ['caves', 'THE CAVES'], ['forest', 'THE FOREST'], ['pizzeria', 'THE PIZZERIA'], ['carnival', 'THE CARNIVAL'], ['orchard', 'THE ORCHARD'], ['circus', 'THE CIRCUS'], ['hospital', 'THE HOSPITAL'], ['harbour', 'THE HARBOUR']].map(([z, name]) => ({ id: 'in-' + z, text: `LAST 2 MINUTES IN ${name}`, on: 'outside', where: z, n: 120, pay: 90, sort: 'out' })),
   { id: 'hoop', text: 'SCORE 5 PEARS IN THE LOBBY HOOP', on: 'hoop', n: 5, pay: 70, sort: 'fun' },
   { id: 'target', text: 'HIT 6 TARGETS IN THE LOBBY', on: 'target', n: 6, pay: 70, sort: 'fun' },
   { id: 'glide', text: 'GLIDE 150 METRES', on: 'glide', n: 150, pay: 80, sort: 'fun' },

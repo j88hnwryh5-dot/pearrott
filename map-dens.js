@@ -12,6 +12,8 @@ const PLACES = {
   forest: [[-10.75, 0.08, -6.75, 60, 'stump'], [-10.25, 0.03, -26.75, 0, 'stump'], [-0.25, 0.17, 3.25, 30, 'stump'], [-15, 1.15, -14.5, 330, 'stump'], [10.5, 0.04, 5.5, 30, 'stump'], [1.5, -0.09, -17, 90, 'stump']],
   orchard: [[-6.5, -0.14, 0, 240, 'stump'], [-7, -0.11, -18, 330, 'stump'], [5, 0, -1.5, 150, 'stump'], [-5, 0.17, -7, 330, 'stump'], [8.75, -0.05, -13.75, 210, 'stump'], [3.5, 0.12, -8.5, 300, 'stump']],
   caves: [[-11.5, 0.03, 5.5, 240, 'rock'], [6.5, 0.03, -24, 90, 'rock'], [-3, -0.1, -27.5, 210, 'rock'], [2.25, -0.02, 2.25, 0, 'rock'], [-7, -0.02, -9, 180, 'rock'], [11.75, 0.01, -7.75, 120, 'rock']],
+  hospital: [[-11.75, 0, -7.75, 270, 'locker'], [12.25, 0, 10.25, 90, 'wardrobe'], [10, 0, -23.25, 180, 'locker'], [-7.25, 0, 10.75, 0, 'wardrobe'], [5.5, 0, -6.75, 0, 'locker'], [-2.75, 0, 0.5, 90, 'locker']],
+  harbour: [[-2.75, 0.36, 6.5, 180, 'crate'], [2, 0.21, -26.75, 90, 'rock'], [-11.25, 0.02, -9.25, 210, 'booth'], [-10.25, -0.01, -25.5, 120, 'rock'], [-4, 0.16, -18.5, 90, 'booth'], [-11.25, 0.02, 0, 180, 'crate']],
 };
 
 /** Which den is this point inside? Returns its number, or -1. Uses the map's own coordinates. */
@@ -32,6 +34,6 @@ function den(k, x, y, z, yaw, style) {
 }
 /** Adds a map's dens to it, before anything has been measured. */
 export function addDens(m, places = PLACES[m.id] || []) {
-  m.dens = places.map(([x, y, z, deg]) => [x, y, z, rad(deg)]); if (!places.length) return m; let k = m.kit; if (!k) { k = m.kit = new MapKit(); const far = m.distance, hard = m.solid; m.distance = (x, y, z) => Math.min(far(x, y, z), k.distance(x, y, z)); m.solid = (x, y, z) => Math.min(hard(x, y, z), k.distance(x, y, z)); }
+  m.dens = places.map(([x, y, z, deg]) => [x, y, z, rad(deg)]); if (!places.length) return m; let k = m.kit || m.parts; if (!k) { k = m.kit = new MapKit(); const far = m.distance, hard = m.solid; m.distance = (x, y, z) => Math.min(far(x, y, z), k.distance(x, y, z)); m.solid = (x, y, z) => Math.min(hard(x, y, z), k.distance(x, y, z)); }
   for (const [x, y, z, deg, style] of places) den(k, x, y, z, rad(deg), style); k.cells.clear(); m.hides = [...m.hides, ...m.dens.map(([x, y, z, a]) => [x - Math.sin(a) * 1.05, y, z - Math.cos(a) * 1.05])]; return m; // monsters check the places in front of them
 }

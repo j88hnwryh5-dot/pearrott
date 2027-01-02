@@ -1,20 +1,21 @@
 // The lobby: a bright, warm round cabin where nothing ever hunts you. Everything here is soft, light and lit.
 import { MapKit } from './mapkit.js';
 import { makeRandom } from './math.js';
+import { LIFT, cabin } from './lift.js';
 
 /** Creamy light, much less orange than the lanterns out in the areas. */
 const SOFT = [1, 0.76, 0.48], rad = d => (d * Math.PI) / 180;
 /** One dial for how bright every soft lamp is. */
 const GLOW = 0.5;
 /** Where each corner is, in degrees round the room. They sit between the tunnels. */
-const FIRE = 80, BOOKS = 130, SOFA = 182, NEST = 237;
+const FIRE = 80, BOOKS = 130, SOFA = 182, NEST = 246;
 
 /** The game podiums. */
-export const PODIUMS = [{ mode: 'free', deg: 139, r: 3.75, ring: 'leaf' }, { mode: 'hunt', deg: 80, r: 3.6, ring: 'coral' }, { mode: 'imposter', deg: 287, r: 3.6, ring: 'sky' }, { mode: 'sandbox', deg: 228.5, r: 3.75, ring: 'butter' }], PODIUM = { top: 0.52, desk: 0.56, low: 0.37 };
+export const PODIUMS = [{ mode: 'free', deg: 139, r: 3.75, ring: 'leaf' }, { mode: 'hunt', deg: 80, r: 3.6, ring: 'coral' }, { mode: 'imposter', deg: 287, r: 3.6, ring: 'sky' }, { mode: 'sandbox', deg: 246, r: 3.6, ring: 'butter' }], PODIUM = { top: 0.52, desk: 0.56, low: 0.37 };
 /** The quest board, above the books. */
 export const QUEST_WALL = { deg: BOOKS, y: 2.12 };
 /** Where the toys are. toys.js makes the parts that move. */
-export const TOYS = { hoop: { deg: NEST + 7, out: 0.5, y: 1.72 }, tramp: { r: 0.78, h: 0.17 }, bag: { deg: BOOKS - 9, r: 5.3, high: 3.75, long: 2.95 }, targets: [[-0.95, 1.45, 0.16], [0.05, 1.85, 0.22], [1.0, 1.5, 0.16]].map(([side, y, slide]) => ({ deg: SOFA, r: 5.95, side, y, slide, drop: 1.5 })), trays: [[166, 4.15], [198, 4.15]] };
+export const TOYS = { hoop: { deg: 249, out: 0.5, y: 1.72 }, tramp: { r: 0.78, h: 0.17 }, bag: { deg: BOOKS - 9, r: 5.3, high: 3.75, long: 2.95 }, targets: [[-0.95, 1.45, 0.16], [0.05, 1.85, 0.22], [1.0, 1.5, 0.16]].map(([side, y, slide]) => ({ deg: SOFA, r: 5.95, side, y, slide, drop: 1.5 })), trays: [[166, 4.15], [198, 4.15]] };
 
 export function makeLobby(zones, { HUB: R, HALL, TALL, SPOTS, from }) {
   const k = new MapKit(), rnd = makeRandom(11);
@@ -23,14 +24,14 @@ export function makeLobby(zones, { HUB: R, HALL, TALL, SPOTS, from }) {
   const light = (p, power, cord = null, more = {}) => { k.lamp(p, power * GLOW, cord); Object.assign(k.lanterns[k.lanterns.length - 1], { color: SOFT, ...more }); };
   const shellAngle = deg => { const [x, z] = from(deg, 1); return Math.atan2(z, x); };
 
-  room(); zones.forEach(tunnel); mirror(); computer(); shop(); fireplace(); books(); sofa(); nest(); hoop(); trampoline(); PODIUMS.forEach(podium); lights();
+  room(); zones.forEach(tunnel); mirror(); computer(); shop(); fireplace(); books(); sofa(); lift(); nest(); hoop(); trampoline(); PODIUMS.forEach(podium); lights();
   for (const d of [41, 277, 299.5]) plant(at(d, R - 0.5, 0), 0.75);
   k.pears = TOYS.trays.flatMap(([d, r]) => { const [x, z] = from(d, r); k.disc([x, 0.06, z], 0.34, 0.12, { mat: 'honey' }); k.disc([x, 0.118, z], 0.27, 0.015, { mat: 'sage' }); return [0.4, 2, 3.5, 5].map(a => [x + Math.cos(a) * 0.15, z + Math.sin(a) * 0.15, 0.215]); }); /* two trays of pears to throw */ return k;
 
   function room() {
     k.disc([0, -0.1, 0], R + 0.5, 0.2, { mat: 'oak' });
     [[2.9, 'oat'], [2.74, 'coral'], [2.2, 'oat'], [2.08, 'sage'], [1.05, 'oat'], [0.93, 'butter']].forEach(([r, mat], i) => k.disc([0, 0.006 + i * 0.006, 0], r, 0.02, { mat, ghost: true })); // the big round rug
-    const gaps = [...zones.map(q => [shellAngle(q.turn), HALL * 2, TALL]), [shellAngle(SPOTS.mirror), 1.7, 2.05]], ring = (r, lo, hi, t, mat) => k.shell([0, 0, 0], [[r, lo], [r, hi]], t, { mat, sides: 42, gaps, ghost: true });
+    const gaps = [...zones.map(q => [shellAngle(q.turn), HALL * 2, TALL]), [shellAngle(SPOTS.mirror), 1.7, 2.05], [shellAngle(LIFT.deg), LIFT.half * 2 + 0.5, LIFT.tall + 0.1]], ring = (r, lo, hi, t, mat) => k.shell([0, 0, 0], [[r, lo], [r, hi]], t, { mat, sides: 42, gaps, ghost: true });
     k.shell([0, 0, 0], [[R + 0.1, -0.2], [R + 0.1, 3.3], [R - 0.5, 4]], 0.14, { mat: 'limewash', sides: 42, gaps }); ring(R + 0.08, 0, 0.86, 0.14, 'honey'); ring(R + 0.04, 0.88, 0.94, 0.14, 'oat'); // pale walls, wooden panels below
     k.shell([0, 0, 0], [[R + 0.2, 3.7], [0.05, 5.5]], 0.1, { mat: 'honey', sides: 28 });
     for (let i = 0; i < 14; i++) { const a = (i / 14) * 6.28319; k.bar([Math.cos(a) * (R - 0.1), 3.6, Math.sin(a) * (R - 0.1)], [Math.cos(a) * 0.3, 5.25, Math.sin(a) * 0.3], 0.1, 0.07, { mat: 'oak', sides: 7 }); }
@@ -77,11 +78,10 @@ export function makeLobby(zones, { HUB: R, HALL, TALL, SPOTS, from }) {
     for (const [a, mat] of [[0.4, 'butter'], [3.1, 'coral']]) k.turned([t[0] + Math.cos(a) * 0.25, 0.33, t[2] + Math.sin(a) * 0.25], [[0.035, 0], [0.045, 0.02], [0.045, 0.1]], { mat, sharp: true, ghost: true });
     window_(S, 1.95); for (const s of [-1.55, 1.55]) plant(at(S, R - 0.5, 0, s), 0.95);
   }
-  /** A heap of bean bags under a glowing window. */
-  function nest() {
-    const N = NEST; k.disc(at(N, 5.7, 0.008), 1.3, 0.02, { mat: 'sage', ghost: true }); k.disc(at(N, 5.7, 0.014), 1.17, 0.02, { mat: 'oat', ghost: true }); for (const [r, s, mat, q] of [[6.3, -0.8, 'coral', 0.55], [6.35, 0.45, 'butter', 0.6], [5.45, -0.15, 'sky', 0.48]]) pouf(at(N, r, 0, s), mat, q);
-    plant(at(N, R - 0.5, 0, 1.4), 1.05); plant(at(N, R - 0.45, 0, -1.55), 0.7);
-  }
+  /** The lift, in a wooden surround. */
+  function lift() { const [x, z] = from(LIFT.deg, R); cabin(k, x, z, LIFT.deg); for (const s of [-1, 1]) face(LIFT.deg, R - 0.1, 1.3, [0.2, 2.6, 0.24], { side: s * 1.03, mat: 'honey', round: 0.03 }); face(LIFT.deg, R - 0.12, 2.68, [2.5, 0.52, 0.26], { mat: 'honey', round: 0.04 }); k.disc(at(LIFT.deg, R - 0.9, 0.008), 0.7, 0.02, { mat: 'coral', ghost: true }); k.disc(at(LIFT.deg, R - 0.9, 0.014), 0.58, 0.02, { mat: 'oat', ghost: true }); }
+  /** Bean bags by the sofa. */
+  function nest() { for (const [d, r, mat, q] of [[197, 4.9, 'coral', 0.5], [168, 5.0, 'butter', 0.52]]) pouf(at(d, r, 0), mat, q); plant(at(NEST + 9, R - 0.42, 0), 0.7); }
   function hoop() {
     const { deg, out, y } = TOYS.hoop, c = at(deg, R - out, y), r = 0.2; face(deg, R - 0.13, y + 0.2, [0.95, 0.72, 0.06], { mat: 'oat', round: 0.02 }); face(deg, R - 0.165, y + 0.13, [0.42, 0.03, 0.02], { mat: 'coral', ghost: true }); for (const s of [-1, 1]) face(deg, R - 0.165, y + 0.0 + 0.0, [0.03, 0.26, 0.02], { side: s * 0.2, mat: 'coral', ghost: true });
     k.sweep(Array.from({ length: 13 }, (_, i) => [c[0] + Math.cos(i * 0.5236) * r, y, c[2] + Math.sin(i * 0.5236) * r]), Array(13).fill(0.013), { mat: 'coral', ghost: true, per: 2, sides: 7 }); k.bar(at(deg, R - 0.16, y), at(deg, R - out + r, y), 0.018, 0.018, { mat: 'coral', ghost: true });

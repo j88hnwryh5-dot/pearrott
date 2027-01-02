@@ -33,7 +33,7 @@
 </a-scene>
 <script type="module">
   // Ask for the newest copy of every file first, so a headset never mixes old files with new ones.
-  const files = 'avatar beasts bird blind blocks board build computer cosmetics extras fade flight game gore grip haunt hunter hud hunterbody kinds input items level lobby locomotion main map-fair map-indoor map-dens map-more map-orchard map-wild mapkit match materials math mimic mimicbody modes modmenu mods nav net owner pears photos players podium puppets quests relay roam save scenery sculpt settings shapes-new sky sound store toys tricks voice worker world'.split(' '), status = document.getElementById('status');
+  const files = 'avatar beam beasts bird blind blocks board build computer cosmetics extras fade flight furnish game gore grip haunt hunter hud hunterbody kinds input items level lift liftcar lobby locomotion main map-fair map-harbour map-hospital map-indoor map-dens map-dress map-more map-orchard map-wild mapkit match materials math mimic mimicbody modes modmenu mods nav net owner pears photos plants players podium puppets quests relay roam save scenery sculpt settings shapes-deep shapes-new sky sound store toys tricks voice worker world'.split(' '), status = document.getElementById('status');
   document.querySelector('#credit a').addEventListener('click', e => e.stopPropagation());
   const got = await Promise.all(files.map(f => fetch(`./${f}.js`, { cache: 'no-cache' }).then(r => r.ok ? r.text() : null, () => null))), lost = files.filter((f, i) => got[i] === null);
   // A fingerprint of the whole game: areas saved on the headset are used again only while it stays the same.
