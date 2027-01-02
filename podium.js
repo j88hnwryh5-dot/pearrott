@@ -11,6 +11,7 @@ const F = 'ui-rounded, system-ui, sans-serif', rad = d => (d * Math.PI) / 180, f
 const TEXT = {
   free: { name: 'REGULAR', about: 'A DIFFERENT MONSTER IN EVERY MAP' }, hunt: { name: 'BE THE MONSTER', about: 'ONE HUNTS, EVERYBODY ELSE HIDES' },
   imposter: { name: 'IMPOSTER', about: 'ONE OF YOU IS A SHAPESHIFTER' }, sandbox: { name: 'SANDBOX', about: 'BUILD, FLY AND MESS ABOUT' },
+  infect: { name: 'INFECTION', about: 'CAUGHT BIRDS BECOME MONSTERS' }, hot: { name: 'HOT PEAR', about: 'PASS IT ON BEFORE IT BLOWS' }, rush: { name: 'PEAR RUSH', about: 'GRAB GOLD PEARS. SOMETHING HUNTS YOU' },
 };
 
 /** A plain shape spun round an upright line. */
@@ -21,7 +22,7 @@ export class Podiums {
     this.g = g; this.time = 0; this.glass = this.makeGlass();
     this.list = PODIUMS.map(p => {
       const sign = new Board(group, { deg: p.deg, r: p.r + 0.3, y: 1.3, w: 1.0, h: 0.2, px: 420 }); sign.draw = (c, k) => { c.fillStyle = '#f0e2bf'; c.fillRect(0, 0, 999, 999); c.fillStyle = '#5b3a1e'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `800 ${0.115 * k}px ${F}`; c.fillText(TEXT[p.mode].name, 0.5 * k, 0.105 * k, 0.94 * k); }; sign.paint();
-      const desk = new Board(group, { deg: p.deg, r: p.r - PODIUM.desk, y: PODIUM.low, w: 0.56, h: 0.34, tilt: 0.85, px: 900 }), zoned = p.mode === 'hunt' || p.mode === 'imposter'; desk.button('play', 0.05, zoned ? 0.19 : 0.13, 0.46, zoned ? 0.13 : 0.17, 'PLAY', '#3f7a2c'); if (zoned) desk.button('map', 0.05, 0.085, 0.46, 0.085, '', '#7a5420');
+      const desk = new Board(group, { deg: p.deg, r: p.r - PODIUM.desk, y: PODIUM.low, w: 0.56, h: 0.34, tilt: 0.85, px: 900 }), zoned = p.mode !== 'free' && p.mode !== 'sandbox'; desk.button('play', 0.05, zoned ? 0.19 : 0.13, 0.46, zoned ? 0.13 : 0.17, 'PLAY', '#3f7a2c'); if (zoned) desk.button('map', 0.05, 0.085, 0.46, 0.085, '', '#7a5420');
       const q = { ...p, sign, desk, zoned, figure: null, shine: 0 }; desk.draw = (c, k) => this.paint(q, c, k); const jar = new THREE.Mesh(this.jar || (this.jar = this.makeJar()), this.glass), [x, z] = from(p.deg, p.r); jar.position.set(x, PODIUM.top, z); jar.renderOrder = 4; group.add(jar); q.turn = new THREE.Group(); q.turn.position.set(x, PODIUM.top + 0.035, z); group.add(q.turn); desk.paint(); return q;
     });
   }

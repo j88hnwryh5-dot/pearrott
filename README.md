@@ -14,7 +14,7 @@ An online VR horror game for Meta Quest 3S. No legs, no mercy.
 ## The lobby
 - **Computer:** rooms, public servers, name, colour, turning, monsters, sound, comfort, games, voice, graphics, players and mods. The blue arrows change page.
 - **Shop:** try cosmetics on the model and buy them with PEAR COINS.
-- **Podiums:** one each for REGULAR, BE THE MONSTER, IMPOSTER and SANDBOX. Touch PLAY on the desk in front. MAP picks where the match is.
+- **Podiums:** one each for REGULAR, BE THE MONSTER, IMPOSTER, SANDBOX, INFECTION, HOT PEAR and PEAR RUSH. Touch PLAY on the desk in front. MAP picks where the match is.
 - **Toys:** pear hoop, swinging targets, trampoline, and a plush monster to punch. Pears go back to their trays by themselves.
 - **Quest board:** three quests a day, the same three for everybody, and a bonus for finishing all three. All of them can be done alone.
 - **Coins:** 100 a day, 30 for escaping a chase, 15 for hitting a monster with a pear, 10 for every 30 seconds out in the areas.
@@ -38,6 +38,19 @@ The room's host starts them at the podiums in the lobby, or on the computer's GA
 - **Regular**: explore the maps. Each visit to a map picks a random monster, never the same one twice running in that map. The computer's MONSTERS page can fix it to one kind.
 - **Be the Monster** (2+ players): one player hunts the rest for 5 minutes, after 20 seconds to hide. Birds have two hearts, and wings tire after about 7 seconds in the air.
 - **Imposter** (3+): one secret shapeshifter. X changes shape. Squeeze a body to report it, or press CALL A MEETING where you start (once each). A tie votes nobody out. Birds also win after 8 minutes.
+- **Infection** (2+): one monster. Everybody it catches becomes a monster too. Birds win if anybody is left after 4 minutes.
+- **Hot Pear** (2+): one bird holds a burning pear. Touch somebody to pass it on before it goes off. Last one standing wins.
+- **Pear Rush** (1+): 3 minutes to grab golden pears while a wild monster hunts you. Being caught costs two pears.
+
+## Monsters with tools
+All four give a warning first. They are in every map in regular play, on the MONSTERS page, and in the shop.
+
+- **The Gunslinger:** a red line shows where his gun points. Move before he fires. Two hits and you are caught; a hit heals after about 20 seconds.
+- **The Fry Cook:** flips you into the air with his spatula before he can catch you. Fly away before you land.
+- **The Plumber:** his plunger sticks to you and pulls you in. Flap hard to tear it off.
+- **The Carpenter:** when he lifts his hammer, get off the ground, or the slam dazes you for a second.
+
+When you ARE one of them, A (or both fists together) uses the tool.
 - **Sandbox** (1+, private or offline): Y opens the menu with a BUILD page. Trigger places a shape, B removes the one you point at. 120 shapes at most; they are not saved.
 
 Monsters (shop, MONSTER tab): The Monster leaps with A, The Blind One sees only noise but kills with one touch, The Reaper has a scythe arm and vanishes for 6 seconds with A. The Scarecrow is fast but cannot move while a bird looks at it, and The Rotten One hops with A. The Matron charges with A, and The Drowned One's light shows him every bird for 4 seconds with A. Duck for real to squeeze into low places. With bare hands, hold both fists together instead of pressing A or X.
@@ -116,6 +129,8 @@ GORE can be turned off on the computer's COMFORT page. Public servers only ever 
 | `owner.js`, `grip.js`, `gore.js`, `photos.js` | Owner page, grabbing rules, gore, surface photos |
 | `haunt.js`, `tricks.js` | Soundboard and ghost menu, and the checks on what they send |
 | `save.js`, `items.js`, `cosmetics.js` | Saving, the shop's stock, cosmetic shapes |
+| `shapes-tools.js`, `specials.js`, `hazards.js` | The four monsters with tools: their models, when they use them, and what it does to you |
+| `party.js` | Infection, Hot Pear and Pear Rush |
 | `match.js`, `modes.js`, `hud.js` | The referee, what each headset does with it, and words in view |
 | `beasts.js`, `build.js` | The playable monsters, and their size and pace |
 | `blocks.js` | Sandbox shapes |

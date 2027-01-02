@@ -1,7 +1,7 @@
 // Draws the computer-run monsters. The first one has a body of its own (hunterbody.js); the others borrow the bodies
 // players can wear (beasts.js), moved by the brain in hunter.js instead of by somebody's real head and hands.
 import { HunterBody } from './hunterbody.js';
-import { makeBeast, bodyReady } from './beasts.js';
+import { makeBeast, bodyReady, toolTip } from './beasts.js';
 import { worldMaterial } from './materials.js';
 import { clamp } from './math.js';
 
@@ -19,9 +19,19 @@ class Roamer {
     const fury = h.fury, want = fury > 0 ? 1 : hunt ? 0.45 + Math.sin(T * 8) * 0.12 : Math.max(0, Math.sin(T * 0.9)) * 0.12; p.mouth = h.frozen ? p.mouth : want; const big = this.kind === 'rotten' ? 0.55 : 0.34, low = this.kind === 'rotten' ? 0.45 : 0.62;
     p.hands.forEach((q, i) => { // arms swing as it walks, rise when it hunts, and one reaches for you
       const side = i ? 1 : -1, swing = h.frozen ? 0 : Math.sin(T * 4 + i * 3.14) * Math.min(Math.hypot(...h.vel), 2) * 0.09, up = hunt ? 0.32 : 0, out = hunt ? 0.42 : 0.16, at = [E[0] + side * c * big - s * (out + swing), E[1] - low + up + (fury < 0 ? -fury * 0.6 : 0), E[2] - side * s * big - c * (out + swing)], k = h.frozen ? 0 : 1 - Math.exp(-9 * dt);
-      if (!i && h.grab > 0.05) for (let a = 0; a < 3; a++) at[a] += (h.claw[a] - at[a]) * h.grab; for (let a = 0; a < 3; a++) q.pos[a] = Math.abs(q.pos[a] - at[a]) > 3 ? at[a] : q.pos[a] + (at[a] - q.pos[a]) * k; this.q.setFromEuler(this.e.set(i && this.kind === 'reaper' ? (hunt ? 0.35 : 1.2) : hunt ? -0.15 : -1.1, h.yaw, 0)); q.quat.slerp(this.q, k); q.grip = hunt ? 0.1 : 0.35; });
+      if (i && h.charge >= 0) this.tool(h, E, s, c, at, look);
+      if (!i && h.grab > 0.05) for (let a = 0; a < 3; a++) at[a] += (h.claw[a] - at[a]) * h.grab; for (let a = 0; a < 3; a++) q.pos[a] = Math.abs(q.pos[a] - at[a]) > 3 ? at[a] : q.pos[a] + (at[a] - q.pos[a]) * k; this.q.setFromEuler(this.e.set(i && this.kind === 'reaper' ? (hunt ? 0.35 : 1.2) : hunt ? -0.15 : -1.1, h.yaw, 0)); if (i && h.charge >= 0) { this.e.set(this.pitch, this.turn, 0); this.q.setFromEuler(this.e); } q.quat.slerp(this.q, k); q.grip = hunt ? 0.1 : 0.35; });
     this.beast.update(dt, p, { fade: this.fade, ground: (x, y, z) => h.surface(x, z, y) });
   }
+  /** Where the tool hand goes while it is being used: aimed, drawn back, swung or brought down. */
+  tool(h, E, s, c, at, look) {
+    const t = h.charge, k = Math.min(t, 1), done = t > 1 ? Math.min((t - 1) * 5, 1) : 0, to = h.mark || look || [E[0] - s * 3, E[1], E[2] - c * 3], put = (side, up, out) => { at[0] = E[0] + c * side - s * out; at[1] = E[1] + up; at[2] = E[2] - s * side - c * out; }; this.turn = h.yaw; this.pitch = 0;
+    if (this.kind === 'gunner' || this.kind === 'plumber') { const kick = t > 1 ? Math.max(1 - (t - 1) * 3, 0) : 0; put(0.24, -0.24 + kick * 0.12, 0.34 - kick * 0.2); const d = [to[0] - at[0], to[1] - 0.12 - at[1], to[2] - at[2]]; this.turn = Math.atan2(-d[0], -d[2]); this.pitch = clamp(Math.atan2(d[1], Math.hypot(d[0], d[2])), -1.2, 1.2) + kick * 0.5; }
+    if (this.kind === 'cook') { put(0.3, -0.75 + done * 0.85, 0.2 + k * 0.1 + done * 0.25); this.pitch = -0.75 * k + done * 1.9; }
+    if (this.kind === 'joiner') { put(0.2 - done * 0.15, -0.35 + k * 0.7 - done * 1.25, 0.3 - k * 0.25 + done * 0.5); this.pitch = k * 1.9 - done * 2.7; }
+  }
+  /** The end of its gun or plunger, in the area's own coordinates. */
+  tip() { return toolTip(this.kind, this.pose.hands[1]); }
   get parts() { const b = this.beast; return [b.head, b.jaw, b.neck, ...b.cords.map(q => q.m), b.arms[0].end, b.arms[0].fore, b.arms[1].end, b.arms[1].fore].filter(Boolean); }
   dress(scare) { if (scare === this.scaring) return; this.scaring = scare; const shown = this.parts; for (const m of this.group.children) { if (!m.geometry) continue; m.material = scare && shown.includes(m) ? this.close : this.beast.skin; m.renderOrder = scare ? 57 : 0; m.castShadow = !scare; } }
   /** The moment it gets you: see HunterBody.lunge(). */

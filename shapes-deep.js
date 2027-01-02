@@ -5,13 +5,13 @@ import { sculpt, merge, paint } from './sculpt.js';
 import { finish, blades, steel } from './hunterbody.js';
 
 const H = Math.hypot, DARK = [0.02, 0.008, 0.008], FLESH = [0.36, 0.31, 0.28], BRUISE = [0.2, 0.13, 0.17], LINEN = [0.62, 0.58, 0.5], DIRT = [0.3, 0.23, 0.15], BLOOD = [0.3, 0.025, 0.025], DRESS = [0.3, 0.37, 0.4];
-const chain = (x, y, z, p, r0, r1) => { let d = 9; for (let i = 0; i < p.length - 1; i++) d = Math.min(d, limb(x, y, z, p[i], p[i + 1], r0 + (r1 - r0) * i / (p.length - 1), r0 + (r1 - r0) * (i + 1) / (p.length - 1))); return d; };
-const gash = (x, y, z, k = 0.62) => smoothstep(k, k + 0.1, noise(x * 7 + 3, y * 7, z * 7) * 0.7 + noise(x * 26, y * 26, z * 26) * 0.3);
-const flesh = (x, y, z) => mix3(mix3(FLESH, BRUISE, smoothstep(0.35, 0.65, noise(x * 9, y * 6, z * 9))), BLOOD, gash(x, y, z, 0.66) * 0.7);
+export const chain = (x, y, z, p, r0, r1) => { let d = 9; for (let i = 0; i < p.length - 1; i++) d = Math.min(d, limb(x, y, z, p[i], p[i + 1], r0 + (r1 - r0) * i / (p.length - 1), r0 + (r1 - r0) * (i + 1) / (p.length - 1))); return d; };
+export const gash = (x, y, z, k = 0.62) => smoothstep(k, k + 0.1, noise(x * 7 + 3, y * 7, z * 7) * 0.7 + noise(x * 26, y * 26, z * 26) * 0.3);
+export const flesh = (x, y, z) => mix3(mix3(FLESH, BRUISE, smoothstep(0.35, 0.65, noise(x * 9, y * 6, z * 9))), BLOOD, gash(x, y, z, 0.66) * 0.7);
 /** A bony arm piece with swollen joints. */
-const arm = (L, r, knob, skin, puff = 0) => finish(sculpt((x, y, z) => { let d = smin(limb(x, y, z, [0, 0, 0], [0, 0, -L], r, r * 0.78), Math.min(ball(x, y, z, 0.005, 0, 0, knob), ball(x, y, z, -0.005, 0, -L, knob * 0.92)), 0.035) + (noise(x * 28, y * 28, z * 9) - 0.5) * 0.011; if (puff) d = Math.min(d, ellipsoid(x, y, z, 0, 0, -0.07, puff, puff, 0.13) + Math.sin(Math.atan2(x, y) * 9) * 0.006); return d; }, { min: [-0.15, -0.15, -L - 0.08], max: [0.15, 0.15, 0.09] }, 0.0145), (x, y, z) => (puff && ellipsoid(x, y, z, 0, 0, -0.07, puff, puff, 0.13) < 0.012 ? mix3(DRESS, DIRT, noise(x * 14, y * 14, z * 14) * 0.5) : skin(x, y, z)));
+export const arm = (L, r, knob, skin, puff = 0) => finish(sculpt((x, y, z) => { let d = smin(limb(x, y, z, [0, 0, 0], [0, 0, -L], r, r * 0.78), Math.min(ball(x, y, z, 0.005, 0, 0, knob), ball(x, y, z, -0.005, 0, -L, knob * 0.92)), 0.035) + (noise(x * 28, y * 28, z * 9) - 0.5) * 0.011; if (puff) d = Math.min(d, ellipsoid(x, y, z, 0, 0, -0.07, puff, puff, 0.13) + Math.sin(Math.atan2(x, y) * 9) * 0.006); return d; }, { min: [-0.15, -0.15, -L - 0.08], max: [0.15, 0.15, 0.09] }, 0.0145), (x, y, z) => (puff && ellipsoid(x, y, z, 0, 0, -0.07, puff, puff, 0.13) < 0.012 ? mix3(DRESS, DIRT, noise(x * 14, y * 14, z * 14) * 0.5) : skin(x, y, z)));
 /** n long fingers and a palm. web = skin stretched between them. */
-function hand(n, L, skin, web = 0) {
+export function hand(n, L, skin, web = 0) {
   const S = []; for (let i = 0; i < n; i++) { const q = (i / (n - 1) - 0.5) * 2, k = L * (1 - Math.abs(q) * 0.24); S.push([[q * 0.024, 0, -0.01], [q * 0.056, 0.014, -k * 0.34], [q * 0.078, 0.02, -k * 0.68], [q * 0.082, -0.018, -k]]); }
   const f = (x, y, z) => { let d = ellipsoid(x, y, z, 0, 0, 0.005, 0.045, 0.027, 0.052); for (const p of S) d = smin(d, chain(x, y, z, p, 0.0155, 0.0045), 0.011); if (web) { const t = clamp(-z / L, 0, 1); d = Math.min(d, Math.max(Math.abs(y - 0.016 * Math.sin(t * 3)) - 0.0042, Math.abs(x) - 0.018 - t * 0.085, z, -z - L * (0.5 + 0.1 * Math.cos(x * 90)))); } return d; };
   return finish(sculpt(f, { min: [-0.13, -0.06, -L - 0.03], max: [0.13, 0.07, 0.08] }, 0.0092), (x, y, z) => mix3(skin(x, y, z), DARK, smoothstep(-L * 0.72, -L, z) * 0.9));

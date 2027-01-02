@@ -2,9 +2,9 @@
 // They all share one brain (hunter.js); these numbers and switches are what make them feel different.
 
 /** What the MONSTERS page can be set to. 'random' picks a new one for every map, every visit. */
-export const WHICH = ['random', 'hunter', 'blind', 'reaper', 'scare', 'rotten', 'matron', 'drowned', 'mimic', 'none'];
+export const WHICH = ['random', 'hunter', 'blind', 'reaper', 'scare', 'rotten', 'matron', 'drowned', 'gunner', 'cook', 'plumber', 'joiner', 'mimic', 'none'];
 /** The order matters: it is how a kind is sent to other headsets. */
-export const KINDS = ['hunter', 'blind', 'reaper', 'scare', 'rotten', 'matron', 'drowned'];
+export const KINDS = ['hunter', 'blind', 'reaper', 'scare', 'rotten', 'matron', 'drowned', 'gunner', 'cook', 'plumber', 'joiner'];
 /** Older saves and older rooms used other words. */
 export const cleanWhich = w => (w === 'both' ? 'random' : w === 'monster' ? 'hunter' : WHICH.includes(w) ? w : 'random');
 
@@ -12,7 +12,7 @@ export const cleanWhich = w => (w === 'both' ? 'random' : w === 'monster' ? 'hun
  * name and tip are shown when it arrives. times multiplies the normal numbers in settings.js, set replaces them.
  * neck = how far its head is above its middle. body = its solid parts, as [from, to, thickness] below its eyes.
  * Switches: sightless (only hears), statue ('stalk' freezes while it stalks, 'always' whenever anybody looks), veil (fades away), hop,
- * motion (only sees you move).
+ * motion (only sees you move), special (what it does with its tool: see specials.js).
  */
 export const KIND = {
   hunter: { name: 'THE MONSTER', tip: 'IT FREEZES WHEN YOU STARE, BUT NOT FOR LONG', times: {}, set: { statue: 'stalk' } },
@@ -22,6 +22,10 @@ export const KIND = {
   rotten: { name: 'THE ROTTEN ONE', tip: 'IT HOPS. MOVE WHILE IT GATHERS ITSELF', times: { huntSpeed: 1.25, searchSpeed: 1.2, turnSpeed: 1.2, stunTime: 1.5 }, set: { statue: '', hop: 1.15, standHeight: 0.5, neck: 0.45, maxStretch: 1.5, body: [[0.15, -0.1, 0.27], [-0.3, -0.42, 0.44]] } },
   matron: { name: 'THE MATRON', tip: 'SHE ONLY SEES YOU MOVE. FREEZE', times: { huntSpeed: 1.3, searchSpeed: 1.15, sightRange: 1.25, loseTime: 0.35, hearingRange: 0.8, turnSpeed: 1.2 }, set: { statue: '', motion: true, standHeight: 0.56, neck: 0.89, maxStretch: 4, growSpeed: 0.6, body: [[0, -0.05, 0.15], [-0.3, -1.05, 0.2]] } },
   drowned: { name: 'THE DROWNED ONE', tip: 'HE IS SLOW, BUT HE NEVER STOPS. KEEP MOVING', times: { huntSpeed: 0.7, stalkSpeed: 0.95, searchSpeed: 0.85, angerSpeed: 0.35, loseTime: 7, sightRange: 1.5, hearingRange: 1.3, stunTime: 0.45, burrowAfter: 4, leapRest: 9 }, set: { statue: '', standHeight: 0.58, neck: 0.9, maxStretch: 2.5, growSpeed: 0.4, body: [[0, -0.05, 0.22], [-0.35, -1.05, 0.29]] } },
+  gunner: { name: 'THE GUNSLINGER', tip: 'WHEN THE RED LINE FINDS YOU, MOVE', times: { huntSpeed: 0.85, sightRange: 1.7, stalkSpeed: 1.1, leapRest: 2 }, set: { statue: '', special: 'gun', standHeight: 0.56, neck: 0.9, maxStretch: 2.5, growSpeed: 0.5, body: [[0, -0.05, 0.17], [-0.3, -1.05, 0.23]] } },
+  cook: { name: 'THE FRY COOK', tip: 'HE FLIPS YOU FIRST. FLY AWAY BEFORE YOU LAND', times: { huntSpeed: 1.08, hearingRange: 1.2, leapRest: 4 }, set: { statue: '', special: 'flip', standHeight: 0.56, neck: 0.9, maxStretch: 2.5, growSpeed: 0.5, body: [[0, -0.05, 0.19], [-0.3, -1.05, 0.28]] } },
+  plumber: { name: 'THE PLUMBER', tip: 'HIS PLUNGER PULLS YOU IN. FLAP TO TEAR IT OFF', times: { huntSpeed: 0.95, searchSpeed: 1.15, leapRest: 3 }, set: { statue: '', special: 'plunge', standHeight: 0.56, neck: 0.89, maxStretch: 3, growSpeed: 0.6, body: [[0, -0.05, 0.18], [-0.3, -1.05, 0.23]] } },
+  joiner: { name: 'THE CARPENTER', tip: 'WHEN HE LIFTS THE HAMMER, GET OFF THE GROUND', times: { huntSpeed: 0.9, angerSpeed: 0.8, stunTime: 0.8, leapRest: 4 }, set: { statue: '', special: 'slam', standHeight: 0.58, neck: 0.92, maxStretch: 2.5, growSpeed: 0.5, body: [[0, -0.05, 0.19], [-0.3, -1.05, 0.28]] } },
 };
 /** The monster numbers for one kind. s = the numbers after the difficulty has been mixed in. */
 export function shaped(s, kind) { const k = KIND[kind] || KIND.hunter, out = { ...s, kind: KIND[kind] ? kind : 'hunter', ...k.set }; for (const n in k.times) out[n] = s[n] * k.times[n]; return out; }
