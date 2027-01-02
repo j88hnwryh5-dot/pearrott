@@ -48,7 +48,7 @@ export class MimicBody {
   }
 
   update(dt, mind, player) {
-    this.group.visible = mind.here; if (!mind.here) return; if (mind.guise) { this.avatar.dress(mind.guise); this.tag.set(mind.guise.n); } const p = this.pose, r = mind.reveal, bare = r > 0.45;
+    this.group.visible = mind.here; if (!mind.here) return; if (mind.guise) { this.avatar.dress(mind.guise); this.tag.set(mind.guise.n, NameTag.badgeOf(mind.guise.n)); /* it copies the badge too */ } const p = this.pose, r = mind.reveal, bare = r > 0.45;
     p.head = mind.head; p.velocity = mind.velocity || p.velocity; p.headQuat.setFromEuler(this.e.set(mind.pitch, mind.face, mind.tilt));
     mind.hands.forEach((h, i) => { const g = p.hands[i], side = i ? 1 : -1; g.pos = h.pos; g.touching = h.touching; g.grip = h.grip; const up = h.pos[1] > mind.head[1] - 0.12; g.quat.setFromEuler(this.e.set(up ? 1.15 : -0.35, mind.yaw - side * 0.12, side * (up ? 0.1 : -0.55))); });
     this.chat = (this.chat || 0) + dt; p.mouth = Math.max(0, Math.sin(this.chat * 8.3) * Math.sin(this.chat * 2.1)) * (Math.sin(this.chat * 0.43) > 0.35 ? 0.85 : 0); /* it mouths words, but no voice ever comes */ p.drop = 0.3 * clamp((r - 0.45) / 0.55, 0, 1); this.avatar.update(dt, p); // unmasked, its neck is far too long

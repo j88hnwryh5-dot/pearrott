@@ -1,4 +1,5 @@
 // The OWNER page of the mod menu: throwing people out, banning them, and becoming a monster outside a match.
+// Admins get the same page without banning and without the monsters: see OWNERS_ONLY in mods.js.
 import { FORMS, FORM_NAMES } from './items.js';
 import { Haunt } from './haunt.js';
 
@@ -10,6 +11,8 @@ export class Owner {
   /** Who the KICK and BAN buttons are aimed at. It sticks to the same person when others come and go. */
   get target() { const l = this.list; return l.find(p => p.id === this.pick) || l[0] || null; }
   get banned() { const l = this.g.save.data.bans; return l[this.ban % Math.max(l.length, 1)] || null; }
+  /** You are about to stop being in charge: put everything back while the others still listen to you. */
+  drop() { this.haunt.become(false); if (this.shape) this.g.modes.become(''); }
   get shape() { const m = this.g.modes; return m.shapes.has(m.me) ? m.shapes.get(m.me).f : ''; }
   label(id) {
     if (!id.startsWith('own-')) return this.haunt.label(id); if (id === 'own-sounds') return 'SCARY\nSOUNDBOARD'; if (id === 'own-haunt') return 'GHOST\nMENU';

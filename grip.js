@@ -1,8 +1,10 @@
-// Who proves to be an owner, and the rules for grabbing and tearing. Pure logic, no graphics. Only the host's headset runs these rules.
+// Who proves to be an owner or an admin, and the rules for grabbing and tearing. Pure logic, no graphics. Only the host's headset runs these rules.
 const scramble = s => { let a = 2166136261; for (const c of 'pearrot:' + s) { a ^= c.charCodeAt(0); a = Math.imul(a, 16777619) >>> 0; } return a; };
 /** The secret code becomes a longer key, kept in your save and shown only to a room's host. A toy lock: see README. */
 export const ownerKey = code => [1, 2, 3].map(i => scramble('owner' + i + code + i * 7).toString(36)).join('');
-export const isOwnerKey = k => typeof k === 'string' && k.length < 40 && scramble('lock' + k) === 2688750204;
+/** What a key makes you: 'owner', 'admin' or ''. */
+export const keyRole = k => (typeof k === 'string' && k.length < 40 && { 3292406668: 'owner', 976570592: 'admin' }[scramble('lock' + k)]) || '';
+export const isOwnerKey = k => keyRole(k) === 'owner';
 
 export const GRIP = { hold: 3.5, shakes: 6, rest: 4, pull: 0.34, near: 4.2, guard: 2.5, heal: 25 };
 

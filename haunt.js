@@ -33,7 +33,7 @@ export class Haunt {
 
   // ---- What arrives ----
   event(e) {
-    if (e.t === 'joined' || e.t === 'left') { this.ghosts.clear(); this.aim = 0; } if (e.t === 'gone') this.ghosts.delete(e.id); if (e.t === 'owners') for (const k of [...this.ghosts]) if (k !== this.me && !this.g.net.isOwner(k)) this.ghosts.delete(k); if (e.t === 'add' || e.t === 'owners') this.tell(); if (e.t !== 'spook') return;
+    if (e.t === 'joined' || e.t === 'left') { this.ghosts.clear(); this.aim = 0; } if (e.t === 'gone') this.ghosts.delete(e.id); if (e.t === 'owners') for (const k of [...this.ghosts]) if (k !== this.me && !this.g.net.roleOf(k)) this.ghosts.delete(k); if (e.t === 'add' || e.t === 'owners') this.tell(); if (e.t !== 'spook') return;
     if (e.a === 'ghost') { e.n ? this.ghosts.add(e.id) : this.ghosts.delete(e.id); return; } if (!e.who || e.who === this.me) this.feel(e, e.id);
   }
   /** Something haunts this headset. Hiding a player on the PLAYERS page stops their tricks. */

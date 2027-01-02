@@ -2,12 +2,14 @@
 import { ITEMS, FORMS } from './items.js';
 import { BUILD } from './build.js';
 import { SHAPES } from './blocks.js';
-import { ownerKey } from './grip.js';
+import { ownerKey, keyRole } from './grip.js';
 import { BOARD } from './tricks.js';
 
-const KEYHOLE = 1386595587; // the secret code, scrambled. This is a toy lock, not real security: anyone who can read this file can work it out.
+const KEYHOLES = [52339961, 1619097789]; // the owner's code and the admins' code, scrambled. This is a toy lock, not real security: anyone who can read this file can work it out.
 const scramble = s => { let a = 2166136261; for (const c of 'pearrot:' + s) { a ^= c.charCodeAt(0); a = Math.imul(a, 16777619) >>> 0; } return a; };
-export const rightCode = s => /^[0-9]{5}$/.test(s) && scramble(s) === KEYHOLE;
+export const rightCode = s => /^[0-9]{5}$/.test(s) && KEYHOLES.includes(scramble(s));
+/** What an admin does not get: banning, and being a monster outside a match. */
+export const OWNERS_ONLY = ['own-form', 'own-ban', 'own-banned', 'own-pardon'];
 
 /** values = what you step through with each press; the first one is normal. Actions have no values. */
 export const MODS = [
@@ -42,13 +44,16 @@ const byId = Object.fromEntries(MODS.map(m => [m.id, m]));
 export class Mods {
   /** act(id, mod) does the things only the game can do (teleport, call a monster). It returns a message. */
   constructor(save, net, act = () => '') { this.save = save; this.net = net; this.act = act; this.at = {}; this.note = ''; this.open = false; this.page = 0; this.reset(); }
+  /** 'owner', 'admin' or '', depending on which code was typed. */
+  get role() { return this.unlocked ? keyRole(this.save.data.key) : ''; }
+  has(id) { return this.role === 'owner' || !OWNERS_ONLY.includes(id); }
   get unlocked() { return !!this.save.data.mods; }
   /** The sandbox lends everybody the menu, except for the free coins and unlocks. */
   get usable() { return this.unlocked || !!this.free; }
   /** Strangers on the public servers get a fair game: mods only work alone or in private rooms. */
   get allowed() { const n = this.net; return this.usable && !this.match && !(n.state !== 'offline' && n.room && n.room.open); }
   unlock(code) { if (!rightCode(code)) return false; this.save.data.mods = true; this.save.data.key = ownerKey(code); this.save.write(); this.net.prove && this.net.prove(); return true; }
-  lock() { this.reset(); this.open = false; this.save.data.mods = false; this.save.data.key = ''; this.save.write(); }
+  lock() { if (this.owner) this.owner.drop(); this.reset(); this.open = false; this.save.data.mods = false; this.save.data.key = ''; this.save.write(); this.net.prove && this.net.prove(); }
   reset() { for (const m of MODS) if (m.values) this.at[m.id] = 0; this.note = 'ALL MODS ARE OFF'; }
   /** The value in force right now. */
   get(id) { if (this.spirit && (id === 'fly' || id === 'ghost')) return true; const v = byId[id].values; return v[this.allowed ? this.at[id] : 0]; }
@@ -60,7 +65,7 @@ export class Mods {
   toggleMenu() { if (!this.usable || !this.tabs.length) return false; this.open = !this.open; this.note = ''; return this.open; }
 
   press(id) {
-    const m = byId[id]; this.note = ''; if (!m || !this.usable) return; if (m.owner) { if (this.unlocked && this.owner) this.note = this.owner.press(id) || ''; return; } if (!this.allowed) { this.note = 'OFF IN PUBLIC SERVERS'; return; } if (id.startsWith('open-')) { this.page = +id[5]; return; } if (m.sand) { this.note = (this.sand && this.sand.press(id)) || ''; return; } if (m.page === 3 && !m.values && !this.unlocked) { this.note = 'THAT ONE NEEDS THE SECRET CODE'; return; }
+    const m = byId[id]; this.note = ''; if (!m || !this.usable) return; if (m.owner) { if (this.unlocked && this.owner && this.has(id)) this.note = this.owner.press(id) || ''; return; } if (!this.allowed) { this.note = 'OFF IN PUBLIC SERVERS'; return; } if (id.startsWith('open-')) { this.page = +id[5]; return; } if (m.sand) { this.note = (this.sand && this.sand.press(id)) || ''; return; } if (m.page === 3 && !m.values && !this.unlocked) { this.note = 'THAT ONE NEEDS THE SECRET CODE'; return; }
     if (m.values) { this.at[id] = (this.at[id] + 1) % m.values.length; this.note = (this.at[id] && m.tip) || ''; if (m.monsters && this.at[id]) this.note = this.act('check', m) || this.note; return; }
     if (id === 'coins') { this.save.earn(1000, 'MODS'); this.save.write(); this.note = `YOU HAVE ${this.save.data.coins}`; return; }
     if (id === 'wardrobe') { const d = this.save.data; d.owned = [...new Set([...d.owned, ...ITEMS.map(i => i.id)])]; this.save.write(); this.note = 'EVERYTHING IN THE SHOP IS YOURS'; return; }
