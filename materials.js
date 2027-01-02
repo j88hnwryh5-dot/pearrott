@@ -3,6 +3,7 @@
 import { grainPixels } from './scenery.js';
 import { LANTERN_COLOR } from './level.js';
 import { blankPhotos } from './photos.js';
+import { lean } from './lean.js';
 
 export function toGeometry(mesh) {
   const g = new THREE.BufferGeometry();
@@ -84,6 +85,12 @@ vec3 lanternShade(vec3 albedo, vec3 warm, vec3 from, vec3 n, vec3 b, vec3 v, flo
   return body + warm * sure * glint * gloss * mix(vec3(fres * 3.0 + 0.16), albedo * 4.0 + 0.14, metal);
 }`;
 
+/** The short version for slower headsets: one picture of the surface instead of three, and no relief. */
+const PLAIN = `vec3 an = abs(vFace); float sort = floor(vKind + 0.02), layer = floor(vSkin + 0.5), tone = 1.0; vec2 flat2 = an.y > an.x && an.y > an.z ? vSpot.xz : an.x > an.z ? vec2(vSpot.z, -vSpot.y) : vec2(vSpot.x, -vSpot.y); float grain = texture2D(grainMap, flat2 * 0.45).r; bool real = photoOn > 0.5 && layer > 0.5;
+      if (!real || (sort > 0.5 && sort < 1.5) || (sort > 3.5 && sort < 5.5) || sort > 7.5) tone = pattern(vSpot, an, sort, grain);
+      if (real) { if (layer > 19.5) layer = vColor.g > vColor.r * 1.14 ? 12.0 : layer > 20.5 ? 6.0 : 4.0; vec4 shot = texture(photoMap, vec3(flat2 * photoSize(layer), layer)); vec3 tint = layer > 3.5 && layer < 6.5 ? mix(vec3(dot(shot.rgb, vec3(0.34))), shot.rgb, 0.4) : shot.rgb; diffuseColor.rgb *= tint * 2.5; float dent = 0.35 + shot.a * 1.3; tone *= dent / (dent * 0.5 + 0.5); if (layer > 1.5 && layer < 3.5) diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.35, 0.5, 0.15)) * vec3(1.3, 0.96, 0.62), 0.55); }
+      diffuseColor.rgb *= (real ? 0.88 + grain * 0.24 : 0.72 + grain * 0.56) * tone;`;
+
 export function worldMaterial({ grain = true, doubleSided = false, light = lanternLight, lamp = null } = {}) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: doubleSided ? THREE.DoubleSide : THREE.FrontSide });
   let tex = null;
@@ -96,8 +103,8 @@ export function worldMaterial({ grain = true, doubleSided = false, light = lante
     s.vertexShader = inject(s.vertexShader, 'common', 'attribute vec4 bake; attribute vec3 lit; attribute float kind; attribute float skin; varying float vSkin; varying vec4 vBake; varying vec3 vLit; varying vec3 vEye; varying vec3 vSpot; varying vec3 vFace; varying float vKind; uniform float worldTime;');
     s.vertexShader = inject(s.vertexShader, 'begin_vertex', `vBake = bake; vLit = lit; vSpot = position; vFace = normal; vKind = kind; vSkin = skin; vEye = -(transpose(mat3(modelViewMatrix)) * modelViewMatrix[3].xyz) - position;` + (grain ? '' : `
       float gust = sin(worldTime * 1.3 + position.x * 0.7 + position.z * 0.5) * 0.6 + sin(worldTime * 2.9 + position.x * 2.1 - position.z * 1.7) * 0.25; transformed.xz += vec2(0.05, 0.03) * gust * kind * kind;`));
-    s.fragmentShader = inject(s.fragmentShader, 'common', FILM + 'varying float vSkin; uniform float photoOn; uniform highp sampler2DArray photoMap; varying vec4 vBake; varying vec3 vLit; varying vec3 vEye; varying vec3 vSpot; varying vec3 vFace; varying float vKind; uniform sampler2D grainMap; uniform float lanternLight; uniform float fineDetail;' + (grain ? ' uniform mat4 modelViewMatrix; uniform vec3 lampPos; uniform vec3 lampColor;' + PATTERNS + SURFACE + PHOTO : ''));
-    if (grain) {
+    s.fragmentShader = inject(s.fragmentShader, 'common', FILM + 'varying float vSkin; uniform float photoOn; uniform highp sampler2DArray photoMap; varying vec4 vBake; varying vec3 vLit; varying vec3 vEye; varying vec3 vSpot; varying vec3 vFace; varying float vKind; uniform sampler2D grainMap; uniform float lanternLight; uniform float fineDetail;' + (grain ? ' uniform mat4 modelViewMatrix; uniform vec3 lampPos; uniform vec3 lampColor;' + PATTERNS + (lean.on ? PHOTO.split('vec4 photo(')[0] : SURFACE + PHOTO) : ''));
+    if (grain && lean.on) s.fragmentShader = inject(s.fragmentShader, 'color_fragment', PLAIN); else if (grain) {
       s.fragmentShader = inject(s.fragmentShader, 'color_fragment', `
       vec3 faceN = normalize(vFace), gw = grainWeights(faceN); float sort = floor(vKind + 0.02), gloss = clamp((vKind - sort) / 0.45, 0.0, 1.0), eyeDist = length(vEye);
       vec3 gx = texture2D(grainMap, vSpot.zy * 0.45).rgb, gy = texture2D(grainMap, vSpot.xz * 0.45).rgb, gz = texture2D(grainMap, vSpot.xy * 0.45).rgb; float grain = gx.r * gw.x + gy.r * gw.y + gz.r * gw.z, tone = 1.0; vec3 bumped = faceN; float layer = floor(vSkin + 0.5); bool dado = sort > 4.5 && sort < 5.5 && mod(vSpot.y, 3.4) < 0.95; if (dado) { layer = 3.0; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.026, 0.017) * dot(diffuseColor.rgb, vec3(1.0)) * 12.0, 0.85); } float puddle = 0.0; bool real = photoOn > 0.5 && layer > 0.5;
@@ -113,7 +120,7 @@ export function worldMaterial({ grain = true, doubleSided = false, light = lante
       s.fragmentShader = inject(s.fragmentShader, 'normal_fragment_maps', 'if (fineDetail > 0.5) normal = normalize((modelViewMatrix * vec4(bumped, 0.0)).xyz);');
     }
     s.fragmentShader = inject(s.fragmentShader, 'lights_fragment_end', `
-      reflectedLight.directDiffuse *= vBake.a;` + (grain ? `
+      reflectedLight.directDiffuse *= vBake.a;` + (grain && !lean.on ? `
       if (fineDetail > 0.5 && (vKind < 6.9 || vKind > 7.6)) { vec3 toEye = vEye / max(eyeDist, 0.001); float metal = step(5.5, sort) * step(sort, 6.5);
         reflectedLight.indirectDiffuse += lanternShade(diffuseColor.rgb, vBake.rgb * lanternLight, vLit, faceN, bumped, toEye, gloss, metal);
         /* the nearest lantern, mirrored in anything polished. Where no lantern light was baked, something is in the way. */
@@ -126,7 +133,7 @@ export function worldMaterial({ grain = true, doubleSided = false, light = lante
       } else` : '') + ` reflectedLight.indirectDiffuse += diffuseColor.rgb * vBake.rgb * lanternLight;`);
   };
   const inner = m.onBeforeCompile; m.onBeforeCompile = s => { inner(s); s.fragmentShader = inject(s.fragmentShader, 'opaque_fragment', 'gl_FragColor.rgb = film(gl_FragColor.rgb);'); };
-  m.customProgramCacheKey = () => 'pearrot-world-' + grain;
+  m.customProgramCacheKey = () => 'pearrot-world-' + grain + lean.on;
   return m;
 }
 
@@ -151,7 +158,7 @@ const DOWN = `varying vec3 vDown; vec3 downy(vec3 p) { float a = atan(p.x, -p.z 
     sum += on * vec3((0.9 + (odd - 0.5) * 0.13) * (1.0 - 0.17 * smoothstep(0.55, 1.0, d)) + 0.06 * shaft + 0.035 * barb, q.x * 1.3, 0.25 - smoothstep(0.5, 1.0, d) * 0.7); left -= on; } return sum; }`;
 /** down = true: covered in small soft feathers (the birds' heads and bodies). */
 export function actorMaterial(lamp, { down = false, ...options } = {}) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: down ? 0.85 : 0.62, metalness: 0, ...options });
+  const { roughness, metalness, ...rest } = options, m = lean.on ? new THREE.MeshLambertMaterial({ vertexColors: true, ...rest }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: roughness ?? (down ? 0.85 : 0.62), metalness: metalness ?? 0, ...rest });
   m.onBeforeCompile = s => {
     s.uniforms.lampPos = lamp.position; s.uniforms.lampColor = lamp.color;
     if (down) { s.vertexShader = inject(s.vertexShader, 'common', 'varying vec3 vDown;'); s.vertexShader = inject(s.vertexShader, 'begin_vertex', 'vDown = position;'); s.uniforms.fineDetail = fineDetail;
@@ -164,7 +171,7 @@ export function actorMaterial(lamp, { down = false, ...options } = {}) {
       vec3 toMe = normalize(vViewPosition), lampHalf = normalize(toLamp / lampDist + toMe); float edgeOn = 1.0 - max(dot(normal, toMe), 0.0);
       reflectedLight.indirectDiffuse += lampColor * pow(max(dot(normal, lampHalf), 0.0), 38.0) * 0.16 / (0.25 + lampDist * lampDist * 0.5) + (diffuseColor.rgb * 0.5 + 0.02) * vec3(0.2, 0.32, 0.46) * edgeOn * edgeOn * edgeOn; // a glint from the lantern, and a cool edge that lifts it off the dark`);
   };
-  m.customProgramCacheKey = () => 'pearrot-actor' + (down ? '-down' : '');
+  m.customProgramCacheKey = () => 'pearrot-actor' + (down ? '-down' : '') + lean.on;
   return m;
 }
 

@@ -10,6 +10,7 @@ export class Locomotion {
     this.velocity = [0, 0, 0]; this.grounded = false; this.airTime = 0;
     this.hands = [0, 1].map(() => ({ pos: [0, 0, 0], target: [0, 0, 0], touching: false, impact: 0, active: false, normal: [0, 1, 0] }));
     this.flight = null; // optional: see flight.js
+    this.swim = null; this.waterAt = null; this.buoyancy = 0; // optional: see swim.js. waterAt(head) -> height of the surface, or null
     this.arms = 1; this.tallArms = false; this.float = false; this.ghost = false; this.thrust = 13; this.topSpeed = 6; this.clearAt = null; this.still = false; // changed by mods.js
     this.carry = null; // speed along the surface while a hand is planted
     this.head = [0, 0, 0]; this.samples = []; this.n = [0, 0, 0];
@@ -96,11 +97,12 @@ export class Locomotion {
    */
   step(dt, tracked) {
     const s = this.s, start = [...this.rig]; dt = clamp(dt, 0.001, 1 / 30);
-    if (this.float) this.jets(dt, tracked); else if (this.flight) this.flight.update(dt, tracked, this);
-    if (this.dropWant !== undefined) { const gap = this.dropWant - s.bodyDrop; if (gap < 0 || this.solid(this.head[0], this.head[1] + 0.3, this.head[2]) > 0.06) { const by = clamp(gap, -2.2 * dt, 1.6 * dt); s.bodyDrop += by; if (by > 0) { this.rig[1] += by; this.head[1] += by; start[1] += by; } } } // monsters stand taller
-    if (this.still) { this.velocity.fill(0); this.drift(dt, tracked); this.stuck = false; return; } // held in place during a meeting
+    this.buoyancy = 0; const wet = this.swim && !this.ghost && this.swim.update(dt, tracked, this, this.waterAt);
+    if (this.float) this.jets(dt, tracked); else if (this.flight) { if (wet) this.flight.reset(); else this.flight.update(dt, tracked, this); }
+    if (this.dropWant !== undefined) { const gap = this.dropWant - s.bodyDrop; if (gap < 0 || this.solid(this.head[0], this.head[1] + 0.3, this.head[2]) > 0.06) { const by = clamp(gap, -2.2 * dt, 2.4 * dt); s.bodyDrop += by; if (by > 0) { this.rig[1] += by; this.head[1] += by; start[1] += by; } } } // monsters stand taller
+    if (this.still) { this.velocity.fill(0); this.drift(dt, tracked); this.stuck = false; if (this.settle) this.stand(dt); return; } // held in place: before a hunt, or during a meeting
     if (this.ghost) { this.drift(dt, tracked); return; } if (this.stuck) this.backOut(tracked.head);
-    this.velocity[1] -= this.float ? 0 : s.gravity * (this.flight ? this.flight.weight : 1) * dt;
+    this.velocity[1] -= this.float ? 0 : s.gravity * (this.flight ? this.flight.weight : 1) * (1 - this.buoyancy) * dt;
     const held = this.hands.some(h => h.touching), pre = held ? [0, 0, 0] : [...this.velocity]; // pre: speed already applied this frame
     if (held) this.rig[1] -= 2 * s.gravity * dt * dt; // hanging: just enough weight to keep hands pressed
     else for (let a = 0; a < 3; a++) this.rig[a] += this.velocity[a] * dt;
@@ -164,6 +166,10 @@ export class Locomotion {
   /** No weight: squeezing pushes you the way that wing points. tracked.push = [[x, y, z] * squeeze, ...] in the world. */
   jets(dt, tracked) {
     const v = this.velocity, k = Math.exp(-((tracked.push || []).some(Boolean) ? 1.6 : 3.5) * dt); if (this.flight) this.flight.reset(); for (const p of tracked.push || []) if (p) for (let a = 0; a < 3; a++) v[a] += p[a] * this.thrust * dt; for (let a = 0; a < 3; a++) v[a] *= k; const l = Math.hypot(...v); if (l > this.topSpeed) for (let a = 0; a < 3; a++) v[a] *= this.topSpeed / l;
+  }
+  /** Held in place, but still standing ON the floor: bending down or sitting does not push you into it. */
+  stand(dt) {
+    const s = this.s; for (let i = 0; i < 4; i++) { const gap = this.solid(this.head[0], this.head[1] - s.bodyDrop, this.head[2]) - s.bodyRadius; if (Math.abs(gap) < 0.004) return; const by = gap < 0 ? -gap : -Math.min(gap, 1.5 * dt); this.rig[1] += by; this.head[1] += by; for (const h of this.hands) { h.pos[1] += by; h.target[1] += by; } if (gap > 0) return; }
   }
   /** Moves you with nothing solid, and remembers the last place you would fit. */
   drift(dt, tracked) {

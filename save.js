@@ -18,7 +18,7 @@ export function cleanWear(w) { const out = {}; for (const s of SLOTS) { const i 
 export const PRICES_OK = ITEMS.every(i => i.price >= 0);
 
 const madeUp = () => Array.from({ length: 16 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
-const fresh = () => ({ name: 'PEAR' + (1000 + Math.floor(Math.random() * 9000)), colour: [4, 6, 2], coins: 200, owned: ['leaf'], worn: { head: 'leaf' }, form: 'hunter', day: 0, quests: null, mods: false, key: '', device: madeUp(), bans: [], settings: { turn: 'snap', turnAmount: 4, volume: 8, jumpscare: true, narrow: true, level: 'normal', which: 'random', graphics: 'high', voice: 0, gore: true }, stats: { escapes: 0, caught: 0, hits: 0, metres: 0 } });
+const fresh = () => ({ name: 'PEAR' + (1000 + Math.floor(Math.random() * 9000)), colour: [4, 6, 2], coins: 200, owned: ['leaf'], worn: { head: 'leaf' }, form: 'hunter', day: 0, quests: null, mods: false, key: '', device: madeUp(), bans: [], settings: { turn: 'snap', turnAmount: 4, volume: 8, jumpscare: true, narrow: true, level: 'normal', which: 'random', graphics: 'high', fitted: 0, voice: 0, gore: true }, stats: { escapes: 0, caught: 0, hits: 0, metres: 0 } });
 
 export class Save {
   constructor(store = globalThis.localStorage) { this.store = store; this.working = true; this.data = this.load(); this.write(); this.dirty = false; this.wait = 0; this.news = []; this.fresh = []; this.finished = []; this.daily(); }

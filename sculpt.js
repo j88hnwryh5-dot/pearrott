@@ -1,4 +1,5 @@
 // Turns distance functions into smooth meshes, and bakes light into them.
+import { lean } from './lean.js';
 import { gradient, clamp, smoothstep } from './math.js';
 
 /**
@@ -6,6 +7,7 @@ import { gradient, clamp, smoothstep } from './math.js';
  * field(x,y,z) -> distance, bounds {min,max}, cell = triangle size in metres.
  */
 export function sculpt(field, bounds, cell) {
+  if (lean.on) cell *= cell < 0.1 ? 1.35 : 1.25;
   const [x0, y0, z0] = bounds.min;
   const nx = Math.ceil((bounds.max[0] - x0) / cell) + 1, ny = Math.ceil((bounds.max[1] - y0) / cell) + 1, nz = Math.ceil((bounds.max[2] - z0) / cell) + 1;
   const g = new Float32Array(nx * ny * nz), B = 5, reach = B * cell * 0.87 * 1.25, at = (i, j, k) => i + nx * (j + ny * k);

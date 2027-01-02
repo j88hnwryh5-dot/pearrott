@@ -33,6 +33,14 @@ export const SETTINGS = {
     glideGrip: 1.1,         // how quickly you pick up speed and turn
     steer: 2.2,             // how strongly dipping a wing turns you
   },
+  // Water. Swim by pulling your arms through it, as you would in a real pool.
+  swim: {
+    pull: 1,                // how much each stroke pushes you: raise this if swimming feels too slow
+    slow: 0.35,             // hands slower than this (m/s) do nothing
+    drag: 1.5,              // how quickly you coast to a stop
+    topSpeed: 2.6,
+    floatUp: 0.05,          // share of your weight that lifts you back to the surface
+  },
   hunter: {
     enabled: true,          // false = explore in peace
     statue: 'stalk',        // it freezes while you look at it, until it loses patience
@@ -91,7 +99,7 @@ export const SETTINGS = {
   // What the GRAPHICS page on the computer switches between. sharp = picture resolution compared with normal (it changes
   // the next time you enter VR); edges = how much the corners of your view are blurred to save work, 0 to 1.
   quality: {
-    low: { sharp: 0.9, edges: 1, shadows: 1024, range: 4, fine: false, glow: false },
+    low: { sharp: 0.85, edges: 1, shadows: 0, range: 4, fine: false, glow: false, light: true }, // light = simpler models and surfaces: see lean.js
     medium: { sharp: 1, edges: 0.6, shadows: 1024, range: 4.5, fine: true, glow: true },
     high: { sharp: 1.2, edges: 0.35, shadows: 2048, range: 6.5, fine: true, glow: true },
     ultra: { sharp: 1.45, edges: 0, shadows: 3072, range: 9, fine: true, glow: true },

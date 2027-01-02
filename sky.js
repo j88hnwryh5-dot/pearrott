@@ -63,15 +63,15 @@ export function makeSky(scene, settings, renderer) {
 
   return {
     /** Shadow sharpness and reach. */
-    setShadows(size, range) { if (size === pixels && range === r) return; pixels = size; r = range; light.shadow.mapSize.setScalar(size); if (light.shadow.map) { light.shadow.map.dispose(); light.shadow.map = null; } cam.left = cam.bottom = -r; cam.right = cam.top = r; if (cam.updateProjectionMatrix) cam.updateProjectionMatrix(); },
+    setShadows(size, range) { if (!size) { pixels = 0; r = range; light.castShadow = false; if (light.shadow.map) { light.shadow.map.dispose(); light.shadow.map = null; } return; } if (size === pixels && range === r) return; pixels = size; r = range; light.shadow.mapSize.setScalar(size); if (light.shadow.map) { light.shadow.map.dispose(); light.shadow.map = null; } cam.left = cam.bottom = -r; cam.right = cam.top = r; if (cam.updateProjectionMatrix) cam.updateProjectionMatrix(); },
     /** air = from World.air(). open = can you see outdoors from here? */
     setAir(air, open) {
-      const o = air.outside, warm = air.warm || 0, blend = (a, b) => a.map((v, i) => v + (b[i] - v) * warm), mix = blend(MIST[0].map((v, i) => v + (MIST[1][i] - v) * o), COSY.mist); ambient.color.setRGB(...blend(NIGHT.above, COSY.above)); ambient.groundColor.setRGB(...blend(NIGHT.below, COSY.below)); scene.fog.color.setRGB(...mix); scene.fog.density = air.fog; renderer.setClearColor(scene.fog.color, 1); group.visible = open;
-      light.intensity = (0.22 * (1 - warm) + 0.93 * o) * Math.PI; light.castShadow = o > 0.3; ambient.intensity = air.ambient * Math.PI;
+      const o = air.outside, warm = air.warm || 0, blend = (a, b) => a.map((v, i) => v + (b[i] - v) * warm), mix = blend(MIST[0].map((v, i) => v + (MIST[1][i] - v) * o), COSY.mist); ambient.color.setRGB(...blend(NIGHT.above, COSY.above)); ambient.groundColor.setRGB(...blend(NIGHT.below, COSY.below)); if (air.water) mix.splice(0, 3, 0.008, 0.032, 0.034); scene.fog.color.setRGB(...mix); scene.fog.density = air.fog; renderer.setClearColor(scene.fog.color, 1); group.visible = open && !air.water;
+      light.intensity = (0.22 * (1 - warm) + 0.93 * o) * Math.PI; light.castShadow = pixels > 0 && o > 0.3; ambient.intensity = air.ambient * Math.PI;
     },
     update(time, head) {
       group.position.set(head[0], 0, head[2]); clouds.rotation.set(0, time * 0.0035, 0);
-      const snap = (2 * r) / pixels * 8, x = Math.round(head[0] / snap) * snap, z = Math.round(head[2] / snap) * snap; // stops shadow edges shimmering
+      const snap = (2 * r) / (pixels || 1024) * 8, x = Math.round(head[0] / snap) * snap, z = Math.round(head[2] / snap) * snap; // stops shadow edges shimmering
       target.position.set(x, head[1] - 0.5, z); light.position.set(x + MOON[0] * 11, head[1] - 0.5 + MOON[1] * 11, z + MOON[2] * 11); motes.position.set(Math.round(head[0] / 22) * 22, 0, Math.round(head[2] / 22) * 22);
       const a = motes.geometry.attributes.position; for (let i = 0; i < a.count; i++) a.setXYZ(i, home[i * 3] + Math.sin(time * 0.23 + i) * 0.6, home[i * 3 + 1] + Math.sin(time * 0.4 + i * 2.1) * 0.22, home[i * 3 + 2] + Math.cos(time * 0.19 + i * 1.3) * 0.6); a.needsUpdate = true;
     },
@@ -86,7 +86,7 @@ export function addWater(parent, lakes, lanterns, light) {
     const N = 48, pos = [x, y, z], idx = []; for (let i = 0; i <= N; i++) { const a = (i / N) * 6.28319; pos.push(x + Math.cos(a) * r, y, z + Math.sin(a) * r); if (i < N) idx.push(0, i + 2, i + 1); }
     const near = [...lanterns].sort((a, b) => Math.hypot(a.p[0] - x, a.p[2] - z) - Math.hypot(b.p[0] - x, b.p[2] - z)).slice(0, 3); while (near.length < 3) near.push({ p: [x, y + 50, z], power: 0 });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1)); g.computeBoundingSphere();
-    const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }); m.onBeforeCompile = s => {
+    const m = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide }); m.onBeforeCompile = s => {
       near.forEach((l, i) => { s.uniforms['lamp' + i] = { value: new THREE.Vector3(...l.p) }; s.uniforms['bright' + i] = { value: l.power }; }); s.uniforms.waterTime = time; s.uniforms.lanternLight = light;
       s.vertexShader = inject(s.vertexShader, 'common', 'varying vec3 vAt; varying vec3 vToEye;'); s.vertexShader = inject(s.vertexShader, 'begin_vertex', 'vAt = position; vToEye = -(transpose(mat3(modelViewMatrix)) * modelViewMatrix[3].xyz) - position;');
       s.fragmentShader = inject(s.fragmentShader, 'common', `varying vec3 vAt; varying vec3 vToEye; uniform float waterTime; uniform float lanternLight; uniform vec3 lamp0; uniform vec3 lamp1; uniform vec3 lamp2; uniform float bright0; uniform float bright1; uniform float bright2;

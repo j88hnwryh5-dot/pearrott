@@ -5,7 +5,7 @@ import { limb, ellipsoid, noise, mix3, smoothstep, smin } from './math.js';
 import { actorMaterial, toGeometry } from './materials.js';
 import { LEAF_PIVOT, JAW_PIVOT, ARM } from './bird.js';
 
-const DROPS = 420, SPLATS = 170, RIM = 40, FEATHERS = 70, PIECES = 30, STAY = 30, rnd = (a, b) => a + Math.random() * (b - a), BLOOD = [[0.2, 0.004, 0.006], [0.13, 0.002, 0.004], [0.3, 0.01, 0.01]];
+const DROPS = 420, SPLATS = 170, RIM = 40, FEATHERS = 130, PIECES = 30, STAY = 30, rnd = (a, b) => a + Math.random() * (b - a), BLOOD = [[0.2, 0.004, 0.006], [0.13, 0.002, 0.004], [0.3, 0.01, 0.01]];
 const meat = (x, y, z) => mix3(mix3([0.56, 0.05, 0.06], [0.3, 0.015, 0.03], smoothstep(0.35, 0.65, noise(x * 40, y * 40, z * 40))), [0.74, 0.3, 0.27], smoothstep(0.7, 0.85, noise(x * 70 + 5, y * 70, z * 70)) * 0.7), bone = [0.86, 0.8, 0.66];
 let shapes = null;
 function makeShapes() {
@@ -51,6 +51,8 @@ export class Gore {
     const i = this.nextSplat, seed = Math.random() * 99, o = i * (RIM + 1) * 3; this.nextSplat = (i + 1) % SPLATS; this.s[i] = { t: STAY + 15 }; const long = rnd(1, 1.5), lift = 0.003 + (i % 7) * 0.0004, P = this.splats.P; this.splats.set(i, at.map((v, a) => v + n[a] * lift), X.map(v => v * size), n.map(v => v * 0.02), Z.map(v => v * size)); const mid = [P[o], P[o + 1], P[o + 2]];
     for (let k = 1; k <= RIM; k++) { const w = (k / RIM) * 6.28319, r = 0.42 + 0.34 * noise(Math.sin(w) * 1.7 + seed, Math.cos(w) * 1.7, seed) + 0.42 * Math.pow(Math.max(Math.sin(w * 5 + seed + Math.sin(w * 2 + seed * 3) * 1.6), 0), 5) * noise(seed, w * 0.8, 3), q = o + k * 3; for (let a = 0; a < 3; a++) P[q + a] = mid[a] + (P[q + a] - mid[a]) * Math.min(r * (Math.abs(Math.cos(w)) > 0.7 ? long : 1), 1.25); } this.splats.colour(i, BLOOD[i % 2].map(v => v * 0.75)); this.fresh = true; this.splats.mesh.visible = true;
   }
+  /** A few little feathers blown out of a beak. dir = the way it points. */
+  puff(at, dir, count, geo, speed = 1.6) { const c = geo.body.attributes.color.array; for (let i = 0; i < count; i++) { const n = this.nextFeather, k = Math.floor(rnd(0, c.length / 3)) * 3, v = speed * rnd(0.6, 1.2); this.nextFeather = (n + 1) % FEATHERS; this.f[n] = { t: rnd(1.8, 3.2), at: at.map(q => q + rnd(-0.015, 0.015)), v: dir.map((q, a) => q * v + rnd(-0.35, 0.35) + (a === 1 ? 0.35 : 0)), w: rnd(0, 6.28), s: rnd(0.05, 0.095), rest: false }; this.feathers.colour(n, [c[k], c[k + 1], c[k + 2]]); } this.feathers.mesh.visible = true; }
   plume(at, count, geo) { const c = geo.body.attributes.color.array; for (let i = 0; i < count; i++) { const n = this.nextFeather, k = Math.floor(rnd(0, c.length / 3)) * 3; this.nextFeather = (n + 1) % FEATHERS; this.f[n] = { t: rnd(9, 15), at: at.map(v => v + rnd(-0.12, 0.12)), v: [rnd(-1.6, 1.6), rnd(0.4, 2.6), rnd(-1.6, 1.6)], w: rnd(0, 6.28), s: rnd(0.07, 0.16), rest: false }; this.feathers.colour(n, [c[k], c[k + 1], c[k + 2]]); } this.feathers.mesh.visible = true; }
 
   /** The separate parts of a torn bird, each in its own group, with its place relative to the eyes. */

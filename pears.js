@@ -30,7 +30,7 @@ export class PearPhysics {
       if (p.heldBy >= 0) { p.pos = [...(hands[p.heldBy].grab || hands[p.heldBy].pos)]; p.spin.fill(0); continue; }
       p.fresh = Math.max((p.fresh || 0) - dt, 0);
       hands.forEach((h, i) => { // open hands shove pears
-        if (!h.active || p.fresh) return;
+        if (!h.active || p.fresh || Math.abs(p.pos[0] - h.pos[0]) > 0.3 || Math.abs(p.pos[2] - h.pos[2]) > 0.3) return;
         const d = p.pos.map((v, a) => v - h.pos[a]), l = Math.hypot(...d) || 1, gap = l - R - 0.05;
         if (gap > 0) return;
         const n = d.map(v => v / l), v = this.hands[i].speed, rel = (v[0] - p.vel[0]) * n[0] + (v[1] - p.vel[1]) * n[1] + (v[2] - p.vel[2]) * n[2];
@@ -53,13 +53,14 @@ export class PearPhysics {
       if (p.still > 0.6) { p.vel.fill(0); p.spin.fill(0); }
       if (p.pos[1] < -3) { p.pos = [...p.home]; p.vel.fill(0); }
     }
-    for (let i = 0; i < this.list.length; i++) for (let j = i + 1; j < this.list.length; j++) {
-      const a = this.list[i], b = this.list[j], d = b.pos.map((v, k) => v - a.pos[k]), l = Math.hypot(...d) || 1;
+    // Pears knocking together. Only a pear that is moving can start it, so sleeping ones cost nothing.
+    for (let i = 0; i < this.list.length; i++) { const a = this.list[i]; if (a.still > 0.6) continue; for (let j = 0; j < this.list.length; j++) {
+      const b = this.list[j]; if (j === i || (j < i && !(b.still > 0.6)) || Math.abs(a.pos[0] - b.pos[0]) > 0.3 || Math.abs(a.pos[2] - b.pos[2]) > 0.3) continue; const d = b.pos.map((v, k) => v - a.pos[k]), l = Math.hypot(...d) || 1;
       if (l >= R * 2 || a.heldBy >= 0 || b.heldBy >= 0) continue;
       const rel = d.reduce((t, v, k) => t + (v / l) * (b.vel[k] - a.vel[k]), 0);
       for (let k = 0; k < 3; k++) { const n = d[k] / l, fix = (R * 2 - l) / 2; a.pos[k] -= n * fix; b.pos[k] += n * fix; if (rel < 0) { a.vel[k] += n * rel * 0.7; b.vel[k] -= n * rel * 0.7; } }
       if (rel < -0.05) a.still = b.still = 0;
-    }
+    } }
     return bumps;
   }
 }

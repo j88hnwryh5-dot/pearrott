@@ -39,7 +39,7 @@ export class Avatar {
     const [fwd, shoulder, hand, pole, elbow, a, b, c] = this.v;
     this.head.position.set(0, -0.02, EYES).applyQuaternion(pose.headQuat); this.head.position.x += pose.head[0]; this.head.position.y += pose.head[1]; this.head.position.z += pose.head[2]; this.head.quaternion.copy(pose.headQuat);
 
-    this.face.position.copy(this.head.position); this.face.quaternion.copy(this.head.quaternion); this.mouth += ((pose.mouth || 0) - this.mouth) * (1 - Math.exp(-28 * dt)); this.jaw.position.set(...JAW_PIVOT).applyQuaternion(pose.headQuat).add(this.head.position); this.jaw.quaternion.copy(pose.headQuat).multiply(this.q.setFromAxisAngle(a.set(1, 0, 0), -this.mouth * 0.62)); // talking
+    this.face.position.copy(this.head.position); this.face.quaternion.copy(this.head.quaternion); this.mouth += ((pose.mouth || 0) - this.mouth) * (1 - Math.exp(-28 * dt)); this.jaw.position.set(...JAW_PIVOT).applyQuaternion(pose.headQuat).add(this.head.position); this.jaw.quaternion.copy(pose.headQuat).multiply(this.q.setFromAxisAngle(a.set(1, 0, 0), -this.mouth * 0.95)); // talking
     fwd.copy(FORWARD).applyQuaternion(pose.headQuat); if (Math.abs(fwd.y) > 0.8) fwd.copy(UP).applyQuaternion(pose.headQuat).multiplyScalar(fwd.y > 0 ? -1 : 1);
     const yaw = Math.atan2(-fwd.x, -fwd.z); let turn = yaw - this.bodyYaw; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); this.bodyYaw += turn * (1 - Math.exp(-8 * dt));
     const cy = Math.cos(this.bodyYaw), sy = Math.sin(this.bodyYaw), vx = pose.velocity[0] * cy - pose.velocity[2] * sy, vz = pose.velocity[0] * sy + pose.velocity[2] * cy, k = 1 - Math.exp(-7 * dt), lim = v => Math.max(-0.3, Math.min(0.3, v));

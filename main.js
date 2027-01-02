@@ -4,6 +4,9 @@ import { World, SPOTS, HUB, from } from './world.js';
 import { Nav } from './nav.js';
 import { Locomotion } from './locomotion.js';
 import { Flight } from './flight.js';
+import { lean, setLean, slowHeadset } from './lean.js';
+import { Swim } from './swim.js';
+import { Splash } from './splash.js';
 import { PearPhysics } from './pears.js';
 import { makePear } from './bird.js';
 import { worldMaterial, actorMaterial, toGeometry, NearestLamp, lanternLight, worldTime, fineDetail, makeGlows, setGlow, usePhotos, wantPhotos } from './materials.js';
@@ -59,7 +62,7 @@ AFRAME.registerComponent('pearrot-game', {
   },
 
   async build() {
-    this.soundFiles = fetchSounds(); this.save = new Save(); const save = this.save.data;
+    this.soundFiles = fetchSounds(); this.save = new Save(); const save = this.save.data; if (slowHeadset() && !save.settings.fitted) { save.settings.graphics = 'low'; save.settings.fitted = 1; this.save.write(); } setLean(SETTINGS.quality[save.settings.graphics].light); // a Quest 2 starts on LOW. You can still choose another level
     const scene = (this.scene = this.el.object3D), g = SETTINGS.graphics, renderer = this.el.renderer; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
     const world = (this.world = new World()); for (const z of world.zones) z.open = false; // each tunnel opens once its area has been built
     this.lamp = new NearestLamp(world.lanterns); this.ground = worldMaterial({ lamp: this.lamp }); this.blades = worldMaterial({ grain: false, doubleSided: true }); this.sky = makeSky(scene, g, renderer); this.grasses = []; this.flows = [];
@@ -71,6 +74,7 @@ AFRAME.registerComponent('pearrot-game', {
     const [mx, mz] = from(SPOTS.mirror, HUB - 0.06), face = from(SPOTS.mirror, -1), orchard = world.zones.find(z => z.id === 'orchard'), M = orchard.map.mirror, w = world.turnWorld(orchard, [1, 0, 0]), mirrors = [{ at: [mx, 0, mz], facing: face, width: 1.7, height: 2.05 }, { at: world.toWorld(orchard, [M.x, 0, M.z]), facing: [w[0], w[2]], width: M.width, height: M.height }]; mirrors.forEach(m => addGlass(scene, m));
     this.avatar = new Avatar(scene, this.lamp, { mirrors }); this.avatar.dress(this.save.look);
     this.body = new Locomotion((this.solidAll = (x, y, z) => { let d = world.solid(x, y, z); const b = this.modes && this.modes.blocks; if (b && b.size) d = Math.min(d, b.solid(x, y, z)); return this.lift && this.lift.shut > 0.5 ? Math.min(d, this.lift.solid(x, y, z)) : d; }), { ...SETTINGS.move }, SETTINGS.speed); this.body.flight = new Flight({ ...SETTINGS.fly, ceiling: 4 }, SETTINGS.speed);
+    this.body.swim = new Swim(SETTINGS.swim, SETTINGS.speed); this.body.waterAt = p => world.waterAt(p); this.splash = new Splash(scene);
     const spots = world.hub.pears.map(([x, z, y]) => [x, y, z]); this.pearZone = spots.map(() => -1); for (const z of world.zones) for (const [x, q, y] of z.map.pears) { spots.push(world.toWorld(z, [x, y, q])); this.pearZone.push(z.index); } this.base = SETTINGS; this.pears = new PearPhysics(this.solidAll, spots, SETTINGS.hands); this.pears.list.forEach((p, i) => { if (this.pearZone[i] >= 0) p.still = 9; }); // waits for its area to open
     const pearGeo = toGeometry(makePear()), pearSkin = actorMaterial(this.lamp, { roughness: 0.5 }); this.pearMeshes = this.pears.list.map((p, i) => { const m = new THREE.Mesh(pearGeo, pearSkin); m.castShadow = m.receiveShadow = true; m.rotation.set(0, i * 1.7, i % 2 ? 1.3 : 0.15); scene.add(m); return m; });
 
@@ -91,7 +95,7 @@ AFRAME.registerComponent('pearrot-game', {
 
   /** Outside VR the page is just a window into the lobby. */
   wait() {
-    $('loader').className = 'live'; $('loader').hidden = false; $('track').hidden = true; say(PRESS); this.rig.position.set(...SETTINGS.window.at); this.rig.rotation.set(0, 0, 0); this.avatar.conceal(); this.fade.dark = this.fade.want = 0; this.fade.update(0);
+    $('loader').className = 'live'; $('loader').hidden = false; $('track').hidden = true; say(this.pressText || PRESS); this.pressText = ''; this.rig.position.set(...SETTINGS.window.at); this.rig.rotation.set(0, 0, 0); this.avatar.conceal(); this.fade.dark = this.fade.want = 0; this.fade.update(0);
     this.mic = null; if (navigator.permissions) navigator.permissions.query({ name: 'microphone' }).then(p => { this.mic = p; }, () => {});
   },
   /** Any press, anywhere. Browsers refuse to start VR, sound or the microphone without one. */
@@ -99,7 +103,7 @@ AFRAME.registerComponent('pearrot-game', {
     if (!this.ready || this.going || this.el.is('vr-mode') || $('loader').className === 'error') return; this.going = true;
     try {
       this.startSound(); const o = this.save.data.settings;
-      if (o.voice && !this.voice.mode) { const on = this.voice.set(o.voice).then(ok => { if (!ok) this.save.set('voice', 0); }); if (this.mic && this.mic.state === 'prompt') { say('Allow the microphone for voice chat'); await on; } } // the question is only visible outside VR
+      if (o.voice && !this.voice.mode) { const on = this.voice.set(o.voice); if (!this.mic || this.mic.state !== 'granted') { say('Choose ALLOW so your friends can hear you'); await on; } } // the question is only visible outside VR
       const r = this.el.renderer.xr; if (r.setFramebufferScaleFactor) r.setFramebufferScaleFactor(this.level().sharp); // must happen before VR starts
       await this.el.enterVR();
     } catch (e) { console.warn('VR did not start:', e.message); say(PRESS); } finally { this.going = false; }
@@ -108,7 +112,7 @@ AFRAME.registerComponent('pearrot-game', {
   /** Builds the lobby, then every area, in the background while you play. Resolves when the lobby is ready. */
   grow() {
     const world = this.world, order = ['hub', 'body-figures', 'body-scare', 'mansion', 'body-rotten', 'body-reaper', 'body-blind', 'body-matron', 'body-drowned', 'orchard', 'pizzeria', 'circus', 'carnival', 'hospital', 'caves', 'harbour', 'forest']; let next = 0;
-    return new Promise((done, bad) => { const start = () => { const k = new Worker('./worker.js', { type: 'module' }), go = () => { if (next < order.length) k.postMessage({ id: order[next++], cell: SETTINGS.graphics.worldCell, version: window.PEARROT_VERSION }); else k.postMessage({ done: true }); };
+    return new Promise((done, bad) => { const start = () => { const k = new Worker('./worker.js', { type: 'module' }), go = () => { if (next < order.length) k.postMessage({ id: order[next++], cell: SETTINGS.graphics.worldCell, version: window.PEARROT_VERSION, light: lean.on }); else k.postMessage({ done: true }); };
       k.onerror = e => { const err = new Error(e.message || 'The world could not be built'); this.ready ? console.error(err) : bad(err); }; k.onmessage = ({ data: d }) => { if (d.error) { const e = new Error(d.error); this.ready ? console.error(e) : bad(e); return go(); } if (d.progress !== undefined) { if (d.id === 'hub') $('bar').style.width = Math.round(d.progress * 100) + '%'; return; } if (d.meshes) this.give(d); else this.place(d); if (d.id === 'hub') { done(); start(); } go(); }; go(); }; start(); }); // a second worker joins in once the lobby is done
   },
   /** A monster's body or the carved figures have been built. */
@@ -133,7 +137,7 @@ AFRAME.registerComponent('pearrot-game', {
 
   /** Something was changed on the computer or in the shop. */
   changed(what) {
-    const o = this.save.data.settings; if (what === 'look') { this.avatar.dress(this.save.look); this.net.send({ t: 'look', look: this.save.look }); } if (what === 'turn') this.xr.turning = { kind: o.turn, amount: o.turnAmount }; if (what === 'sound' && this.sound) this.sound.master.gain.value = (o.volume / 9) * SETTINGS.sound.volume * 1.15; if (what === 'comfort') this.tunnel.calm = o.narrow ? SETTINGS.comfort.calmView : 0; if (what === 'graphics') this.setQuality(); if (what === 'rules') { this.net.send({ t: 'rules', rules: { level: o.level, which: o.which } }); this.zone = undefined; }
+    const o = this.save.data.settings; if (what === 'look') { this.avatar.dress(this.save.look); this.net.send({ t: 'look', look: this.save.look }); } if (what === 'turn') this.xr.turning = { kind: o.turn, amount: o.turnAmount }; if (what === 'sound' && this.sound) this.sound.master.gain.value = (o.volume / 9) * SETTINGS.sound.volume * 1.15; if (what === 'comfort') this.tunnel.calm = o.narrow ? SETTINGS.comfort.calmView : 0; if (what === 'graphics') this.setQuality(); if (what === 'allowMic') { this.pressText = 'Pull the trigger, then choose ALLOW for the microphone'; this.el.exitVR(); } if (what === 'rules') { this.net.send({ t: 'rules', rules: { level: o.level, which: o.which } }); this.zone = undefined; }
   },
   /** Difficulty and monsters: the host's choice when you are online. */
   theRules() { const o = this.save.data.settings, r = this.net.online && !this.net.host && this.net.roomRules; return r && SETTINGS.difficulty[r.level] && typeof r.which === 'string' ? { level: r.level, which: cleanWhich(r.which) } : { level: o.level, which: o.which }; },
@@ -147,7 +151,7 @@ AFRAME.registerComponent('pearrot-game', {
   level() { return SETTINGS.quality[this.save.data.settings.graphics] || SETTINGS.quality.high; },
   /** Applies the GRAPHICS page. Everything except sharpness changes straight away. */
   setQuality() {
-    const q = this.level(), r = this.el.renderer; this.quality = 0; this.slowFor = 0; this.average = 0; this.computer.slowed = false; if (r.xr.setFoveation) r.xr.setFoveation(q.edges); this.sky.setShadows(q.shadows, q.range); r.shadowMap.autoUpdate = true; fineDetail.value = q.fine ? 1 : 0; this.glowing = q.glow; wantPhotos(q !== SETTINGS.quality.low); this.grasses.forEach(m => { m.visible = true; });
+    const q = this.level(), r = this.el.renderer; this.quality = 0; this.slowFor = 0; this.average = 0; this.reach = 1; this.computer.slowed = false; if (r.xr.setFoveation) r.xr.setFoveation(q.edges); this.sky.setShadows(q.shadows, q.range); r.shadowMap.autoUpdate = true; fineDetail.value = q.fine ? 1 : 0; this.glowing = q.glow; wantPhotos(q !== SETTINGS.quality.low || lean.on); this.grasses.forEach(m => { m.visible = true; });
   },
 
   enterVR() {
@@ -170,7 +174,7 @@ AFRAME.registerComponent('pearrot-game', {
     xr.read(frame, space, dt); if (!xr.trackedOnce) return;
     if (this.mode === 'waiting') { this.respawn(xr.head, xr.headQuat); this.zone = null; this.game = null; this.fade.to(0, 0.5); this.mode = 'xr'; this.changed('sound'); }
     if (xr.turn) this.body.turn(xr.turn, xr.head, xr.turning.kind === 'smooth');
-    const tracked = { head: xr.head, hands: xr.hands.map(h => (h.tracked ? h.pos : null)) }; if (xr.menu) this.mods.toggleMenu(); this.mods.tune(this.body, SETTINGS); if (this.body.float) tracked.push = this.jetPush(xr.hands); this.pose.headQuat.copy(xr.headQuat); if (SETTINGS.graphics.autoQuality) this.watchSpeed(delta);
+    const tracked = { head: xr.head, hands: xr.hands.map(h => (h.tracked ? h.pos : null)) }; if (xr.menu) this.mods.toggleMenu(); this.mods.tune(this.body, SETTINGS); if (this.body.waterAt(this.body.head) !== null) { const f = this.axis.set(0, 0, -1).applyQuaternion(xr.headQuat); tracked.look = [f.x, f.y, f.z]; } if (this.body.float) tracked.push = this.jetPush(xr.hands); this.pose.headQuat.copy(xr.headQuat); if (SETTINGS.graphics.autoQuality) this.watchSpeed(delta);
     if (this.scare >= 0) { this.body.velocity.fill(0); this.body.head = this.body.toWorld(xr.head); } else { this.body.still = this.modes.held; this.body.step(dt, tracked); } // it has hold of you
     if (this.body.head[1] < -6) this.respawn(xr.head, xr.headQuat);
     this.present(dt, xr.hands); this.save.update(dt); if (DEBUG) this.report(delta);
@@ -180,7 +184,7 @@ AFRAME.registerComponent('pearrot-game', {
   watchSpeed(delta) {
     if (delta > 200) return; // a pause, not slowness
     const r = this.el.renderer, limit = (1000 / SETTINGS.graphics.targetFrameRate) * 1.15; this.average = this.average ? this.average + (delta - this.average) * 0.02 : delta; this.slowFor = this.average > limit ? (this.slowFor || 0) + delta : 0;
-    if (this.slowFor > 2500 && (this.quality || 0) < 4) { this.quality = (this.quality || 0) + 1; this.slowFor = 0; this.computer.slowed = true; if (this.quality === 1) r.xr.setFoveation(1); if (this.quality === 2) { this.sky.setShadows(1024, 4); r.shadowMap.autoUpdate = false; } if (this.quality === 3) fineDetail.value = 0; if (this.quality === 4) { this.glowing = false; wantPhotos(false); this.grasses.forEach(m => { m.visible = false; }); } }
+    if (this.slowFor > (lean.on ? 1500 : 2500) && (this.quality || 0) < 4) { this.quality = (this.quality || 0) + 1; this.slowFor = 0; this.computer.slowed = true; if (this.quality === 1) r.xr.setFoveation(1); if (this.quality === 2) { if (!lean.on) this.sky.setShadows(1024, 4); r.shadowMap.autoUpdate = false; } if (this.quality === 3) this.reach = 0.72; if (this.quality === 3) fineDetail.value = 0; if (this.quality === 4) { this.glowing = false; wantPhotos(false); this.grasses.forEach(m => { m.visible = false; }); } }
     if (this.quality >= 2) { this.tickCount = ((this.tickCount || 0) + 1) % 3; if (!this.tickCount) r.shadowMap.needsUpdate = true; }
   },
 
@@ -190,15 +194,15 @@ AFRAME.registerComponent('pearrot-game', {
     pose.headQuat.premultiply(yaw); pose.head = b.head; pose.velocity = b.velocity; pose.glide = b.flight.glide; pose.mouth = Math.max(this.voice.own, this.modes.gasp(this.modes.me)); const beat = b.flight.power;
     pose.hands.forEach((h, i) => { h.visible = b.hands[i].active; h.pos = b.hands[i].pos; h.touching = b.hands[i].touching; h.normal = b.hands[i].normal; h.quat.copy(hands[i].quat).premultiply(yaw); h.grip = hands[i].grip; });
     // Where are you? That decides the light, the mist, how high you can fly and what is worth drawing.
-    const lit = this.mods.get('bright'), air = this.modes.air(world.air(b.head)); if (lit) { air.ambient = Math.max(air.ambient, 3.4); air.fog *= 0.35; } const near = world.zones.map(z => z.open && world.visible(z, b.head)), outdoor = world.zones.find((z, i) => near[i] && !z.map.indoor); b.flight.s.ceiling = air.ceiling; this.sky.setAir(air, !!outdoor); this.groups.forEach((g, i) => { g.visible = near[i]; }); this.hubGroup.visible = Math.hypot(b.head[0], b.head[2]) < HUB + 26 && (!this.zone || gap(b.head, [this.zone.gate[0], 1, this.zone.gate[1]]) < 20);
-    if ((this.sweep = (this.sweep || 0) + 1) % 5 === 0) { const sight = Math.min(2.25 / air.fog + 2, 78); world.zones.forEach((z, i) => { if (near[i] && z.tiles) for (const t of z.tiles) t.m.visible = (!t.green || (this.quality || 0) < 4) && Math.hypot(t.at[0] - b.head[0], t.at[2] - b.head[2]) - t.r < (t.green ? Math.min(sight, 26) : sight); }); } // beyond this the mist is solid
+    const lit = this.mods.get('bright'), air = this.modes.air(Splash.murk(world.air(b.head), b)); this.splash.update(dt, b, this.sound); if (lit) { air.ambient = Math.max(air.ambient, 3.4); air.fog *= 0.35; } const near = world.zones.map(z => z.open && world.visible(z, b.head)), outdoor = world.zones.find((z, i) => near[i] && !z.map.indoor); b.flight.s.ceiling = air.ceiling; if (lean.on) air.fog = Math.max(air.fog, (this.zone ? 0.068 : 0.02) / this.reach); this.sky.setAir(air, !!outdoor); this.groups.forEach((g, i) => { g.visible = near[i]; }); this.hubGroup.visible = Math.hypot(b.head[0], b.head[2]) < HUB + 26 && (!this.zone || gap(b.head, [this.zone.gate[0], 1, this.zone.gate[1]]) < (lean.on ? 9 : 20));
+    if ((this.sweep = (this.sweep || 0) + 1) % 5 === 0) { const all = Math.min(2.25 / air.fog + 2, 78); const here = world.zoneAt(b.head); world.zones.forEach((z, i) => { const sight = lean.on && z !== here ? (here ? 0 : 12) : all; if (near[i] && z.tiles) for (const t of z.tiles) t.m.visible = (!t.green || (this.quality || 0) < 4) && Math.hypot(t.at[0] - b.head[0], t.at[2] - b.head[2]) - t.r < (t.green ? Math.min(sight, lean.on ? 13 : 26) : sight); }); } // beyond this the mist is solid
     this.horizon.visible = !!outdoor; if (outdoor && this.horizonAt !== outdoor) { this.horizonAt = outdoor; const k = ((outdoor.map.radius || 12) + 9 + outdoor.long / 2) / 21, mid = world.toWorld(outdoor, [0, 0, -outdoor.long / 2]); this.horizon.scale.set(k, 1, k); this.horizon.position.set(...mid); this.horizon.updateMatrix(); } if (world.zones.some((z, i) => near[i] && z.map.water)) this.flows.forEach(f => f(this.time));
 
     const fresh = this.save.fresh.splice(0); if (fresh.length && this.modes) this.toast = { n: (this.toast && this.toast.t > 0 ? this.toast.n : 0) + fresh.reduce((a, q) => a + q.n, 0), why: fresh[fresh.length - 1].why, t: 2.6 }; if (this.toast && this.toast.t > 0) { this.toast.t -= dt; }
     const held = pose.hands.map(h => { this.axis.set(0, -0.055, -0.045).applyQuaternion(h.quat); return { pos: h.pos, grab: [h.pos[0] + this.axis.x, h.pos[1] + this.axis.y, h.pos[2] + this.axis.z], grip: h.grip, active: h.visible }; }), bumps = this.pears.step(dt, held);
     b.hands.forEach((h, i) => { if (h.impact > 0.5) this.xr.pulse(i, 0.15 + h.impact * 0.14, 35); else if (bumps[i]) this.xr.pulse(i, 0.25, 20); else if (beat > 0.2) this.xr.pulse(i, Math.min(beat * 0.16, 0.5), 18); });
-    if (b.flight.glide > 0.4) { this.glided = (this.glided || 0) + Math.hypot(b.velocity[0], b.velocity[2]) * dt; if (this.glided > 2) { this.quest('glide', this.glided); this.glided = 0; } } const airborne = b.airTime > 0.08, motion = { velocity: b.velocity, glide: b.flight.glide, flap: beat, airborne }, s = this.sound; if (s) { b.hands.forEach((h, i) => { if (h.impact > 0.5) s.touch(i ? 1 : -1, h.impact); if (bumps[i]) s.grab(i ? 1 : -1); }); s.update(dt, motion); }
-    this.pears.list.forEach((p, i) => { const m = this.pearMeshes[i], spin = Math.hypot(...p.spin); m.visible = this.pearZone[i] < 0 ? this.hubGroup.visible || p.heldBy >= 0 : gap(p.pos, b.head) < 26 && world.zones[this.pearZone[i]].open; if (!m.visible) return; m.position.set(...p.pos); if (p.heldBy >= 0) m.quaternion.slerp(pose.hands[p.heldBy].quat, 0.3); else if (spin > 0.05) m.quaternion.premultiply(this.q.setFromAxisAngle(this.axis.set(p.spin[0] / spin, p.spin[1] / spin, p.spin[2] / spin), Math.min(spin * dt, 0.5))); });
+    if (b.flight.glide > 0.4) { this.glided = (this.glided || 0) + Math.hypot(b.velocity[0], b.velocity[2]) * dt; if (this.glided > 2) { this.quest('glide', this.glided); this.glided = 0; } } const airborne = b.airTime > 0.08 && b.swim.depth < 0.3, motion = { velocity: b.velocity, glide: b.flight.glide, flap: beat, airborne }, s = this.sound; if (s) { b.hands.forEach((h, i) => { if (h.impact > 0.5) s.touch(i ? 1 : -1, h.impact); if (bumps[i]) s.grab(i ? 1 : -1); }); s.update(dt, motion); }
+    this.pears.list.forEach((p, i) => { const m = this.pearMeshes[i], spin = Math.hypot(...p.spin); m.visible = this.pearZone[i] < 0 ? this.hubGroup.visible || p.heldBy >= 0 : gap(p.pos, b.head) < (lean.on ? 11 : 26) && world.zones[this.pearZone[i]].open; if (!m.visible) return; m.position.set(...p.pos); if (p.heldBy >= 0) m.quaternion.slerp(pose.hands[p.heldBy].quat, 0.3); else if (spin > 0.05) m.quaternion.premultiply(this.q.setFromAxisAngle(this.axis.set(p.spin[0] / spin, p.spin[1] / spin, p.spin[2] / spin), Math.min(spin * dt, 0.5))); });
     const loud = Math.max(Math.max(...b.hands.map(h => h.impact)) > 1 ? Math.max(...b.hands.map(h => h.impact)) / 5 : 0, beat * 0.45); this.lamp.update(b.head, dt); this.avatar.update(dt, pose); this.sky.update(this.time, b.head);
     const heard = Math.max(loud, Math.min(this.voice.level * 5, 0.9)); this.modes.update(dt); this.machines(dt); this.online(dt, heard); this.runGame(dt, pose, heard); // your voice makes noise too: monsters can hear it
     this.voice.sound = this.sound; this.voice.update(dt, b.head, id => { const o = this.others.get(id); return o && o.seen ? o.pose.head : null; }, (id, m) => this.modes.hears(id, m)); this.tunnel.update(dt, b.velocity, airborne, this.chased);
@@ -211,11 +215,16 @@ AFRAME.registerComponent('pearrot-game', {
     this.menu.update(dt, h, this.pose.hands[0], tips[1], this.body.arms, click); if (this.mods.open) this.tips[0].visible = any && (Math.min(c, p) < 2.3 || this.podiums.near(h)) && this.pose.hands[0].visible;
   },
 
+  /** Anybody who is talking spits feathers, and the louder they are the more of them fly. */
+  chatter(dt) {
+    const spit = (id, loud, pose, geo, own) => { const t = (this.spits || (this.spits = new Map())), was = t.get(id) || { due: 0 }; t.set(id, was); if (loud < 0.16 || !geo || !geo.body) { was.due = 0; return; } was.due -= dt * (2 + loud * 11); if (was.due > 0) return; was.due = 1; const f = this.axis.set(0, -0.12, -1).applyQuaternion(pose.headQuat), d = [f.x, f.y, f.z], h = pose.head, k = own ? 0.24 : 0.17; this.modes.gore.puff([h[0] + d[0] * k, h[1] + d[1] * k - 0.07, h[2] + d[2] * k], d, loud > 0.6 ? 2 : 1, geo, 1 + loud * 1.6); };
+    spit(0, this.voice.own, this.pose, this.avatar.geo, true); for (const [id, o] of this.others) if (o.seen && !this.net.hidden.has(id)) spit(id, this.voice.mouth(id), o.pose, o.avatar.geo);
+  },
   /** Sends where you are, and draws everyone else where they are. */
   online(dt, loud) {
     const net = this.net, me = this.body.head, zone = this.world.zoneAt(me); net.update(dt, packPose(this.pose, zone ? zone.index : -1, loud));
     for (const e of net.takeEvents()) {
-      this.modes.event(e); if (e.t === 'add') this.voice.tell(true);
+      if (e.t === 'v') { this.voice.hear(e.id, e.d); continue; } this.modes.event(e); if (e.t === 'add') this.voice.tell(true);
       if (e.t === 'joined' || e.t === 'left') { for (const o of this.others.values()) o.remove(); this.others.clear(); this.zone = undefined; if (e.t === 'joined') for (const id of net.players.keys()) this.meet(id); }
       if (e.t === 'add') this.meet(e.id); if (e.t === 'gone' && this.others.has(e.id)) { this.others.get(e.id).remove(); this.others.delete(e.id); } if (e.t === 'look' && this.others.has(e.id)) this.others.get(e.id).dress(net.players.get(e.id).look); if (e.t === 'rules') this.zone = undefined;
       if (e.t === 'mon' && this.puppets[e.z] && this.ownerOf(e.z) === e.id) { const p = this.puppets[e.z]; if (e.h) p.hunter.take(e.h); if (e.m) p.mimic.take(e.m, e.k); if (this.zone && this.zone.index === e.z) for (const v of e.ev) if (v && typeof v.type === 'string') this.react(v, this.zone, false); }
@@ -223,6 +232,7 @@ AFRAME.registerComponent('pearrot-game', {
       if (e.t === 'act' && this.game && this.zone && e.z === this.zone.index) { if (e.a === 'caughtH' || e.a === 'caughtM') this.game.caughtSomeone(e.a === 'caughtM' ? 'mimic' : 'hunter'); const h = this.game.hunter; if (e.a === 'hitH' && e.v && h.hittable && h.stagger(e.v, this.near(e.id))) this.shout({ type: 'hurt', at: [...h.head] }); if (e.a === 'hitM' && e.v && this.game.mimic) { const r = this.game.mimic.hit(e.v); if (r) this.shout({ type: r === 'hurt' ? 'mimicHurt' : 'flinch', at: [...this.game.mimic.head] }); } }
     }
     for (const [id, o] of this.others) { const p = net.players.get(id); if (p) o.update(dt, p, net.hidden.has(id) || this.modes.hides(id), me, this.voice.talking(id), Math.max(this.voice.mouth(id), this.modes.gasp(id))); }
+    this.chatter(dt);
     // Pears you are holding or have just thrown
     this.pearClock = (this.pearClock || 0) + dt; if (net.online && this.pearClock > 0.09) { this.pearClock = 0; this.pears.list.forEach((p, i) => { const have = p.heldBy >= 0; if (have || p.mine > 0) { p.mine = have ? 3 : p.still > 0.3 ? 0 : p.mine - 0.09; net.send({ t: 'pear', v: [i, ...p.pos, ...p.vel, have ? 1 : 0].map(v => Math.round(v * 1000) / 1000) }); } }); }
   },

@@ -1,5 +1,6 @@
 // Everything that grows or hangs: grass, ferns, leaves, moss, ivy and litter. It is all thin two-sided strips that sway
 // in the wind. None of it is solid, and every clump is lit once as a whole, so there can be a lot of it.
+import { lean } from './lean.js';
 import { makeRandom, mix3 } from './math.js';
 
 /** Collects strips. Each clump remembers the one point its light is measured at. */
@@ -57,6 +58,6 @@ const DRAW = {
 
 /** list = [[sort, x, y, z, size, ...], ...]. Returns one mesh with a list of the clumps in it. */
 export function growAll(list) {
-  const bed = new Bed(); for (const [sort, ...p] of list) bed.clump([p[0], p[1] + (sort === 'leaves' ? 0 : sort === 'moss' ? -0.15 : sort === 'ivy' ? p[7] * 0.4 : 0.12), p[2], sort === 'ivy' ? [p[5], 0, p[6]] : null], () => DRAW[sort](bed, p));
+  if (lean.on) list = list.filter((p, i) => i % 3 === 0 || ['ivy', 'web', 'moss', 'flowers'].includes(p[0])); const bed = new Bed(); for (const [sort, ...p] of list) bed.clump([p[0], p[1] + (sort === 'leaves' ? 0 : sort === 'moss' ? -0.15 : sort === 'ivy' ? p[7] * 0.4 : 0.12), p[2], sort === 'ivy' ? [p[5], 0, p[6]] : null], () => DRAW[sort](bed, p));
   return { pos: new Float32Array(bed.pos), nor: new Float32Array(bed.nor), col: new Float32Array(bed.col), kind: new Float32Array(bed.kind), idx: new Uint32Array(bed.idx), clumps: bed.clumps };
 }

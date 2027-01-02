@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
 
 const PORT = process.env.PORT || 10000, ALLOWED = (process.env.ORIGINS || '*').split(',').map(s => s.trim());
-const MOST = { people: 200, perAddress: 24, links: 40, perSecond: 500, bytes: 64 * 1024, waiting: 1024 * 1024 }, ROOM = /^pearrot1-(room|public)-[A-Z0-9]{1,8}$/;
+const MOST = { people: 200, perAddress: 24, links: 40, perSecond: 1500, bytes: 64 * 1024, waiting: 1024 * 1024 }, ROOM = /^pearrot1-(room|public)-[A-Z0-9]{1,8}$/;
 const people = new Map(), addresses = new Map(); let guests = 0; // people: name -> socket
 
 const http = createServer((q, r) => { // the game asks this page whether the server is awake

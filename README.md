@@ -29,7 +29,7 @@ An online VR horror game for Meta Quest 3S. No legs, no mercy.
 The free server sleeps after 15 quiet minutes and takes about a minute to wake. It stores nothing. Only pages on the address in `render.yaml` (`ORIGINS`) may use it: change that if the game moves.
 
 ## Online
-With the server running, everything except voices goes through it. Without it, players connect directly to each other using [PeerJS](https://peerjs.com) and its free matchmaking server, which some home and school networks block. The computer's ROOM page says which one you are using. Everybody in a room needs the same one. Up to 8 players share a room. On direct connections, and whenever voice chat is on, players in the same room can technically find out each other's internet address. Saves are kept by the browser on each headset: clearing its data erases them.
+With the server running, everything goes through it, voices too. Without it, players connect directly to each other using [PeerJS](https://peerjs.com) and its free matchmaking server, which some home and school networks block. The computer's ROOM page says which one you are using. Everybody in a room needs the same one. Up to 8 players share a room. On direct connections, players in the same room can technically find out each other's internet address. Saves are kept by the browser on each headset: clearing its data erases them.
 
 ## Game modes
 The room's host starts them at the podiums in the lobby, or on the computer's GAME page. If somebody else presses PLAY, the host is told.
@@ -59,9 +59,17 @@ If the host leaves, the match ends. The host's headset is the referee, so a chea
 **Dens:** six hiding places in every map (wardrobes, lockers, crates, booths, hollow stumps and rocks), closed by a curtain. Get in while it cannot see you and stay quiet. If it saw you go in, or hears you, it drags you out.
 
 ## Voice chat
-Off until you turn it on. NEARBY reaches about 20 metres; WHOLE ROOM reaches everyone. The browser asks for the microphone once. If it cannot ask while you are in VR, leave VR and pull the trigger again. Two people only connect when both have it on, and they connect directly, like a video call. During a match it is always NEARBY, except in meetings. Ghosts are heard only by ghosts. Hiding a player on the PLAYERS page also silences them.
+Your microphone is off until you turn it on at the computer (VOICE page). NEARBY reaches about 20 metres; WHOLE ROOM reaches everyone. Speech travels through the game server like everything else, so it works on any network the game works on. It is squeezed to about 8 KB a second, sent only while you are talking, sent only to players who are near enough to hear it, and never recorded. In a private room you hear friends even if your own microphone is off. In a public room you hear nobody until you turn your own voice on. During a match it is always NEARBY, except in meetings. Ghosts are heard only by ghosts. Hiding a player on the PLAYERS page also silences them.
 
-Mouths move with how loud each person is talking. The Mimic moves its mouth too, but no voice comes out.
+The headset has to ask for the microphone once, and it cannot ask inside VR. Pick NEARBY, press it again when the screen tells you to, and the game leaves VR. Pull the trigger and choose ALLOW.
+
+Beaks open with how loud each person is talking, and little feathers fly out. The Mimic moves its mouth too, but no voice comes out.
+
+## Water
+The harbour, the forest pond and the cave lakes are deep enough to swim in. You float with your eyes just above the surface. Pull your arms through the water to move; look and pull downwards to dive. To climb out, grab the edge. Monsters wade along the bottom, so water is not a safe place. The numbers are under `swim` in `settings.js`.
+
+## Quest 2
+A Quest 2 starts on LOW by itself. LOW uses simpler models and surfaces, no moving shadows and a closer mist, with exactly the same maps and walls. You can pick another level on the GRAPHICS page; close the page and open it again to finish changing to or from LOW.
 
 ## Graphics
 The GRAPHICS page has low, medium, high (the start setting) and ultra. Sharpness changes the next time you enter VR; the rest changes at once. If the headset cannot keep up, the game turns some detail off by itself. The numbers are in `settings.js` under `quality`.
@@ -110,7 +118,11 @@ GORE can be turned off on the computer's COMFORT page. Public servers only ever 
 | `save.js`, `items.js`, `cosmetics.js` | Saving, the shop's stock, cosmetic shapes |
 | `match.js`, `modes.js`, `hud.js` | The referee, what each headset does with it, and words in view |
 | `beasts.js`, `build.js` | The playable monsters, and their size and pace |
-| `blocks.js`, `voice.js` | Sandbox shapes, and voice chat |
+| `blocks.js` | Sandbox shapes |
+| `voice.js`, `chatter.js` | Voice chat, and squeezing speech small enough to send |
+| `swim.js`, `splash.js` | Swimming, and the splashes |
+| `bump.js` | Keeps monsters outside solid things |
+| `lean.js` | The lighter version for Quest 2 |
 | `mods.js`, `modmenu.js` | What every mod does, and the menu you hold |
 | `computer.js`, `board.js` | The computer, the shop, and touch buttons |
 | `hunter.js`, `hunterbody.js`, `mimic.js`, `mimicbody.js`, `game.js` | The monster, the Mimic, and the rules |

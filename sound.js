@@ -12,6 +12,7 @@ const o = (name, ...takes) => takes.map(n => `${OCULUS}${name}_0${n}.ogg`), c = 
 export const LIBRARY = {
   night: o('AMBForst_Night_LOOP', 1), drone: o('DSGNDron_DroneCreepy_OS', 1), wind: c('wind-4'), feathers: o('CLOTHFlp_FlagFlapping_LOOP', 1),
   flap: c('wing_flap-2'), swoosh: o('SWSH_Swoosh_OS', 1, 2, 3), soft: o('FEETHmn_ShoeGrassWalk_OS', 1, 2, 3, 4), hard: o('FEETHmn_ShoeGrassLand_OS', 1, 2), cloth: o('CLOTHMvmt_ClothingMovement_OS', 1, 2, 3),
+  splash: c('splash-1', 'splash-2', 'splash-3'), swim: c('swim-1'), bubbles: c('bubbles-1', 'bubbles-2', 'bubbles-3'), deep: o('AMBUndwtr_Underwater_LOOP', 1),
   heart: c('heartbeat-1'), breath: o('HMNBrth_MaleBreathing_OS', 1), claw: o('FEETHmn_ShoeDirtLand_OS', 1, 2), bones: o('GOREBone_BonesBreaking_OS', 1, 2, 3),
   growl: o('CREAMnstr_CreatureCreepy_OS', 1, 2, 3), howl: o('CREAMnstr_CreatureCreepyReverb_OS', 1, 2, 3), groan: o('VOXMale_GroanCreepy_OS', 1), hurt: o('CREAHmn_GiantHurt_OS', 1, 2, 3), scream: o('CREAHmn_TrollDeathScream_OS', 1),
   boom: o('DSGNImpt_ImpactCreepyReverb_OS', 1, 2, 3), strings: o('MUSCStr_StringsCreepy_OS', 1, 2),

@@ -44,6 +44,9 @@ export class World {
     for (const q of this.zones) { if (!q.open) continue; const dx = x - q.at[0], dz = z - q.at[1], lx = dx * q.c - dz * q.s, lz = dx * q.s + dz * q.c; if (reach(lx, lz, q.long) > q.size) continue; const d = q.map.solid(lx, y, lz); if (d > best) best = d; } return best;
   }
 
+  /** Height of the water surface at a point, or null on dry land. */
+  waterAt(p) { for (const q of this.zones) { const w = q.map.water; if (!w || !q.open || !this.inside(q, p)) continue; const l = this.toLocal(q, p); for (const [x, y, z, r] of w) if (Math.hypot(l[0] - x, l[2] - z) < r && p[1] < y + 1.2) return y; } return null; }
+
   /** Which area is this point in? Returns the zone, or null for the lobby and its tunnels. */
   zoneAt(p) { for (const q of this.near) { const u = p[0] * q.dir[0] + p[2] * q.dir[1], v = Math.abs(p[0] * q.dir[1] - p[2] * q.dir[0]); if (v < HALL + 0.3 && u < q.end + 0.4 && u > 0) continue; if (this.inside(q, p) && Math.hypot(p[0], p[2]) > HUB + 1) return q; } for (const q of this.zones) if (q.lift && this.inside(q, p)) return q; return null; }
   /** How far along a tunnel: { zone, t } with t = 0 at the lobby and 1 at the area. */

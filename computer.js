@@ -2,6 +2,7 @@
 import { cleanCode } from './net.js';
 import { MODES, MODE_NAMES, RULES } from './match.js';
 import { VOICE } from './voice.js';
+import { lean } from './lean.js';
 import { FORM_NAMES } from './items.js';
 import { WHICH, KIND } from './kinds.js';
 import { BONUS } from './quests.js';
@@ -33,8 +34,8 @@ export class Computer {
     if (p === 'COMFORT') { if (k === 'OPT1') s.set('jumpscare', !o.jumpscare); if (k === 'OPT2') s.set('narrow', !o.narrow); if (k === 'OPT3') s.set('gore', !o.gore); this.changed('comfort'); }
     if (p === 'MODS' && this.mods) { const m = this.mods; if (m.unlocked) { if (k === 'OPT1') m.toggleMenu(); if (k === 'OPT2') { m.reset(); this.note = 'ALL MODS ARE OFF'; } if (k === 'OPT3') { m.lock(); this.note = 'LOCKED AGAIN'; } } else { if (digit >= 0 && this.secret.length < 5) this.secret += k; if (k === 'DEL') this.secret = this.secret.slice(0, -1); if (k === 'ENTER') { this.note = m.unlock(this.secret) ? 'MOD MENU UNLOCKED!' : 'WRONG CODE'; this.secret = ''; } } }
     if (p === 'GAME' && this.modes) { const g = this.modes; if (k === 'OPT1') g.pick = (g.pick + 1) % MODES.length; if (k === 'OPT2') g.zone = (g.zone + 1) % g.g.world.zones.length; if (k === 'OPT3' || k === 'ENTER') this.note = g.begin(); }
-    if (p === 'VOICE' && this.voice) { const m = k === 'OPT1' ? 0 : k === 'OPT2' ? 1 : k === 'OPT3' ? 2 : -1; if (m >= 0) { s.set('voice', m); this.voice.set(m); } }
-    if (p === 'GRAPHICS') { const pick = ['low', 'medium', 'high', 'ultra'][digit - 1]; if (pick) { s.set('graphics', pick); this.changed('graphics'); this.note = 'SHARPNESS CHANGES NEXT TIME YOU ENTER VR'; } }
+    if (p === 'VOICE' && this.voice) { const m = k === 'OPT1' ? 0 : k === 'OPT2' ? 1 : k === 'OPT3' ? 2 : -1; if (m >= 0) { if (m && s.data.settings.voice === m && /VR/.test(this.voice.status)) this.changed('allowMic'); s.set('voice', m); this.voice.set(m); } }
+    if (p === 'GRAPHICS') { const pick = ['low', 'medium', 'high', 'ultra'][digit - 1]; if (pick) { s.set('graphics', pick); this.changed('graphics'); this.note = (pick === 'low') !== lean.on ? 'CLOSE THE PAGE AND OPEN IT AGAIN TO FINISH' : 'SHARPNESS CHANGES NEXT TIME YOU ENTER VR'; } }
     if (p === 'PLAYERS') { const list = [...n.players.values()]; if (digit > 0 && list[digit - 1]) { const id = list[digit - 1].id; n.hidden.has(id) ? n.hidden.delete(id) : n.hidden.add(id); } }
   }
 
@@ -51,8 +52,8 @@ export class Computer {
     if (p === 'SOUND') L.push(`VOLUME: ${o.volume}`, '', '#'.repeat(o.volume) + '-'.repeat(9 - o.volume), '', 'PRESS A NUMBER, 0 TO 9');
     if (p === 'COMFORT') L.push(`JUMPSCARES: ${yes(o.jumpscare)}`, `NARROW VIEW WHEN SAFE: ${yes(o.narrow)}`, `GORE: ${yes(o.gore)}`, '', 'OPTION 1  JUMPSCARES', 'OPTION 2  NARROW VIEW', 'OPTION 3  GORE', '', 'PUBLIC SERVERS NEVER SHOW GORE,', 'ONLY FEATHERS');
     if (p === 'GAME' && this.modes) { const g = this.modes, m = MODES[g.pick], on = g.v.p !== 'idle'; L.push(on ? `NOW PLAYING: ${g.title}` : 'PLAYING REGULAR', '', `GAME: ${MODE_NAMES[m]}`, m === 'sandbox' ? 'BUILD, FLY AND MESS ABOUT' : `MAP: ${g.g.world.zones[g.zone].name.toUpperCase()}`, `NEEDS ${RULES.needed[m]}+ PLAYERS. HERE NOW: ${n.count}`, `YOUR MONSTER: ${FORM_NAMES[d.form]}`, '', g.boss ? 'OPTION 1  CHANGE GAME' : 'THE HOST STARTS THE GAMES', g.boss ? 'OPTION 2  CHANGE MAP' : '', g.boss ? `OPTION 3  ${on ? 'BACK TO REGULAR' : 'START'}` : ''); }
-    if (p === 'VOICE' && this.voice) { const v = this.voice; L.push(`VOICE CHAT: ${VOICE[v.mode]}`, v.status === 'ON' ? 'MIC: ' + '#'.repeat(Math.min(Math.round(v.level * 60), 20)) : v.status, '', 'OPTION 1  OFF', 'OPTION 2  PEOPLE NEAR YOU', 'OPTION 3  WHOLE ROOM', '', 'HIDE SOMEONE ON THE PLAYERS PAGE', 'TO STOP HEARING THEM. NEVER SHARE', 'YOUR REAL NAME OR WHERE YOU LIVE.'); }
-    if (p === 'GRAPHICS') L.push(`GRAPHICS: ${o.graphics.toUpperCase()}`, this.slowed ? 'SOME DETAIL IS OFF TO STAY SMOOTH' : '', '1  LOW     SMOOTHEST', '2  MEDIUM', '3  HIGH', '4  ULTRA   MAY STUTTER', '', 'IF IT STUTTERS OR MAKES YOU', 'FEEL SICK, PICK A LOWER ONE');
+    if (p === 'VOICE' && this.voice) { const v = this.voice; L.push(`VOICE CHAT: ${VOICE[v.mode]}`, v.status === 'ON' ? 'MIC: ' + '#'.repeat(Math.min(Math.round(v.quick * 90), 20)) : /VR/.test(v.status) ? 'THE HEADSET HAS TO ASK YOU FIRST.\nPRESS THE SAME OPTION AGAIN: THE GAME\nLEAVES VR. PULL THE TRIGGER, CHOOSE ALLOW' : v.status, this.net.online ? `OTHERS WITH VOICE ON: ${[...this.net.players.values()].filter(p => p.mic && p.mic.m > 0).length}` : '', 'OPTION 1  OFF', 'OPTION 2  PEOPLE NEAR YOU', 'OPTION 3  WHOLE ROOM', '', 'HIDE SOMEONE ON THE PLAYERS PAGE', 'TO STOP HEARING THEM. NEVER SHARE', 'YOUR REAL NAME OR WHERE YOU LIVE.'); }
+    if (p === 'GRAPHICS') L.push(`GRAPHICS: ${o.graphics.toUpperCase()}`, this.slowed ? 'SOME DETAIL IS OFF TO STAY SMOOTH' : '', '1  LOW     BEST FOR QUEST 2', '2  MEDIUM', '3  HIGH', '4  ULTRA   MAY STUTTER', '', 'IF IT STUTTERS OR MAKES YOU', 'FEEL SICK, PICK A LOWER ONE');
     if (p === 'PLAYERS') { L.push(where, `1ST: YOU, ${d.name}`); [...n.players.values()].forEach((q, i) => L.push(`${i + 1}: ${q.look.n}${q.id === n.hostId ? ' (HOST)' : ''}${n.isOwner && n.isOwner(q.id) ? ' (OWNER)' : ''}${n.hidden.has(q.id) ? '  HIDDEN' : ''}`)); L.push(n.players.size ? 'NUMBER  HIDE OR SHOW A PLAYER' : 'NOBODY ELSE IS HERE'); }
     if (p === 'MODS' && this.mods) { const m = this.mods; if (!m.unlocked) L.push('LOCKED', '', `CODE: ${this.secret.padEnd(5, '_')}`, '', 'TYPE THE SECRET CODE,', 'THEN PRESS ENTER'); else L.push(m.allowed ? `UNLOCKED. MODS ON: ${m.active}` : 'OFF IN PUBLIC SERVERS', `MENU: ${m.open ? 'OPEN, ON YOUR LEFT WING' : 'CLOSED'}`, '', 'Y BUTTON  OPEN OR CLOSE IT', 'OPTION 1  OPEN OR CLOSE IT', 'OPTION 2  ALL MODS OFF', 'OPTION 3  LOCK IT AGAIN', '', 'PRESS IT WITH YOUR RIGHT WING'); }
     return { pages: PAGES, page: this.page, lines: L, foot: this.note || (this.save.working ? '' : 'THIS BROWSER IS NOT SAVING. LEAVE PRIVATE MODE.'), coins: d.coins };

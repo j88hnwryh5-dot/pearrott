@@ -2,6 +2,7 @@
 // plants its hands on the real ground. It has no legs: it walks on its two long arms. Drawing it is hunterbody.js's job.
 import { clamp, gradient, makeRandom } from './math.js';
 import { MAP } from './level.js';
+import { slide } from './bump.js';
 
 const ARMS = [1.12, -1.12]; // where each arm reaches, in radians from straight ahead: blade arm, clawed arm
 const IDLES = ['listen', 'twitch', 'sniff', 'crack'];
@@ -15,7 +16,7 @@ export class Hunter {
     this.bury();
   }
 
-  bury() { this.state = 'buried'; this.aware = 0; this.unseen = 0; this.stretch = 0; this.rise = 0; this.lean = 0.25; this.sees = false; this.think = 0; this.goal = null; this.wait = 0; this.stun = 0; this.guard = 0; this.frozen = false; this.stared = 0; this.roam = 0; this.grab = 0; this.attack = -1; this.rest = 0; this.idle = null; this.hides = []; this.peek = 0; this.roll = 0; this.here = 0; this.open = false; this.knows = false; this.hop = 0; this.beat = 0; this.gone = false; this.fading = 6; this.claw = [...this.pos]; this.pos[1] = -4; this.head = [...this.pos]; }
+  bury() { this.state = 'buried'; this.climbing = false; this.spot = null; this.aware = 0; this.unseen = 0; this.stretch = 0; this.rise = 0; this.lean = 0.25; this.sees = false; this.think = 0; this.goal = null; this.wait = 0; this.stun = 0; this.guard = 0; this.frozen = false; this.stared = 0; this.roam = 0; this.grab = 0; this.attack = -1; this.rest = 0; this.idle = null; this.hides = []; this.peek = 0; this.roll = 0; this.here = 0; this.open = false; this.knows = false; this.hop = 0; this.beat = 0; this.gone = false; this.fading = 6; this.claw = [...this.pos]; this.pos[1] = -4; this.head = [...this.pos]; }
 
   get kind() { return (this.s && this.s.kind) || 'hunter'; }
   /** Every solid part as a capsule [from, to, radius], matching the model. The arms only matter while it hunts. */
@@ -60,6 +61,11 @@ export class Hunter {
     return true;
   }
 
+  /** Could its legs get there in a straight line? */
+  lane([x, , z], room = 0.12) { const y = this.nav.nodes[this.here].y, a = this.pos; return [0.5, 0.78, 1.05].every(h => { const l = Math.hypot(x - a[0], z - a[2]), n = Math.ceil(l / 0.15) || 1; for (let i = 1; i < n; i++) if (this.solid(a[0] + (x - a[0]) * i / n, y + h, a[2] + (z - a[2]) * i / n) < room) return false; return true; }); }
+  /** Moves its body, which is solid from its shins to its chest (and all the way up its legs when they are stretched). */
+  slip(dx, dz, floor, vel) { const thin = this.squeeze > 0, list = [[this.pos[1], thin ? (this.jams > 1 ? 0.06 : 0.2) : 0.4]]; for (let y = floor + 0.5; y < this.pos[1] - 0.25; y += 0.55) list.push([y, thin ? 0.03 : 0.15]); slide(this.solid, this.pos, dx, dz, list, vel); }
+
   /** Something made a noise over there. Returns true if it goes to look. */
   hearAt(at, range) {
     if (!this.hittable || this.sees || this.stun > 0 || Math.hypot(at[0] - this.pos[0], at[2] - this.pos[2]) > range) return false;
@@ -93,7 +99,7 @@ export class Hunter {
       if (this.state === 'rising' && this.rise >= 1) this.state = 'stalk'; if (this.state === 'sinking' && this.rise <= 0) { this.bury(); events.push({ type: 'sunk' }); } return events;
     }
     this.guard = Math.max(this.guard - dt, 0); this.rest = Math.max(this.rest - dt, 0); this.here = this.nav.nearest(this.pos[0], this.pos[1] - s.standHeight - this.stretch, this.pos[2]);
-    if (this.stun > 0) { this.stun -= dt; const k = Math.exp(-5 * dt); this.vel[0] *= k; this.vel[1] *= k; if (this.solid(this.pos[0] + this.vel[0] * dt, this.pos[1], this.pos[2] + this.vel[1] * dt) > 0.4) { this.pos[0] += this.vel[0] * dt; this.pos[2] += this.vel[1] * dt; } this.poseHead(p, dt, false); this.walk(dt, events); return events; }
+    if (this.stun > 0) { this.stun -= dt; const k = Math.exp(-5 * dt); this.vel[0] *= k; this.vel[1] *= k; this.slip(this.vel[0] * dt, this.vel[1] * dt, this.nav.nodes[this.here].y, this.vel); this.poseHead(p, dt, false); this.walk(dt, events); return events; }
     const dx = p[0] - this.pos[0], dz = p[2] - this.pos[2], flat = Math.hypot(dx, dz), dist = Math.hypot(flat, p[1] - this.pos[1]);
 
     // LOOK. Being behind it, far away or behind something solid keeps you hidden.
@@ -127,27 +133,30 @@ export class Hunter {
     if ((this.think -= dt) <= 0) { this.plan(...this.goal); this.think = this.state === 'hunt' ? 0.3 : 1.2; }
 
     // Perched or hovering out of reach? Its legs simply keep growing.
-    const above = p[1] - this.pos[1], hungry = this.state === 'hunt' && flat < 4 && above > 0.1 && this.solid(this.pos[0], this.pos[1] + 1.15, this.pos[2]) > 0.25;
+    if (this.state !== 'hunt' || this.sees || this.open || !this.spot) this.spot = [...p]; const ax = this.spot[0] - this.pos[0], az = this.spot[2] - this.pos[2], away = Math.hypot(ax, az); // once you are out of sight it only knows where it LAST saw you
+    const above = this.spot[1] - this.pos[1], over = this.state === 'hunt' && this.goal[1] > this.nav.nodes[this.here].y + 1.2, beside = this.field[this.here] < 1.5, hungry = this.state === 'hunt' && (away < 4 || (over && beside)) && above > 0.1 && this.solid(this.pos[0], this.pos[1] + 1.15, this.pos[2]) > 0.25;
     this.stretch = clamp(this.stretch + (hungry ? s.growSpeed * (1 + anger * 0.5) : -1.3) * dt, 0, s.maxStretch);
 
     // MOVE: straight at you when close or towering over obstacles, otherwise along the plan.
     let wx, wz; const here = this.here;
-    if (this.state === 'hunt' && (this.stretch > 0.8 || (flat < 1.6 && this.sees && above < 0.6))) { wx = dx; wz = dz; }
+    if (over && beside && this.pos[1] > this.goal[1] - 0.2 && s.maxStretch > 1) this.climbing = true; // tall enough: it steps onto whatever you are standing on
+    if (this.state === 'hunt' && (this.climbing || (this.stretch > 0.8 && this.lane(this.spot)) || (flat < 1.6 && this.sees && above < 0.6 && (flat < 0.9 || this.lane(this.spot, 0.08))))) { wx = ax; wz = az; }
     else { const next = this.nav.downhill(here, this.field), c = this.field[here] >= 1e9 ? this.nav.point(here) : next === here ? this.goal : this.nav.point(next); wx = c[0] - this.pos[0]; wz = c[2] - this.pos[2]; }
     const l = Math.hypot(wx, wz), top = (this.state === 'hunt' ? s.huntSpeed + anger * s.angerSpeed : this.state === 'search' ? s.searchSpeed : s.stalkSpeed) * (1 - 0.35 * this.stretch / (s.maxStretch || 1)) * this.gait, pace = this.idle ? 0 : l < 0.25 ? l * 2 : top, k = 1 - Math.exp(-4.5 * dt);
     if (this.strike(dt, p, dx, dz, flat, above, events)) { /* the attack drives it */ } else {
     this.vel[0] += ((l ? wx / l : 0) * pace - this.vel[0]) * k; this.vel[1] += ((l ? wz / l : 0) * pace - this.vel[1]) * k; }
-    this.pos[0] += this.vel[0] * dt; this.pos[2] += this.vel[1] * dt;
+    const under = this.nav.nodes[here].y, foot = this.climbing ? this.surface(this.pos[0], this.pos[2], this.pos[1]) : under; this.slip(this.vel[0] * dt, this.vel[1] * dt, foot, this.vel);
     const edge = this.map.navRadius; if (edge) { const mid = Math.min(Math.max(this.pos[2], -(this.map.long || 0)), 0), r = Math.hypot(this.pos[0], this.pos[2] - mid); if (r > edge) { this.pos[0] *= edge / r; this.pos[2] = mid + (this.pos[2] - mid) * edge / r; } }
     // Wedged against something? It folds itself up and squeezes past.
     this.squeeze = Math.max((this.squeeze || 0) - dt, 0); if ((pace > 0.5 || this.gait === 0) && this.attack < 0 && (!this.open || flat > 1.5)) { this.stall = (this.stall || 0) + dt; if (!this.mark || Math.hypot(this.pos[0] - this.mark[0], this.pos[2] - this.mark[1]) > 0.35) { this.mark = [this.pos[0], this.pos[2]]; this.stall = 0; } if (this.stall > 1) { this.stall = 0; this.squeeze = 1.6; this.jams = (this.jams || 0) + 1; if (this.jams > 2 && this.state !== 'hunt') { this.goal = null; this.think = 0; } if (this.jams > 3) { let to = this.here; if (this.goal && this.field[to] < 1e9) for (let n = 0; n < 2; n++) to = this.nav.downhill(to, this.field); const p = this.nav.point(to); this.pos = [p[0], p[1] + s.standHeight + this.stretch, p[2]]; this.jams = 0; for (const f of this.feet) { f.pos = this.footTarget(f); f.t = 1; } } /* hopelessly stuck: climb over whatever it is, one pace further along its path */ } else if (!this.squeeze) this.jams = 0; } else this.stall = 0;
-    for (let i = 0; i < 2; i++) { const d = this.solid(...this.pos) - (this.squeeze > 0 ? (this.jams > 1 ? 0.02 : 0.2) : 0.4); if (d < 0) { gradient(this.solid, ...this.pos, 0.06, this.n); const h = Math.hypot(this.n[0], this.n[2]); if (h > 0.25) { this.pos[0] -= this.n[0] / h * d; this.pos[2] -= this.n[2] / h * d; } else this.pos[1] -= d * 0.5; } }
+    { const d = this.solid(...this.pos) - 0.3; if (d < 0) { gradient(this.solid, ...this.pos, 0.06, this.n); if (Math.hypot(this.n[0], this.n[2]) < 0.25) this.pos[1] -= d * 0.5; } } // something right above or below it
 
-    const level = this.nav.nodes[this.here].y, base = Math.max(this.surface(this.pos[0], this.pos[2], this.pos[1]), level - 0.5), low = this.stretch > 0.8 ? level : base;
+    const level = this.nav.nodes[this.here].y, base = Math.max(this.surface(this.pos[0], this.pos[2], this.pos[1]), level - 0.5), low = this.stretch > 0.8 && !this.climbing ? level : base;
+    if (this.climbing) { const rose = base - (this.stood ?? level); if (Math.abs(rose) > 0.3) this.stretch = clamp(this.stretch - rose, 0, s.maxStretch); this.stood = base; if (base < level + 0.6 && !over) { this.climbing = false; } } else this.stood = level; // its legs fold as it steps up onto a roof
     this.pos[1] += (low + s.standHeight + this.stretch - this.pos[1]) * (1 - Math.exp(-4 * dt));
     this.roll += ((this.state === 'hunt' ? Math.sin((this.sway = (this.sway || 0) + dt * 1.3)) * 0.26 : 0) - this.roll) * (1 - Math.exp(-3 * dt)); // scuttles at a slant
-    const face = this.state === 'hunt' || this.sees ? [dx, dz] : this.vel, want = Math.atan2(-face[0], -face[1]); let turn = want - this.yaw; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); this.yaw += clamp(turn, -s.turnSpeed * dt, s.turnSpeed * dt) * (Math.hypot(...face) > 0.1 ? 1 : 0);
-    this.poseHead(p, dt, this.state === 'hunt'); this.walk(dt, events);
+    const face = this.state === 'hunt' || this.sees ? [ax, az] : this.vel, want = Math.atan2(-face[0], -face[1]); let turn = want - this.yaw; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); this.yaw += clamp(turn, -s.turnSpeed * dt, s.turnSpeed * dt) * (Math.hypot(...face) > 0.1 ? 1 : 0);
+    this.poseHead(this.state === 'hunt' ? this.spot : p, dt, this.state === 'hunt'); this.walk(dt, events);
     // The clawed hand leaves the ground and reaches for you. It takes a moment, so you can still pull away.
     const near = this.state === 'hunt' && this.open ? clamp(1 - (Math.hypot(p[0] - this.pos[0], p[1] - this.pos[1], p[2] - this.pos[2]) - 0.75) / 1.1, 0, 1) : 0; this.grab += (near * 0.95 - this.grab) * (1 - Math.exp(-5 * dt)); this.claw = this.feet[1].pos.map((v, i) => v + (p[i] - v) * this.grab);
     if (this.open && this.touches(p)) events.push({ type: 'catch' });
@@ -170,7 +179,7 @@ export class Hunter {
 
   /** ATTACK. Rears back, throws itself at you, then needs a moment to gather itself: your chance to get away. */
   strike(dt, p, dx, dz, flat, above, events) {
-    if (this.attack < 0) { if (this.state !== 'hunt' || !this.open || this.rest > 0 || flat > 2.3 || flat < 0.7 || Math.abs(above) > 1.1 || this.stretch > 0.5) return false; this.attack = 0; events.push({ type: 'attack', at: [...this.head] }); }
+    if (this.attack < 0) { if (this.state !== 'hunt' || !this.open || this.rest > 0 || flat > 2.3 || flat < 0.7 || Math.abs(above) > 1.1 || this.stretch > 0.5 || !this.lane(p, 0.08)) return false; /* never at a railing */ this.attack = 0; events.push({ type: 'attack', at: [...this.head] }); }
     const was = this.attack, l = flat || 1, glide = (v, k) => { for (const [i, d] of [[0, dx], [1, dz]]) this.vel[i] += ((d / l) * v - this.vel[i]) * (1 - Math.exp(-k * dt)); }; this.attack += dt;
     if (this.attack < WIND_UP) glide(-0.5, 9); else if (this.attack < WIND_UP + LEAP) { if (was < WIND_UP) { const v = this.s.leapSpeed; this.vel = [dx / l * v, dz / l * v]; } } else if (this.attack < WIND_UP + LEAP + RECOVER) glide(0.25, 6); else { this.attack = -1; this.rest = this.s.leapRest; } return true;
   }
@@ -185,8 +194,8 @@ export class Hunter {
   }
 
   footTarget(f) {
-    const a = f.a - this.yaw; let r = 0.78 + this.stretch * 0.1; while (r > 0.3 && this.solid(this.pos[0] + Math.sin(a) * r, this.pos[1], this.pos[2] - Math.cos(a) * r) < 0.06) r *= 0.8; // tuck in beside walls
-    let x = this.pos[0] + Math.sin(a) * r + this.vel[0] * 0.24, z = this.pos[2] - Math.cos(a) * r + this.vel[1] * 0.24; const mid = Math.min(Math.max(z, -(this.map.long || 0)), 0), h = Math.hypot(x, z - mid), edge = this.map.navRadius ? this.map.navRadius + 0.8 : 1e9; if (h > edge) { x *= edge / h; z = mid + (z - mid) * edge / h; }
+    const a = f.a - this.yaw; let r = 0.78 + this.stretch * 0.1; const sx = Math.sin(a), sz = -Math.cos(a), low = Math.min(this.nav.nodes[this.here ?? 0].y + 0.45, this.pos[1] - 0.2), most = r + 0.2; for (let q = 0.1; q < most; q += 0.07) if (this.solid(this.pos[0] + sx * q, this.pos[1], this.pos[2] + sz * q) < 0.08 || (!this.climbing && this.solid(this.pos[0] + sx * q, low, this.pos[2] + sz * q) < 0.06)) { r = Math.max(q - 0.12, 0.12); break; } const held = r < 0.6 ? r / 0.78 : 1; // tuck in beside walls and cloth: an arm never reaches through to the other side
+    let x = this.pos[0] + Math.sin(a) * r + this.vel[0] * 0.24 * held, z = this.pos[2] - Math.cos(a) * r + this.vel[1] * 0.24 * held; const mid = Math.min(Math.max(z, -(this.map.long || 0)), 0), h = Math.hypot(x, z - mid), edge = this.map.navRadius ? this.map.navRadius + 0.8 : 1e9; if (h > edge) { x *= edge / h; z = mid + (z - mid) * edge / h; }
     for (let i = 0; i < 6 && this.solid(x, this.pos[1], z) < 0.06; i++) { x += (this.pos[0] - x) * 0.35; z += (this.pos[2] - z) * 0.35; }
     for (let i = 0; ; i++) { // find real ground; if the spot is no good, try nearer the body
       const y = this.surface(x, z, this.pos[1]); if (i > 6 || Math.abs(this.solid(x, y, z)) < 0.05) return [x, y, z];

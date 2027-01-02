@@ -4,6 +4,7 @@
 import { cleanLook, cleanForm } from './save.js';
 import { clamp } from './math.js';
 import { cleanMic } from './voice.js';
+import { cleanTalk } from './chatter.js';
 import { cleanBlock } from './blocks.js';
 import { isOwnerKey } from './grip.js';
 import { cleanTrick } from './tricks.js';
@@ -28,7 +29,7 @@ export class Net {
   reset() { this.players.clear(); this.links = new Map(); this.me = 0; this.hostId = 0; this.host = false; this.up = null; this.next = 1; this.room = null; this.clock = 0; this.waiting = {}; this.last = null; this.owners = new Set(); this.bans = new Map(); this.kicked = new Map(); }
   get online() { return this.state === 'online'; }
   /** Are you playing through the server, or directly? */
-  get relayed() { return !!(this.peer && this.peer.line); }
+  get relayed() { return !!(this.peer && this.peer.relay); }
   get count() { return this.online ? this.players.size + 1 : 1; }
 
   // ---- Joining and leaving ----
@@ -122,7 +123,7 @@ export class Net {
   remove(id) { this.owners.delete(id); if (this.players.delete(id)) this.events.push({ t: 'gone', id }); }
   toAll(m, except = 0) { for (const [id, l] of this.links) if (id !== except && l.c.open) try { l.c.send(m); } catch (e) { /* it will time out */ } }
   /** Sends something to everyone else in the room. */
-  send(m) { if (!this.online) return; if (this.host) this.toAll({ ...m, from: this.me }); else if (this.up && this.up.open) this.up.send(m); }
+  send(m) { if (!this.online) return; if (m.t === 'v' && this.host) { for (const [i, l] of this.links) if ((m.to.includes(0) || m.to.includes(i)) && l.c.open) try { l.c.send({ ...m, to: [i], from: this.me }); } catch (e) { /* it will time out */ } return; } if (this.host) this.toAll({ ...m, from: this.me }); else if (this.up && this.up.open) this.up.send(m); }
 
   /** Host only: a message for one player. */
   tell(id, m) { const l = this.links.get(id); if (this.host && l && l.c.open) try { l.c.send({ ...m, from: this.me }); } catch (e) { /* it will time out */ } }
@@ -130,6 +131,7 @@ export class Net {
   /** Everything from other players is checked before use: a broken or cheating client must not break your game. */
   receive(m, from) {
     if (!m || typeof m !== 'object') return; const id = this.host ? from : m.from | 0;
+    if (m.t === 'v') { const d = cleanTalk(m.d), to = (Array.isArray(m.to) ? m.to : []).slice(0, MAX_PLAYERS).map(n => n | 0), all = to.includes(0); if (!d || !this.players.has(id)) return; if (all || to.includes(this.me)) this.events.push({ t: 'v', id, d }); if (this.host) for (const [i, l] of this.links) if (i !== id && (all || to.includes(i)) && l.c.open) try { l.c.send({ t: 'v', d, to: [i], from: id }); } catch (e) { /* it will time out */ } return; } // speech goes only to the people who are near enough to hear it
     if (m.t === 'many' && !this.host) { for (const [i, s] of Object.entries(m.s || {})) this.take(+i, s); return; } if (m.t === 'u') { this.take(id, m.s); return; }
     if (m.t === 'add' && !this.host) return this.add(m.id, m.look); if (m.t === 'gone' && !this.host) return this.remove(m.id | 0); if (m.t === 'rules' && !this.host) { this.roomRules = m.rules; this.events.push({ t: 'rules' }); return; }
     if (m.t === 'own') { if (this.host) this.own(id, m); return; } if (m.t === 'admin') { if (this.host) { const say = this.judge(id, String(m.a), m.who); if (this.links.has(id)) this.tell(id, { t: 'say', s: say }); } return; }
