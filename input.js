@@ -8,7 +8,7 @@ export class XRInput {
   }
 
   read(frame, space, dt) {
-    const viewer = frame.getViewerPose(space); this.turn = 0; this.menu = this.power = this.shift = this.remove = false; this.trigger = 0; this.dt = dt;
+    const viewer = frame.getViewerPose(space); this.turn = 0; this.menu = this.power = this.shift = this.remove = this.mute = false; this.trigger = 0; this.dt = dt;
     if (viewer) { const t = viewer.transform; this.head = [t.position.x, t.position.y, t.position.z]; this.headQuat.set(t.orientation.x, t.orientation.y, t.orientation.z, t.orientation.w); this.trackedOnce = true; }
     for (const h of this.hands) { h.found = false; }
     for (const src of frame.session.inputSources) {
@@ -27,8 +27,8 @@ export class XRInput {
     const roll = (i ? -1 : 1) * this.s.hands.controllerRollDegrees * Math.PI / 180;
     h.quat.set(o.x, o.y, o.z, o.w).multiply(this.q.setFromAxisAngle(this.axis, roll));
     const b = src.gamepad && src.gamepad.buttons, axes = (src.gamepad && src.gamepad.axes) || []; h.grip = b ? Math.max(b[1] ? b[1].value : 0, b[0] ? b[0].value : 0) : 0;
-    if (i === 0) { const y = !!(b && b[5] && b[5].pressed); this.menu = y && !this.y; this.y = y; this.holding = y ? (this.holding || 0) + this.dt : 0; this.shift = this.once('x', b && b[4]); } else { this.power = this.once('a', b && b[4]); this.remove = this.once('b', b && b[5]); this.trigger = b && b[0] ? b[0].value : 0; } // Y on the left controller: true for one frame
-    if (i === 1) { // right stick: turn in steps, or smoothly. this.turning = { kind: 'snap' | 'smooth' | 'off', amount: 1-9 }
+    if (b && this.once('stick' + i, b[3])) this.mute = true; const menuHand = this.lefty ? 1 : 0; if (i === menuHand) { const y = !!(b && b[5] && b[5].pressed); this.menu = y && !this.y; this.y = y; this.holding = y ? (this.holding || 0) + this.dt : 0; this.shift = this.once('x', b && b[4]); } else { this.power = this.once('a', b && b[4]); this.remove = this.once('b', b && b[5]); this.trigger = b && b[0] ? b[0].value : 0; } // Y on the left controller: true for one frame
+    if (i !== menuHand) { // right stick (left stick for left-handed players): turn in steps, or smoothly. this.turning = { kind: 'snap' | 'smooth' | 'off', amount: 1-9 }
       const x = axes.length >= 4 ? axes[2] : axes[0] || 0, t = this.turning;
       if (t.kind === 'smooth') this.turn = Math.abs(x) > 0.15 ? -x * t.amount * 0.45 * this.dt : 0;
       else if (Math.abs(x) > 0.7 && !this.stick) { this.stick = Math.sign(x); if (t.kind === 'snap') this.turn = (-this.stick * t.amount * 11.25 * Math.PI) / 180; } else if (Math.abs(x) < 0.3) this.stick = 0;
@@ -47,6 +47,7 @@ export class XRInput {
   }
 
   pulse(i, strength, ms) {
+    if (this.calm && strength < 0.5) return; // BUZZ WHEN TOUCHING is off: only important shakes are left
     const g = this.hands[i].source && this.hands[i].source.gamepad, motor = g && g.hapticActuators && g.hapticActuators[0];
     if (motor && motor.pulse) motor.pulse(Math.min(strength, 1), ms);
   }

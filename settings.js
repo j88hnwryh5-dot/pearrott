@@ -64,22 +64,23 @@ export const SETTINGS = {
   },
   mimic: {
     enabled: true,
-    arriveAfter: 8,         // seconds before it joins you
-    honestFor: [55, 130],   // how long it behaves perfectly normally before it may attack
-    nerve: 1,               // higher = attacks sooner once it has stopped being patient
-    mistakeEvery: [16, 40], // seconds between small slips that give it away. Most of the time it is believable
+    arriveAfter: 4,         // seconds before it joins you
+    honestFor: [10, 24],    // how long it behaves perfectly normally before it may attack
+    nerve: 3,               // higher = attacks sooner once it has stopped being patient
+    unmask: 0.3,            // seconds it takes to change
+    mistakeEvery: [8, 18], // seconds between small slips that give it away. Most of the time it is believable
     attackSpeed: 2.35, attackTime: 9, loseTime: 3,
     memory: 25,             // seconds it remembers where you were
-    hideAgain: [14, 30],    // how long it stays gone before coming back looking like someone else
+    hideAgain: [8, 16],    // how long it stays gone before coming back looking like someone else
     stunTime: 1.6,
-    attackRange: 5,
+    attackRange: 7,
   },
   // Each level multiplies or replaces the numbers above.
   difficulty: {
-    easy: { hunter: { huntSpeed: 1.75, searchSpeed: 1.4, angerSpeed: 0.35, sightRange: 7.5, hearingRange: 6.5, patience: 8, firstWake: 45, leapSpeed: 4.2, leapRest: 4, stunTime: 3.2, hidesToCheck: 1 }, mimic: { attackSpeed: 1.95, mistakeEvery: [9, 20], honestFor: [80, 170], attackRange: 4 } },
+    easy: { hunter: { huntSpeed: 1.75, searchSpeed: 1.4, angerSpeed: 0.35, sightRange: 7.5, hearingRange: 6.5, patience: 8, firstWake: 45, leapSpeed: 4.2, leapRest: 4, stunTime: 3.2, hidesToCheck: 1 }, mimic: { attackSpeed: 1.95, mistakeEvery: [6, 14], honestFor: [20, 40], attackRange: 5 } },
     normal: {},
-    hard: { hunter: { huntSpeed: 2.35, angerSpeed: 0.85, sightRange: 12, hearingRange: 11, loseTime: 4.5, patience: 3.5, firstWake: 15, burrowAfter: 25, leapSpeed: 5.8, leapRest: 2, stunTime: 1.6, hidesToCheck: 4 }, mimic: { attackSpeed: 2.6, mistakeEvery: [30, 70], honestFor: [40, 120], attackRange: 6 } },
-    nightmare: { hunter: { huntSpeed: 2.6, searchSpeed: 2, angerSpeed: 1, sightRange: 15, hearingRange: 14, loseTime: 6, patience: 2.5, firstWake: 6, burrowAfter: 18, leapSpeed: 6.4, leapRest: 1.5, stunTime: 1.2, hidesToCheck: 6 }, mimic: { attackSpeed: 2.8, mistakeEvery: [60, 140], honestFor: [25, 110], nerve: 1.5, attackRange: 7 } },
+    hard: { hunter: { huntSpeed: 2.35, angerSpeed: 0.85, sightRange: 12, hearingRange: 11, loseTime: 4.5, patience: 3.5, firstWake: 15, burrowAfter: 25, leapSpeed: 5.8, leapRest: 2, stunTime: 1.6, hidesToCheck: 4 }, mimic: { attackSpeed: 2.6, mistakeEvery: [14, 30], honestFor: [6, 16], attackRange: 8 } },
+    nightmare: { hunter: { huntSpeed: 2.6, searchSpeed: 2, angerSpeed: 1, sightRange: 15, hearingRange: 14, loseTime: 6, patience: 2.5, firstWake: 6, burrowAfter: 18, leapSpeed: 6.4, leapRest: 1.5, stunTime: 1.2, hidesToCheck: 6 }, mimic: { attackSpeed: 2.8, mistakeEvery: [25, 60], honestFor: [3, 10], nerve: 5, attackRange: 9 } },
   },
   hands: {
     // Roll of the wing when holding a controller. If your wings look

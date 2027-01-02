@@ -10,7 +10,7 @@ const EYES = 0.54, turnTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a
 export const STATES = ['away', 'disguised', 'explore', 'follow', 'hide', 'wait', 'suspicious', 'attack', 'escape'];
 
 /** A look any new player could have. */
-export function randomGuise(rnd) { const w = { head: 'leaf' }; for (const s of SLOTS) if (rnd() < (s === 'head' ? 0.5 : 0.3)) { const list = ITEMS.filter(i => i.slot === s && i.price < 600); w[s] = list[Math.floor(rnd() * list.length)].id; } return { n: 'PEAR' + (1000 + Math.floor(rnd() * 9000)), c: [0, 1, 2].map(() => Math.floor(rnd() * 10)), w }; }
+export function randomGuise(rnd) { const w = { head: 'leaf' }; for (const s of SLOTS) if (s !== 'special' && rnd() < (s === 'head' ? 0.5 : 0.3)) { const list = ITEMS.filter(i => i.slot === s && i.price < 600 && !i.when); w[s] = list[Math.floor(rnd() * list.length)].id; } return { n: 'PEAR' + (1000 + Math.floor(rnd() * 9000)), c: [0, 1, 2].map(() => Math.floor(rnd() * 10)), w }; }
 
 export class Mimic {
   constructor(solid, settings, map = MAP, seed = 991) {
@@ -91,9 +91,9 @@ export class Mimic {
     if (this.slip && (this.slip.t -= dt) <= 0) this.slip = null; this.glitch = Math.max(this.glitch - dt * 2.5, 0);
     if (t.noise > 0.45 && d < 10 && this.glance.t < 1) this.glance = { at: [...p], t: 1.5 };
 
-    // WHEN TO STRIKE. Patience first. Then it waits for you to be near, alone, and looking away.
+    // WHEN TO STRIKE. A few seconds of acting. Then it only needs you to be near, and goes sooner if you are alone or looking away.
     if (this.age > this.honest && this.memory && !this.act) {
-      const alone = players.every(q => q === t || dist3(q.head, p) > 5), quiet = !watched ? 1 : 0.12, near = d > 1.2 && d < s.attackRange ? 1 : 0; this.nerve += dt * 0.16 * s.nerve * near * quiet * (alone ? 1 : 0.1) * (sees ? 1 : 0) * (1 - this.suspicion * 0.6);
+      const alone = players.every(q => q === t || dist3(q.head, p) > 5), quiet = !watched ? 1 : 0.35, near = d > 1.2 && d < s.attackRange ? 1 : 0; this.nerve += dt * 0.25 * s.nerve * near * quiet * (alone ? 1 : 0.3) * (sees ? 1 : 0) * (1 - this.suspicion * 0.6);
       if (this.nerve > 1) { this.nerve = 0; this.slip = null; this.enter('attack'); ev.push({ type: 'reveal', at: [...this.head] }); return; }
     }
 
@@ -117,7 +117,7 @@ export class Mimic {
 
   /** The mask comes off, then it comes for you. */
   chase(dt, t, d, sees, ev) {
-    const was = this.reveal; this.reveal = Math.min(this.reveal + dt / 0.85, 1); if (this.reveal < 1) { this.pace = 0; this.glitch = 1; return; } if (was < 1) ev.push({ type: 'mimicScream', at: [...this.head] });
+    const was = this.reveal; this.reveal = Math.min(this.reveal + dt / (this.s.unmask || 0.3), 1); if (this.reveal < 1) { this.pace = 0; this.glitch = 1; return; } if (was < 1) ev.push({ type: 'mimicScream', at: [...this.head] });
     this.glitch = 0.35 + 0.35 * Math.sin(this.time * 7); this.timer -= dt; this.unseen = sees ? 0 : this.unseen + dt; const p = sees || this.unseen < 1 ? t.head : this.memory ? this.memory.at : t.head; if (!this.goal || Math.hypot(this.goal[0] - p[0], this.goal[2] - p[2]) > 0.5) { this.goal = [p[0], this.floor(p[0], p[2], p[1]), p[2]]; if (this.think > 0.25) this.think = 0.25; } this.pace = this.s.attackSpeed * (d < 1.8 ? 1.25 : 1);
     if (this.unseen > this.s.loseTime || this.timer <= 0) { this.flee = true; this.enter('escape'); ev.push({ type: 'mimicFlee', at: [...this.head] }); }
   }
@@ -147,7 +147,7 @@ export class Mimic {
     if (this.goal && this.pace > 0.05 && (this.think -= dt) <= 0) { this.nav.spread(this.nav.nearest(...this.goal), this.field, this.node); this.think = this.state === 'attack' ? 0.35 : 1.5; }
     let wx = 0, wz = 0; if (this.goal && this.pace > 0.05) { let n = this.node; for (let i = 0; i < 3; i++) { const q = this.nav.downhill(n, this.field); if (q === n) break; const a = this.nav.point(q); if (i && !this.clear([this.pos[0], this.pos[1] + 0.5, this.pos[2]], [a[0], a[1] + 0.5, a[2]])) break; n = q; } const c = n === this.node ? this.goal : this.nav.point(n); wx = c[0] - this.pos[0]; wz = c[2] - this.pos[2]; }
     const l = Math.hypot(wx, wz), pull = 1 + 0.28 * Math.sin(this.phase * 12.566), v = l > 0.08 ? this.pace * pull : 0, k = 1 - Math.exp(-6 * dt); this.vel[0] += ((l ? wx / l : 0) * v - this.vel[0]) * k; this.vel[1] += ((l ? wz / l : 0) * v - this.vel[1]) * k; // surges with each pull of the arms
-    slide(this.solid, this.pos, this.vel[0] * dt, this.vel[1] * dt, this.wriggle ? [[this.pos[1] + 0.45, 0.12]] : [[this.pos[1] + 0.45, 0.27], [this.pos[1] + 0.75, 0.16]], this.vel, 2.2 * dt);
+    slide(this.solid, this.pos, this.vel[0] * dt, this.vel[1] * dt, this.wriggle ? [[this.pos[1] + 0.45, 0.12], [this.pos[1] + 0.62, 0.125]] : [[this.pos[1] + 0.45, 0.27], [this.pos[1] + 0.75, 0.16]], this.vel, 2.2 * dt);
     // Snagged on furniture? Wriggle straight through to the next clear spot.
     this.wriggle = Math.max((this.wriggle || 0) - dt, 0); if (v > 0.4) { this.stall = (this.stall || 0) + dt; if (!this.mark || Math.hypot(this.pos[0] - this.mark[0], this.pos[2] - this.mark[1]) > 0.3) { this.mark = [this.pos[0], this.pos[2]]; this.stall = 0; } if (this.stall > 0.9) { this.stall = 0; this.wriggle = 1; this.think = 0; this.snags = (this.snags || 0) + 1; if (this.snags > 2 && this.state !== 'attack') { this.snags = 0; const back = this.nav.nodes[this.node].next, q = back.length ? this.nav.point(back[Math.floor(this.rnd() * back.length)][0]) : this.pos; if (this.state === 'follow') this.memory = null; this.enter('explore'); this.vel = [(q[0] - this.pos[0]) * 3, (q[2] - this.pos[2]) * 3]; } } else if (this.stall === 0 && !this.wriggle) this.snags = 0; } else this.stall = 0;
     const step = this.pos[1] + 0.34, g = this.solid(this.pos[0], step, this.pos[2]) < 0.02 ? this.nav.nodes[this.node].y : this.floor(this.pos[0], this.pos[2], step); this.pos[1] += clamp((g - this.pos[1]) * (1 - Math.exp(-12 * dt)), -4 * dt, 2.5 * dt); const speed = Math.hypot(...this.vel); if (speed > 0.35) this.yaw += turnTo(this.yaw, Math.atan2(-this.vel[0], -this.vel[1])) * (1 - Math.exp(-5 * dt));

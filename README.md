@@ -12,11 +12,11 @@ An online VR horror game for Meta Quest 3S. No legs, no mercy.
 - **Buttons and keys:** touch them with the tip of your wing (the small gold dot).
 
 ## The lobby
-- **Computer:** rooms, public servers, name, colour, turning, monsters, sound, comfort, games, voice, graphics, players and mods. The blue arrows change page.
-- **Shop:** try cosmetics on the model and buy them with PEAR COINS.
+- **Computer:** rooms, public servers (with the game and map each one is playing), games, quests, profile, name, colour, voice, players, turning, controls, comfort, view, sound, monsters, graphics and mods. The blue arrows change page.
+- **Shop:** its own round room, through the wide opening with the striped awning. Touch something on a stand to see it at the counter, try things on the model and buy them with PEAR COINS. Buying takes two presses. MINE shows everything you own. SPECIAL has effects that float around you. Things marked LIMITED are only sold in certain months, but you keep them for good.
 - **Podiums:** one each for REGULAR, BE THE MONSTER, IMPOSTER, SANDBOX, INFECTION, HOT PEAR and PEAR RUSH. Touch PLAY on the desk in front. MAP picks where the match is.
 - **Toys:** pear hoop, swinging targets, trampoline, and a plush monster to punch. Pears go back to their trays by themselves.
-- **Quest board:** three quests a day, the same three for everybody, and a bonus for finishing all three. All of them can be done alone.
+- **Quest board:** three quests a day and three harder ones each week, the same for everybody, with a bonus for all three. Collect what you earned on the shelf under the board, or on the computer's QUESTS page. Anything you forget to collect is paid when the day or week ends. Daily quests can all be done alone; some weekly ones need a game.
 - **Coins:** 100 a day, 30 for escaping a chase, 15 for hitting a monster with a pear, 10 for every 30 seconds out in the areas.
 
 ## Your own server
@@ -29,7 +29,7 @@ An online VR horror game for Meta Quest 3S. No legs, no mercy.
 The free server sleeps after 15 quiet minutes and takes about a minute to wake. It stores nothing. Only pages on the address in `render.yaml` (`ORIGINS`) may use it: change that if the game moves.
 
 ## Online
-With the server running, everything goes through it, voices too. Without it, players connect directly to each other using [PeerJS](https://peerjs.com) and its free matchmaking server, which some home and school networks block. The computer's ROOM page says which one you are using. Everybody in a room needs the same one. Up to 8 players share a room. On direct connections, players in the same room can technically find out each other's internet address. Saves are kept by the browser on each headset: clearing its data erases them.
+With the server running, everything goes through it, voices too. Without it, players connect directly to each other using [PeerJS](https://peerjs.com) and its free matchmaking server, which some home and school networks block. The computer's ROOM page says which one you are using. Everybody in a room needs the same one. Up to 8 players share a room. On direct connections, players in the same room can technically find out each other's internet address. Saves are kept by the browser on each headset: clearing its data erases them. Players pass through each other on purpose, so nobody can be blocked in a doorway.
 
 ## Game modes
 The room's host starts them at the podiums in the lobby, or on the computer's GAME page. If somebody else presses PLAY, the host is told.
@@ -51,7 +51,7 @@ All four give a warning first. They are in every map in regular play, on the MON
 - **The Carpenter:** when he lifts his hammer, get off the ground, or the slam dazes you for a second.
 
 When you ARE one of them, A (or both fists together) uses the tool.
-- **Sandbox** (1+, private or offline): Y opens the menu with a BUILD page. Trigger places a shape, B removes the one you point at. 120 shapes at most; they are not saved.
+- **Sandbox** (1+, private or offline): Y opens the menu with a BUILD page. Trigger places a shape, B removes the one you point at. 120 shapes at most; they are not saved. FURNITURE has sofas, lamps, trees and more. With nothing chosen, squeeze a shape or a piece of furniture to carry it, and let go while moving to throw it. WORLD changes the light, mist and gravity for everybody, and adds up to five monsters in the area you are standing in.
 
 Monsters (shop, MONSTER tab): The Monster leaps with A, The Blind One sees only noise but kills with one touch, The Reaper has a scythe arm and vanishes for 6 seconds with A. The Scarecrow is fast but cannot move while a bird looks at it, and The Rotten One hops with A. The Matron charges with A, and The Drowned One's light shows him every bird for 4 seconds with A. Duck for real to squeeze into low places. With bare hands, hold both fists together instead of pressing A or X.
 
@@ -67,12 +67,12 @@ If the host leaves, the match ends. The host's headset is the referee, so a chea
 | The Rotten One | It hops. Move while it gathers itself |
 | The Matron | She only sees you move. Freeze, and stay quiet |
 | The Drowned One | He is slow, but he hardly ever gives up. Keep moving |
-| The Mimic | It copies a bird |
+| The Mimic | It copies a bird. It drops the act within seconds of being alone with you, so stay with friends |
 
 **Dens:** six hiding places in every map (wardrobes, lockers, crates, booths, hollow stumps and rocks), closed by a curtain. Get in while it cannot see you and stay quiet. If it saw you go in, or hears you, it drags you out.
 
 ## Voice chat
-Your microphone is off until you turn it on at the computer (VOICE page). NEARBY reaches about 20 metres; WHOLE ROOM reaches everyone. Speech travels through the game server like everything else, so it works on any network the game works on. It is squeezed to about 8 KB a second, sent only while you are talking, sent only to players who are near enough to hear it, and never recorded. In a private room you hear friends even if your own microphone is off. In a public room you hear nobody until you turn your own voice on. During a match it is always NEARBY, except in meetings. Ghosts are heard only by ghosts. Hiding a player on the PLAYERS page also silences them.
+Your microphone is off until you turn it on at the computer (VOICE page). NEARBY reaches about 20 metres; WHOLE ROOM reaches everyone. Speech travels through the game server like everything else, so it works on any network the game works on. It is squeezed to about 8 KB a second, sent only while you are talking, sent only to players who are near enough to hear it, and never recorded. In a private room you hear friends even if your own microphone is off. In a public room you hear nobody until you turn your own voice on. During a match it is always NEARBY, except in meetings. Ghosts are heard only by ghosts. On the PLAYERS page, a number mutes that player; press it again to hide them completely, and again to go back to normal. Click either thumbstick to mute yourself at any moment.
 
 The headset has to ask for the microphone once, and it cannot ask inside VR. Pick NEARBY, press it again when the screen tells you to, and the game leaves VR. Pull the trigger and choose ALLOW.
 
@@ -122,6 +122,12 @@ GORE can be turned off on the computer's COMFORT page. Public servers only ever 
 ## Roller coaster
 In the carnival. The train waits 14 seconds at the station: stand next to a car and squeeze to sit down. A jumps off. Nothing can catch you on the ride. The view turns with the track but never tips or rolls. Everybody in a room sees the same train.
 
+## Music and places
+Each place has its own background sound, and the lobby, mansion, pizzeria, carnival and circus have a piano. The tunes were written for this game and are played note by note on recordings of a real piano. Low, fast notes mean something is chasing you. The SOUND page has separate levels for everything, music, effects and other players.
+
+## Left-handed players
+Turn on LEFT HANDED on the CONTROLS page. The stick, the buttons and the menu hand swap over: where this page says A, B, X or Y, use X, Y, A or B.
+
 ## Files
 | File | What it does |
 |---|---|
@@ -144,7 +150,9 @@ In the carnival. The train waits 14 seconds at the station: stand next to a car 
 | `party.js` | Infection, Hot Pear and Pear Rush |
 | `match.js`, `modes.js`, `hud.js` | The referee, what each headset does with it, and words in view |
 | `beasts.js`, `build.js` | The playable monsters, and their size and pace |
-| `blocks.js` | Sandbox shapes |
+| `blocks.js`, `furniture.js`, `sandbox.js` | Sandbox shapes and furniture; carrying, extra monsters and changing the world |
+| `score.js` | Music and the sound of each place |
+| `trails.js` | The effects birds can wear |
 | `voice.js`, `chatter.js` | Voice chat, and squeezing speech small enough to send |
 | `swim.js`, `splash.js` | Swimming, and the splashes |
 | `bump.js` | Keeps monsters outside solid things |
@@ -164,4 +172,4 @@ Add `?debug` to the address to see the frame rate.
 Brick, wood, rock, bark, moss, rust, plaster, linen, leather and concrete photos come from [Poly Haven](https://polyhaven.com) and are CC0 (free for any use). Each headset downloads them once, about 8 MB. If they cannot be loaded, or GRAPHICS is on LOW, the game uses its own drawn surfaces.
 
 ## Sound credits
-Most sounds are from **Oculus Audio Pack 01** by Oculus VR, LLC, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), adjusted for this game. Keep this credit. Wing, heartbeat and wind recordings are CC0.
+Most sounds are from **Oculus Audio Pack 01** by Oculus VR, LLC, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), adjusted for this game. Keep this credit. The piano is the **Meta Piano** from the same collection (CC0). Wing, heartbeat, wind, owl, wolf, seagull, bell, drip and fire recordings are CC0, from authors on OpenGameArt and Freesound.

@@ -23,7 +23,7 @@ export function rawTorn() {
 function half(g, side) { const at = g.attributes.position.array, from = g.index.array, keep = []; for (let i = 0; i < from.length; i += 3) if ((at[from[i] * 3] + at[from[i + 1] * 3] + at[from[i + 2] * 3]) * side > 0) keep.push(from[i], from[i + 1], from[i + 2]); const n = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'color']) n.setAttribute(k, g.attributes[k]); n.setIndex(new THREE.BufferAttribute(new Uint32Array(keep), 1)); return n; }
 
 /** Many copies of one small shape in a single draw call, moved by hand. */
-class Swarm {
+export class Swarm {
   constructor(scene, material, pos, nor, idx, count) {
     this.p0 = pos; this.n0 = nor; this.v = pos.length / 3; const n = this.v * count, g = (this.g = new THREE.BufferGeometry()), ix = new Uint32Array(idx.length * count); for (let i = 0; i < count; i++) for (let k = 0; k < idx.length; k++) ix[i * idx.length + k] = idx[k] + i * this.v; this.P = new Float32Array(n * 3); this.N = new Float32Array(n * 3).fill(0.577); this.C = new Float32Array(n * 3);
     g.setAttribute('position', new THREE.BufferAttribute(this.P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.N, 3)); g.setAttribute('color', new THREE.BufferAttribute(this.C, 3)); g.setIndex(new THREE.BufferAttribute(ix, 1)); this.mesh = new THREE.Mesh(g, material); this.mesh.frustumCulled = false; this.mesh.visible = false; scene.add(this.mesh);

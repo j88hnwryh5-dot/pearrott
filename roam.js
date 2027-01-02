@@ -6,7 +6,7 @@ import { worldMaterial } from './materials.js';
 import { clamp } from './math.js';
 
 /** One of the newer monsters, walking about by itself. */
-class Roamer {
+export class Roamer {
   constructor(scene, kind) {
     this.kind = kind; this.beast = makeBeast(scene, kind); this.group = this.beast.group; this.close = worldMaterial({ light: { value: 2.6 } }); this.close.transparent = true; this.close.fog = false; this.fade = 1; this.time = 0; this.q = new THREE.Quaternion(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.v = new THREE.Vector3();
     this.pose = { head: [0, 0, 0], headQuat: new THREE.Quaternion(), velocity: [0, 0, 0], mouth: 0, hands: [0, 1].map(() => ({ pos: [0, 0, 0], quat: new THREE.Quaternion(), grip: 0.1, visible: true })) };

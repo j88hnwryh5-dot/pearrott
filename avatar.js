@@ -1,7 +1,7 @@
 // Assembles the bird and poses it every frame from your real head and hands.
 import { makeBirdParts, ARM, LEAF_PIVOT, JAW_PIVOT } from './bird.js';
 import { toGeometry, actorMaterial } from './materials.js';
-import { shapeOf, hidesLeaf, leafTint, recolour } from './cosmetics.js';
+import { shapeOf, hidesLeaf, leafTint, recolour, SPINS } from './cosmetics.js';
 
 const library = {}; // shapes shared by every bird in the game
 const shared = () => { if (!library.body) for (const [k, m] of Object.entries(makeBirdParts())) library[k] = toGeometry(m); return library; };
@@ -88,12 +88,12 @@ export class Avatar {
     const key = look.c.join(); if (key !== this.colour) { this.colour = key; for (const k in this.geo) if (k !== 'leaf') { const a = this.geo[k].attributes.color; recolour(library[k].attributes.color.array, a.array, look.c); a.needsUpdate = true; } }
     const w = JSON.stringify(look.w); if (w === this.wearing) return; this.wearing = w; this.worn = { ...look.w };
     for (const e of this.extras) { const i = this.parts.indexOf(e.mesh); this.parts.splice(i, 1); this.scene.remove(e.mesh); if (this.twinParts[i]) { this.twin.remove(this.twinParts[i]); this.twinParts.splice(i, 1); } } this.extras = [];
-    for (const [slot, id] of Object.entries(look.w)) { const shape = shapeOf(id); if (!shape) continue; const g = library['item-' + id] || (library['item-' + id] = toGeometry(shape)); for (const side of slot === 'hands' ? [0, 1] : [0]) { const onHead = slot === 'head' || slot === 'face', m = new THREE.Mesh(g, onHead && !this.other ? this.ghost : this.skin); if (onHead && !this.other) m.userData.trueMaterial = this.skin; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.scene.add(m); this.parts.push(m); this.extras.push({ mesh: m, slot, side }); if (this.mirrors.length) this.reflect(m); } }
+    for (const [slot, id] of Object.entries(look.w)) { const top = SPINS[id]; if (top) { const tg = library['item-' + top[0]] || (library['item-' + top[0]] = toGeometry(shapeOf(top[0]))), t = new THREE.Mesh(tg, this.other ? this.skin : this.ghost); if (!this.other) t.userData.trueMaterial = this.skin; t.castShadow = true; t.frustumCulled = false; this.scene.add(t); this.parts.push(t); this.extras.push({ mesh: t, slot: 'head', side: 0, spin: top }); if (this.mirrors.length) this.reflect(t); } const shape = shapeOf(id); if (!shape) continue; const g = library['item-' + id] || (library['item-' + id] = toGeometry(shape)); for (const side of slot === 'hands' ? [0, 1] : [0]) { const onHead = slot === 'head' || slot === 'face', m = new THREE.Mesh(g, onHead && !this.other ? this.ghost : this.skin); if (onHead && !this.other) m.userData.trueMaterial = this.skin; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.scene.add(m); this.parts.push(m); this.extras.push({ mesh: m, slot, side }); if (this.mirrors.length) this.reflect(m); } }
     const leaf = this.geo.leaf.attributes.color, from = library.leaf.attributes.color.array, t = leafTint(look.w.head) || [1, 1, 1]; for (let i = 0; i < from.length; i++) leaf.array[i] = Math.min(from[i] * t[i % 3], 1); leaf.needsUpdate = true; this.leafShown = !hidesLeaf(look.w.head);
   }
   attach() {
     if (this.bare !== this.wasBare) { this.wasBare = this.bare; this.face.visible = this.jaw.visible = !this.bare; } this.leaf.visible = this.leafShown !== false && this.bare !== true; const head = this.head;
-    for (const { mesh, slot, side } of this.extras) { if (slot === 'hands') { const a = this.arms[side].wrist; mesh.visible = a.visible; mesh.position.copy(a.position); mesh.quaternion.copy(a.quaternion); mesh.scale.set(a.scale.x, 1, 1); } else { const p = slot === 'neck' ? this.body : head; mesh.visible = !(this.bare && slot !== 'neck'); mesh.position.copy(p.position); mesh.quaternion.copy(p.quaternion); } }
+    for (const { mesh, slot, side, spin } of this.extras) { if (spin) { const T = performance.now() * 0.001; mesh.visible = !this.bare && head.visible; mesh.position.set(spin[1][0], spin[1][1] + Math.sin(T * 1.7) * spin[3], spin[1][2]).applyQuaternion(head.quaternion).add(head.position); mesh.quaternion.copy(head.quaternion).multiply(this.q.setFromAxisAngle(UP, (T * spin[2] * 6.28319) % 6.28319)); continue; } if (slot === 'hands') { const a = this.arms[side].wrist; mesh.visible = a.visible; mesh.position.copy(a.position); mesh.quaternion.copy(a.quaternion); mesh.scale.set(a.scale.x, 1, 1); } else { const low = slot === 'neck' || slot === 'body', p = low ? this.body : head; mesh.visible = !(this.bare && !low); mesh.position.copy(p.position); mesh.quaternion.copy(p.quaternion); } }
   }
 
   aim(part, from, to, pole, length, side) {

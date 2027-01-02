@@ -11,13 +11,16 @@ const GLOW = 0.5;
 const FIRE = 80, BOOKS = 130, SOFA = 182, NEST = 246;
 
 /** The game podiums. */
-export const PODIUMS = [{ mode: 'free', deg: 139, r: 3.75, ring: 'leaf' }, { mode: 'hunt', deg: 80, r: 3.6, ring: 'coral' }, { mode: 'imposter', deg: 287, r: 3.6, ring: 'sky' }, { mode: 'sandbox', deg: 246, r: 3.6, ring: 'butter' }, { mode: 'infect', deg: 28, r: 3.5, ring: 'sage' }, { mode: 'hot', deg: 337, r: 3.5, ring: 'coral' }, { mode: 'rush', deg: 182, r: 3.75, ring: 'butter' }], PODIUM = { top: 0.52, desk: 0.56, low: 0.37 };
+export const PODIUMS = [{ mode: 'free', deg: 139, r: 3.75, ring: 'leaf' }, { mode: 'hunt', deg: 80, r: 3.6, ring: 'coral' }, { mode: 'imposter', deg: 287, r: 3.6, ring: 'sky' }, { mode: 'sandbox', deg: 246, r: 3.6, ring: 'butter' }, { mode: 'infect', deg: 28, r: 3.5, ring: 'sage' }, { mode: 'hot', deg: 349.3, r: 4.5, ring: 'coral' }, { mode: 'rush', deg: 182, r: 3.75, ring: 'butter' }], PODIUM = { top: 0.52, desk: 0.56, low: 0.37 };
 /** The quest board, above the books. */
 export const QUEST_WALL = { deg: BOOKS, y: 2.12 };
 /** Where the toys are. toys.js makes the parts that move. */
 export const TOYS = { hoop: { deg: 249, out: 0.5, y: 1.72 }, tramp: { r: 0.78, h: 0.17 }, bag: { deg: BOOKS - 9, r: 5.3, high: 3.75, long: 2.95 }, targets: [[-0.95, 1.45, 0.16], [0.05, 1.85, 0.22], [1.0, 1.5, 0.16]].map(([side, y, slide]) => ({ deg: SOFA, r: 5.95, side, y, slide, drop: 1.5 })), trays: [[166, 4.15], [198, 4.15]] };
 
-export function makeLobby(zones, { HUB: R, HALL, TALL, SPOTS, from }) {
+/** The display stands in the shop. phi = which way round the room from the counter, in degrees. */
+export const STANDS = [{ id: 'crown', phi: 70 }, { id: 'phones', phi: 100 }, { id: 'hat', phi: 130 }, { id: 'spinner', phi: -70 }, { id: 'mask', phi: -100 }, { id: 'flower', phi: -130 }], STAND = { r: 2.5, y: 0.82 };
+
+export function makeLobby(zones, { HUB: R, HALL, TALL, SPOTS, SHOP, from }) {
   const k = new MapKit(), rnd = makeRandom(11);
   const at = (deg, r, y, side = 0) => { const [x, z] = from(deg, r, side); return [x, y, z]; };
   const face = (deg, r, y, size, o = {}) => k.box(at(deg, r, y, o.side), size, { yaw: rad(deg), ...o });
@@ -31,7 +34,7 @@ export function makeLobby(zones, { HUB: R, HALL, TALL, SPOTS, from }) {
   function room() {
     k.disc([0, -0.1, 0], R + 0.5, 0.2, { mat: 'oak' });
     [[2.9, 'oat'], [2.74, 'coral'], [2.2, 'oat'], [2.08, 'sage'], [1.05, 'oat'], [0.93, 'butter']].forEach(([r, mat], i) => k.disc([0, 0.006 + i * 0.006, 0], r, 0.02, { mat, ghost: true })); // the big round rug
-    const gaps = [...zones.map(q => [shellAngle(q.turn), HALL * 2, TALL]), [shellAngle(SPOTS.mirror), 1.7, 2.05], [shellAngle(LIFT.deg), LIFT.half * 2 + 0.5, LIFT.tall + 0.1]], ring = (r, lo, hi, t, mat) => k.shell([0, 0, 0], [[r, lo], [r, hi]], t, { mat, sides: 42, gaps, ghost: true });
+    const gaps = [...zones.map(q => [shellAngle(q.turn), HALL * 2, TALL]), [shellAngle(SPOTS.mirror), 1.7, 2.05], [shellAngle(SHOP.deg), SHOP.half * 2, TALL], [shellAngle(LIFT.deg), LIFT.half * 2 + 0.5, LIFT.tall + 0.1]], ring = (r, lo, hi, t, mat) => k.shell([0, 0, 0], [[r, lo], [r, hi]], t, { mat, sides: 42, gaps, ghost: true });
     k.shell([0, 0, 0], [[R + 0.1, -0.2], [R + 0.1, 3.3], [R - 0.5, 4]], 0.14, { mat: 'limewash', sides: 42, gaps }); ring(R + 0.08, 0, 0.86, 0.14, 'honey'); ring(R + 0.04, 0.88, 0.94, 0.14, 'oat'); // pale walls, wooden panels below
     k.shell([0, 0, 0], [[R + 0.2, 3.7], [0.05, 5.5]], 0.1, { mat: 'honey', sides: 28 });
     for (let i = 0; i < 14; i++) { const a = (i / 14) * 6.28319; k.bar([Math.cos(a) * (R - 0.1), 3.6, Math.sin(a) * (R - 0.1)], [Math.cos(a) * 0.3, 5.25, Math.sin(a) * 0.3], 0.1, 0.07, { mat: 'oak', sides: 7 }); }
@@ -52,11 +55,23 @@ export function makeLobby(zones, { HUB: R, HALL, TALL, SPOTS, from }) {
     for (const s of [-1, 1]) { face(C, R - 0.35, 0.3, [0.3, 0.6, 0.3], { side: s * 1.0, mat: 'honey' }); } sprig(at(C, R - 0.35, 0.6, -1), 0.5); k.vase(...[at(C, R - 0.35, 0, 1)].flatMap(p => [p[0], p[2]]), 0.6, 0.26, 'sky');
     k.disc(at(C, R - 1.55, 0.008), 0.75, 0.02, { mat: 'sky', ghost: true }); k.disc(at(C, R - 1.55, 0.014), 0.63, 0.02, { mat: 'oat', ghost: true });
   }
-  /** Counter, back board, shelf and a round stand for the model. */
+  /** A bright round room of its own: a striped awning over a wide opening, the counter at the far end, and stands to browse. */
   function shop() {
-    const S = SPOTS.shop; face(S, R - 0.24, 1.2, [3.1, 1.5, 0.1], { mat: 'sage' }); for (const s of [-1, 1]) face(S, R - 0.3, 1.25, [0.12, 2.5, 0.2], { side: s * 1.6, mat: 'honey' }); face(S, R - 0.55, 2.42, [3.6, 0.08, 1], { mat: 'coral', pitch: 0.2 });
-    const a = at(S, R - 1, 2.29, -1.8), b = at(S, R - 1, 2.29, 1.8); k.scallops(a, b, 0.2, 12, 'coral');
-    const [mx, , mz] = at(S, R - 1, 0, -0.95); k.disc([mx, 0.1, mz], 0.42, 0.2, { mat: 'butter' }); k.disc([mx, 0.05, mz], 0.52, 0.1, { mat: 'honey' }); face(S, R - 0.5, 0.2, [1.5, 0.4, 0.4], { side: 0.6, mat: 'honey' });
+    const S = SHOP.deg, r0 = SHOP.r, q = SHOP.size, c = at(S, r0, 0), open = shellAngle(S + 180), gaps = [[open, SHOP.half * 2, TALL]], B = SHOP.back, near = r0 - q, spot = (phi, r, y) => { const [x, z] = from(S + phi, r); return [c[0] + x, y, c[2] + z]; };
+    k.disc([c[0], -0.1, c[2]], q + 0.3, 0.2, { mat: 'oak' }); [[2.0, 'oat'], [1.86, 'sky'], [1.2, 'oat'], [1.08, 'butter']].forEach(([r, mat], i) => k.disc([c[0], 0.006 + i * 0.006, c[2]], r, 0.02, { mat, ghost: true }));
+    k.shell(c, [[q + 0.1, -0.2], [q + 0.1, 2.9], [q - 0.35, 3.35]], 0.14, { mat: 'limewash', sides: 30, gaps }); for (const [r, lo, hi, mat] of [[q + 0.07, 0, 0.7, 'honey'], [q + 0.03, 0.72, 0.78, 'oat'], [q + 0.03, 2.78, 2.86, 'coral']]) k.shell(c, [[r, lo], [r, hi]], 0.14, { mat, sides: 30, gaps, ghost: true });
+    k.shell(c, [[q + 0.15, 3.1], [0.05, 4.15]], 0.1, { mat: 'honey', sides: 24 }); for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.28319; k.bar([c[0] + Math.cos(a) * (q - 0.1), 3.05, c[2] + Math.sin(a) * (q - 0.1)], [c[0] + Math.cos(a) * 0.2, 3.98, c[2] + Math.sin(a) * 0.2], 0.075, 0.05, { mat: 'oak', sides: 7 }); }
+    // the way in
+    const L = near + 0.55 - R, mid = R + L / 2 - 0.02; for (const s of [-1, 1]) face(S, mid, TALL / 2, [0.2, TALL + 0.2, L + 0.1], { side: s * (SHOP.half + 0.1), mat: 'honey' }); face(S, mid, -0.1, [SHOP.half * 2 + 0.4, 0.2, L + 0.5], { mat: 'oak' }); face(S, mid, TALL + 0.1, [SHOP.half * 2 + 0.4, 0.2, L + 0.1], { mat: 'honey' }); face(S, mid, 0.01, [1.7, 0.02, L + 0.3], { mat: 'sky', ghost: true });
+    for (const s of [-1, 1]) face(S, R - 0.08, TALL / 2, [0.18, TALL, 0.3], { side: s * (SHOP.half + 0.03), mat: 'oat', round: 0.03 }); face(S, R - 0.08, TALL + 0.02, [SHOP.half * 2 + 0.24, 0.2, 0.34], { mat: 'oat', round: 0.03 }); face(S, R - 0.24, 2.86, [1.9, 0.44, 0.08], { mat: 'honey' });
+    for (let i = 0; i < 9; i++) face(S, R - 0.42, 2.5, [0.345, 0.035, 0.62], { side: (i - 4) * 0.345, mat: i % 2 ? 'oat' : 'coral', pitch: 0.35, round: 0.006, ghost: true }); k.scallops(at(S, R - 0.71, 2.4, -1.55), at(S, R - 0.71, 2.4, 1.55), 0.15, 9, 'coral');
+    // the counter wall
+    face(S, B - 0.24, 1.2, [3.1, 1.5, 0.1], { mat: 'sage' }); for (const s of [-1, 1]) face(S, B - 0.3, 1.25, [0.12, 2.5, 0.2], { side: s * 1.6, mat: 'honey' }); face(S, B - 0.55, 2.42, [3.6, 0.08, 1], { mat: 'coral', pitch: 0.2 }); k.scallops(at(S, B - 1, 2.29, -1.8), at(S, B - 1, 2.29, 1.8), 0.2, 12, 'coral');
+    const [mx, , mz] = at(S, B - 1, 0, -0.95); k.disc([mx, 0.1, mz], 0.42, 0.2, { mat: 'butter' }); k.disc([mx, 0.05, mz], 0.52, 0.1, { mat: 'honey' }); face(S, B - 0.5, 0.2, [1.5, 0.4, 0.4], { side: 0.6, mat: 'honey' });
+    // stands with a wooden head on each, for things to try: see Shop in board.js
+    for (const { phi } of STANDS) { const p = spot(phi, STAND.r, 0), top = STAND.y - 0.3; k.turned(p, [[0.24, 0], [0.25, 0.04], [0.13, 0.09], [0.085, 0.2], [0.085, top - 0.1], [0.2, top - 0.03], [0.21, top]], { mat: 'honey' }); k.bar([p[0], top, p[2]], [p[0], STAND.y - 0.1, p[2]], 0.045, 0.05, { mat: 'oak' }); k.ball([p[0], STAND.y, p[2]], [0.165, 0.185, 0.165], { mat: 'oak' }); k.disc([p[0], 0.008, p[2]], 0.42, 0.02, { mat: 'coral', ghost: true }); }
+    for (const phi of [45, -45, 150, -150]) { const p = spot(phi, q - 0.42, 0); plant(p, Math.abs(phi) > 100 ? 0.6 : 0.8); }
+    light([c[0], 2.75, c[2]], 6.5, 0.9); light(at(S, B - 1.5, 2.15), 3); for (const phi of [80, -80]) light(spot(phi, 2.5, 2.2), 2.6); light(at(S, near + 0.1, 2.1), 2);
   }
   function fireplace() {
     const F = FIRE; face(F, R - 0.75, 0.05, [2.2, 0.1, 1], { mat: 'hearth', round: 0.03 }); for (const s of [-1, 1]) face(F, R - 0.35, 0.62, [0.45, 1.15, 0.6], { side: s * 0.78, mat: 'hearth' }); face(F, R - 0.12, 0.6, [1.2, 1.1, 0.1], { mat: 'brick' }); face(F, R - 0.35, 1.1, [1.3, 0.32, 0.58], { mat: 'hearth' });

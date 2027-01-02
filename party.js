@@ -23,7 +23,7 @@ export class Party {
   finish() {
     const M = this.M, v = M.v, g = this.g, me = M.me; if (!GAMES.includes(v.m)) return false; let pay = 40, head = '', good = false; if (v.m === 'infect') { const ill = v.i.includes(me); good = v.g === 'monster' ? v.x === me : !ill; pay = good ? 180 : ill ? 80 : 60; head = v.g === 'monster' ? 'EVERYBODY IS INFECTED' : 'THE BIRDS HELD OUT'; }
     if (v.m === 'hot') { good = v.o === me; pay = good ? 170 : 50; head = v.o ? `${M.nameOf(v.o)} ${v.o === me ? '(YOU) ' : ''}WINS` : 'NOBODY WINS'; } if (v.m === 'rush') { const n = v.h[me] || 0; good = v.w.length < 2 ? n > 0 : v.o === me; pay = 20 + n * 12 + (v.w.length > 1 && good ? 80 : 0); head = v.w.length < 2 ? `YOU GOT ${n} PEAR${n === 1 ? "" : "S"}` : v.o ? `${M.nameOf(v.o)} WINS WITH ${v.h[v.o] || 0}` : 'IT IS A TIE'; }
-    g.fade.to(0, 0.4); g.save.earn(pay, 'MATCH'); g.save.write(); this.say(`${head}\n+${pay} PEAR COINS`, 9, good ? '#b9e07c' : '#ffd070'); return true;
+    g.fade.to(0, 0.4); g.save.earn(pay, 'MATCH'); g.save.write(); M.played(good); this.say(`${head}\n+${pay} PEAR COINS`, 9, good ? '#b9e07c' : '#ffd070'); return true;
   }
   status() {
     const M = this.M, v = M.v, me = M.me; if (!this.on || this.g.xr.holding > 0.35) return ''; if (v.p === 'roles') return `STARTING IN ${Math.ceil(v.t)}`; if (v.p !== 'play' || M.hold.by === me) return '';

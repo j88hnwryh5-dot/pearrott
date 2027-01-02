@@ -13,17 +13,18 @@ const freckle = (x, y, z) => smoothstep(0.72, 0.84, noise(x * 46, y * 46, z * 46
 const feathery = (c, x, y, z) => { const v = 0.9 + 0.2 * noise(x * 60, y * 16, z * 60); return [c[0] * v, c[1] * v, c[2] * v]; };
 
 /** Body: origin at the eyes, so it hangs below the head. */
+export const bodyShape = (x, y, z) => {
+  let d = smin(ellipsoid(x, y, z, 0, -0.355, 0.03, 0.252, 0.155, 0.235), ellipsoid(x, y, z, 0, -0.235, 0.02, 0.15, 0.1, 0.14), 0.12);
+  d = smin(d, ellipsoid(x, y, z, 0, -0.35, -0.07, 0.17, 0.14, 0.16), 0.1);
+  const ax = Math.abs(x);
+  d = smin(d, ball(ax, y, z, 0.145, -0.25, 0.01, 0.062), 0.08);
+  for (const [tx, ty] of [[0, -0.36], [0.075, -0.385]]) d = smin(d, limb(ax, y, z, [tx * 0.5, ty - 0.06, 0.2], [tx * 1.5, ty + 0.06, 0.37], 0.055, 0.03), 0.04);
+  // Ragged ruff that hides the neck joint.
+  const a = Math.atan2(x, -z), ruff = -0.2 - 0.03 * Math.abs(Math.sin(a * 5));
+  return smin(d, ellipsoid(x, y, z, 0, ruff, 0.015, 0.148, 0.06, 0.14), 0.02);
+};
 function makeBody() {
-  const f = (x, y, z) => {
-    let d = smin(ellipsoid(x, y, z, 0, -0.355, 0.03, 0.252, 0.155, 0.235), ellipsoid(x, y, z, 0, -0.235, 0.02, 0.15, 0.1, 0.14), 0.12);
-    d = smin(d, ellipsoid(x, y, z, 0, -0.35, -0.07, 0.17, 0.14, 0.16), 0.1);
-    const ax = Math.abs(x);
-    d = smin(d, ball(ax, y, z, 0.145, -0.25, 0.01, 0.062), 0.08);
-    for (const [tx, ty] of [[0, -0.36], [0.075, -0.385]]) d = smin(d, limb(ax, y, z, [tx * 0.5, ty - 0.06, 0.2], [tx * 1.5, ty + 0.06, 0.37], 0.055, 0.03), 0.04);
-    // Ragged ruff that hides the neck joint.
-    const a = Math.atan2(x, -z), ruff = -0.2 - 0.03 * Math.abs(Math.sin(a * 5));
-    return smin(d, ellipsoid(x, y, z, 0, ruff, 0.015, 0.148, 0.06, 0.14), 0.02);
-  };
+  const f = bodyShape;
   const m = sculpt(f, { min: [-0.34, -0.58, -0.32], max: [0.34, -0.1, 0.46] }, 0.019);
   return paint(m, (x, y, z, n) => {
     const belly = smoothstep(0.1, -0.5, n[2] + Math.abs(x) * 1.2 + noise(x * 14, y * 14, 2) * 0.25 - 0.1);
