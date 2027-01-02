@@ -12,9 +12,11 @@ import { hospital } from './map-hospital.js';
 import { harbour } from './map-harbour.js';
 import { museum } from './map-museum.js';
 import { peak } from './map-peak.js';
+import { subway } from './map-subway.js';
+import { swamp } from './map-swamp.js';
 
-export const MAPS = { orchard, circus, pizzeria, mansion, forest, carnival, caves, hospital, harbour, museum, peak };
-export const MAP_NAMES = { orchard: 'Orchard', circus: 'Circus', pizzeria: 'Pizzeria', mansion: 'Mansion', forest: 'Forest', carnival: 'Carnival', caves: 'Caves', hospital: 'Hospital', harbour: 'Harbour', museum: 'Museum', peak: 'Peak' };
+export const MAPS = { orchard, circus, pizzeria, mansion, forest, carnival, caves, hospital, harbour, museum, peak, subway, swamp };
+export const MAP_NAMES = { orchard: 'Orchard', circus: 'Circus', pizzeria: 'Pizzeria', mansion: 'Mansion', forest: 'Forest', carnival: 'Carnival', caves: 'Caves', hospital: 'Hospital', harbour: 'Harbour', museum: 'Museum', peak: 'Peak', subway: 'Subway', swamp: 'Swamp' };
 export const MOON = (() => { const v = [0.5, 0.74, 0.45], l = Math.hypot(...v); return v.map(n => n / l); })();
 export const LANTERN_COLOR = [1.0, 0.52, 0.17];
 export let MAP = null;

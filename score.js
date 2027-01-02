@@ -18,6 +18,8 @@ export const PLACES = {
   hospital: { bed: [[o('MACHHvac_HVAC_LOOP_01'), 0.15, 0.6], [o('AMBHome_RoomTone_LOOP_02'), 0.3, 1]], extras: [[[f('drip-2'), f('drip-4')], [4, 12], 0.4, 1], [[o('DOORMetl_HatchClose_OS_01'), o('METLImpt_BucketDrop_OS_01')], [30, 80], 0.4, 0.8]] },
   harbour: { bed: [[o('WATRLap_WaterLapping_LOOP_01'), 1.2, 0.9]], extras: [[[c('seagull-1'), c('seagull-3')], [20, 60], 0.3, 0.6], [[c('bell-3')], [14, 34], 0.35, 0.55]] },
   museum: { bed: [[o('AMBHome_RoomTone_LOOP_02'), 0.35, 0.8], [c('clock_tick-3'), 0.07, 0.8]], extras: [[[o('DOORWood_FrontDoorClose_OS_01')], [40, 95], 0.4, 0.7], [[o('DOORHdwr_OfficeDoorKnob_OS_01')], [30, 80], 0.5, 0.8]], tune: 'lonely' },
+  subway: { bed: [[o('MACHHvac_HVAC_LOOP_01'), 0.2, 0.45], [o('AMBInd_RoomToneMachineRoom_LOOP_01'), 0.25, 0.7]], extras: [[[f('drip-1'), f('drip-3')], [4, 14], 0.4, 1], [[o('DOORMetl_HatchClose_OS_01')], [35, 90], 0.45, 0.55]] },
+  swamp: { bed: [[o('AMBForst_Forest_LOOP_01'), 0.8, 0.6], [o('WATRLap_WaterLapping_LOOP_01'), 0.35, 0.7]], extras: [[[f('owl-1'), f('owl-3')], [25, 70], 0.4, 0.75], [[o('WOODFric_CreaksCreepyReverb_OS_01')], [20, 60], 0.5, 0.9]] },
   peak: { bed: [[c('wind-4'), 0.5, 0.8]], extras: [[[f('wolf_howl-1'), f('wolf_howl-2')], [30, 80], 0.4, 0.95], [[o('WOODFric_CreaksCreepyReverb_OS_01')], [18, 50], 0.5, 1.1]] },
 };
 

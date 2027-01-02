@@ -30,7 +30,7 @@ export const ITEMS = [
   { id: 'cone', slot: 'head', name: 'TRAFFIC CONE', price: 90, rank: 'COMMON', about: 'WHO LEFT THIS HERE' },
   { id: 'alien', slot: 'head', name: 'ALIEN FEELERS', price: 330, rank: 'COMMON', about: 'THEY WOBBLE WHEN SOMETHING IS NEAR. NOT REALLY' },
   { id: 'unicorn', slot: 'head', name: 'UNICORN HORN', price: 1900, rank: 'LEGENDARY', about: 'WITH A RAINBOW MANE DOWN THE BACK' },
-  { id: 'miner', slot: 'head', name: 'MINER HELMET', price: 460, rank: 'RARE', about: 'THE LAMP IS BROKEN. SORRY' },
+  { id: 'miner', slot: 'head', name: 'MINER HELMET', price: 460, rank: 'RARE', about: 'LOOKS RIGHT WITH YOUR TORCH ON' },
   { id: 'patch', slot: 'face', name: 'EYE PATCH', price: 180, rank: 'COMMON', about: 'IT SAW YOU WITH THE OTHER ONE' },
   { id: 'tache', slot: 'face', name: 'MOUSTACHE', price: 220, rank: 'COMMON', about: 'NOBODY WILL RECOGNISE YOU' },
   { id: 'goggles', slot: 'face', name: 'BRASS GOGGLES', price: 620, rank: 'RARE', about: 'FOR FLYING INTO THINGS SAFELY' },
@@ -86,6 +86,10 @@ export const FORMS = [
   { id: 'joiner', slot: 'form', name: 'THE CARPENTER', price: 2800, rank: 'LEGENDARY', about: 'HAMMER HAND. POWER: A SLAM THAT DAZES' },
   { id: 'mummy', slot: 'form', name: 'THE MUMMY', price: 2400, rank: 'EPIC', about: 'POWER: FEELS WHERE EVERY BIRD IS' },
   { id: 'doll', slot: 'form', name: 'THE DOLL', price: 2700, rank: 'LEGENDARY', about: 'SMALL AND QUICK. POWER: A SUDDEN LEAP' },
+  { id: 'spider', slot: 'form', name: 'THE SPIDER', price: 3600, rank: 'LEGENDARY', about: 'EIGHT LEGS. POWER: WEB A BIRD TO THE SPOT' },
+  { id: 'logger', slot: 'form', name: 'THE LUMBERJACK', price: 3000, rank: 'LEGENDARY', about: 'CHAINSAW HAND. POWER: ONE LONG CUT' },
+  { id: 'stoker', slot: 'form', name: 'THE STOKER', price: 3300, rank: 'LEGENDARY', about: 'FLAMETHROWER HAND. THE FLOOR BURNS' },
+  { id: 'keeper', slot: 'form', name: 'THE BEEKEEPER', price: 2900, rank: 'EPIC', about: 'POWER: BEES THAT FOLLOW THE NEAREST BIRD' },
   { id: 'yeti', slot: 'form', name: 'THE YETI', price: 3400, rank: 'LEGENDARY', about: 'POWER: A CHARGE THAT CROSSES A ROOM' },
 ];
 export const FORM_NAMES = Object.fromEntries(FORMS.map(f => [f.id, f.name]));

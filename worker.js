@@ -23,7 +23,7 @@ onmessage = async ({ data: { id, cell, version, done, light } }) => {
     if (id.startsWith('body-')) { const meshes = id === 'body-figures' ? { ...figureParts(), ...toolFigures() } : id === 'body-torn' ? rawTorn() : id === 'body-insides' ? rawInsides() : rawParts(id.slice(5)), keep = []; for (const m of Object.values(meshes)) for (const v of Object.values(m)) if (v && v.buffer && !keep.includes(v.buffer)) keep.push(v.buffer); return postMessage({ id, meshes }, keep); } // monsters and carved figures: quick to make, so they are not kept
     if (store === undefined) store = await Store.open(version);
     const key = `${id}@${cell}${lean.on ? '~' : ''}`, kept = store && await store.get(key); if (kept && kept.made && kept.made.tiles) return send(id, kept, true);
-    world = world || new World(); const zone = world.zones.find(z => z.id === id), map = id === 'hub' ? world.hub : zone.map; useMap(map);
+    world = world || new World(); const zone = world.zones.find(z => z.id === id), map = id === 'hub' ? world.hub : id === 'lower' ? world.makeLower() : zone.map; useMap(map);
     const made = await buildScenery(cell, p => postMessage({ id, progress: p }), zone ? world.moon(zone) : undefined), area = { made, nav: zone ? { ...map.getNav() } : null };
     if (store) store.put(key, area); send(id, area, false);
   } catch (e) { postMessage({ id, error: e.message }); }

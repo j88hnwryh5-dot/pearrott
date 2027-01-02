@@ -17,7 +17,7 @@ export class Hunter {
     this.bury();
   }
 
-  bury() { this.state = 'buried'; this.run = -1; this.climbing = false; this.spot = null; this.cast = this.charge = -1; this.recharge = 2.5; this.mark = null; this.aware = 0; this.unseen = 0; this.stretch = 0; this.rise = 0; this.lean = 0.25; this.sees = false; this.think = 0; this.goal = null; this.wait = 0; this.stun = 0; this.guard = 0; this.frozen = false; this.stared = 0; this.roam = 0; this.grab = 0; this.attack = -1; this.rest = 0; this.idle = null; this.hides = []; this.peek = 0; this.roll = 0; this.here = 0; this.open = false; this.knows = false; this.hop = 0; this.beat = 0; this.gone = false; this.fading = 6; this.claw = [...this.pos]; this.pos[1] = -4; this.head = [...this.pos]; }
+  bury() { this.state = 'buried'; this.run = -1; this.climbing = false; this.spot = null; this.cast = this.charge = -1; this.recharge = undefined; this.mark = null; this.aware = 0; this.unseen = 0; this.stretch = 0; this.rise = 0; this.lean = 0.25; this.sees = false; this.think = 0; this.goal = null; this.wait = 0; this.stun = 0; this.guard = 0; this.frozen = false; this.stared = 0; this.roam = 0; this.grab = 0; this.attack = -1; this.rest = 0; this.idle = null; this.hides = []; this.peek = 0; this.roll = 0; this.here = 0; this.open = false; this.knows = false; this.hop = 0; this.beat = 0; this.gone = false; this.fading = 6; this.claw = [...this.pos]; this.pos[1] = -4; this.head = [...this.pos]; }
 
   get kind() { return (this.s && this.s.kind) || 'hunter'; }
   /** Every solid part as a capsule [from, to, radius], matching the model. The arms only matter while it hunts. */
@@ -42,7 +42,7 @@ export class Hunter {
   /** Climbs out of the ground: far away the first time, afterwards close behind you. */
   wake(player, look = null) {
     let best = this.diggable[0], top = -1e9; for (let t = 0; t < 90; t++) { const c = this.diggable[Math.floor(this.rnd() * this.diggable.length)], p = this.nav.nodes[c], dx = p.x - player[0], dz = p.z - player[2], d = Math.hypot(dx, dz), score = (look ? -Math.abs(d - 7.5) - 5 * (dx * look[0] + dz * look[2]) / (d || 1) : Math.min(d, 20)) - Math.abs(p.y - player[1]) * 0.8; if (score > top) { top = score; best = c; } }
-    const p = this.nav.point(best), g = p[1]; this.pos = [p[0], g + this.s.standHeight, p[2]]; this.here = best; this.dug = g; this.vel = [0, 0]; this.yaw = Math.atan2(-(player[0] - p[0]), -(player[2] - p[2])); this.state = 'rising'; this.rise = 0; this.stretch = 0; this.aware = 0;
+    const p = this.nav.point(best), g = p[1]; this.pos = [p[0], g + this.s.standHeight, p[2]]; this.here = best; this.dug = g; this.vel = [0, 0]; this.yaw = Math.atan2(-(player[0] - p[0]), -(player[2] - p[2])); this.state = 'rising'; if (this.s.drops) { let u = 0; while (u < 3.4 && this.solid(p[0], g + this.s.standHeight + u + 0.35, p[2]) > 0.12) u += 0.1; this.above = Math.max(u, 0.4); } this.rise = 0; this.stretch = 0; this.aware = 0;
     for (const f of this.feet) { f.pos = this.footTarget(f); f.t = 1; }
     this.pos[1] = g - 1.6; this.head = [this.pos[0], this.pos[1], this.pos[2]]; // arms are out first, then the body hauls itself up
   }
@@ -96,7 +96,7 @@ export class Hunter {
   live(dt, player, anger, watchers) {
     const s = this.s, events = [], p = player.head; if (this.state === 'buried') return events;
     if (this.state === 'rising' || this.state === 'sinking') {
-      this.rise = clamp(this.rise + (this.state === 'rising' ? dt / 2.2 : -dt / 2.5), 0, 1); const g = this.dug; this.pos[1] = g - 1.6 + this.rise * (1.6 + s.standHeight); this.poseHead(p, dt, false);
+      this.rise = clamp(this.rise + (this.state === 'rising' ? dt / 2.2 : -dt / 2.5), 0, 1); const g = this.dug; if (s.drops) { const h = Math.min(this.above ?? 2.6, 3.4), e = this.rise * this.rise * (3 - 2 * this.rise); this.pos[1] = g + s.standHeight + (1 - e) * h; } else this.pos[1] = g - 1.6 + this.rise * (1.6 + s.standHeight); this.poseHead(p, dt, false);
       if (this.state === 'rising' && this.rise >= 1) this.state = 'stalk'; if (this.state === 'sinking' && this.rise <= 0) { this.bury(); events.push({ type: 'sunk' }); } return events;
     }
     this.guard = Math.max(this.guard - dt, 0); this.rest = Math.max(this.rest - dt, 0); this.here = this.nav.nearest(this.pos[0], this.pos[1] - s.standHeight - this.stretch, this.pos[2]);
@@ -104,10 +104,10 @@ export class Hunter {
     const dx = p[0] - this.pos[0], dz = p[2] - this.pos[2], flat = Math.hypot(dx, dz), dist = Math.hypot(flat, p[1] - this.pos[1]);
 
     // LOOK. Being behind it, far away or behind something solid keeps you hidden.
-    const facing = (-Math.sin(this.yaw) * dx - Math.cos(this.yaw) * dz) / (flat || 1), still = player.stillness || 0, inView = s.sightless ? dist < 1.3 || (player.noise > 0.1 && dist < player.noise * s.hearingRange * 0.8) : s.motion && still > 0.7 ? false : dist < s.sightRange * (1 - 0.5 * still) && (facing > s.sightCone || dist < 2.2);
+    const facing = (-Math.sin(this.yaw) * dx - Math.cos(this.yaw) * dz) / (flat || 1), still = player.stillness || 0, inView = s.sightless ? dist < 1.3 || (player.noise > 0.1 && dist < player.noise * s.hearingRange * 0.8) : s.motion && still > 0.7 ? false : dist < s.sightRange * (player.lit || 1) * (1 - 0.5 * still) && (facing > s.sightCone || dist < 2.2);
     this.sees = inView && this.clear([this.pos[0], this.pos[1] + 0.35, this.pos[2]], p); this.open = dist < 3 && (this.sees || this.clear([this.pos[0], this.pos[1] + 0.35, this.pos[2]], p) || this.clear(this.head, p)); if (s.motion && !this.sees && still > 0.7) this.open = false; /* she brushes straight past you */ // open = nothing solid between you, so it can touch you
     // HIDING. Inside a den you are out of sight, unless it saw you climb in, hears you, or looks inside while you fidget.
-    this.seenAgo = this.sees && !player.hidden ? 0 : (this.seenAgo ?? 9) + dt; if (!player.hidden) this.knows = false; else if (!this.knows && ((this.state === 'hunt' && this.seenAgo < 1 && this.sees) || (player.noise > 0.35 && dist < 5) || (this.idle && this.idle.kind === 'peer' && dist < 2.2 && still < 0.6))) { this.knows = true; events.push({ type: 'found', at: [...this.head] }); this.aware = 1; this.state = 'hunt'; this.unseen = 0; }
+    this.seenAgo = this.sees && !player.hidden ? 0 : (this.seenAgo ?? 9) + dt; if (!player.hidden) this.knows = false; else if (!this.knows && ((this.state === 'hunt' && this.seenAgo < 1 && this.sees) || (player.noise > 0.35 && dist < 5) || (this.idle && this.idle.kind === 'peer' && dist < (s.opens ? 2.9 : 2.2) && (s.opens || still < 0.6)))) { this.knows = true; events.push({ type: 'found', at: [...this.head] }); this.aware = 1; this.state = 'hunt'; this.unseen = 0; }
     if (player.hidden && !this.knows) { this.sees = this.open = false; if (this.state === 'hunt') this.unseen += dt * 2; }
     if (player.hidden && this.knows) { this.sees = true; this.dragged = dist < 1.6 ? (this.dragged || 0) + dt : 0; if (this.dragged > 0.7) { this.dragged = 0; events.push({ type: 'catch' }); return events; } }
     this.aware = clamp(this.aware + (this.sees ? dt / (0.25 + dist * 0.1) * (1 - 0.6 * still) * (this.frozen ? 0.15 : 1) : -dt * 0.35), 0, 1);
@@ -118,7 +118,7 @@ export class Hunter {
     if (watched && s.statue !== 'always' && s.statue !== 'copycat' && this.stared > s.patience) { this.frozen = false; this.stared = 0; this.aware = 1; this.state = 'hunt'; this.unseen = 0; events.push({ type: 'spot', at: [...this.head] }); }
     if (this.frozen) { this.vel = [0, 0]; this.attack = -1; if (this.open && this.touches(p)) events.push({ type: 'catch' }); return events; } // do not hug the statue
     // BURROW. If it cannot find you it sinks away, and comes up somewhere worse.
-    this.roam = this.state === 'stalk' && this.aware < 0.2 ? this.roam + dt : 0; if (this.roam > s.burrowAfter && this.solid(this.pos[0], this.nav.nodes[this.here].y - 1, this.pos[2]) < 0 && this.stretch < 0.05 && this.nav.nodes[this.here].y < 2.4) { this.dug = this.pos[1] - s.standHeight; this.idle = null; this.state = 'sinking'; this.rise = 1; this.roam = 0; events.push({ type: 'sink', at: [...this.pos] }); return events; }
+    this.roam = this.state === 'stalk' && this.aware < 0.2 ? this.roam + dt : 0; if (this.roam > s.burrowAfter && this.solid(this.pos[0], this.nav.nodes[this.here].y - 1, this.pos[2]) < 0 && this.stretch < 0.05 && this.nav.nodes[this.here].y < 2.4) { this.dug = this.pos[1] - s.standHeight; if (s.drops) { let u = 0; while (u < 3.4 && this.solid(this.pos[0], this.pos[1] + u + 0.35, this.pos[2]) > 0.12) u += 0.1; this.above = Math.max(u, 0.4); } this.idle = null; this.state = 'sinking'; this.rise = 1; this.roam = 0; events.push({ type: 'sink', at: [...this.pos] }); return events; }
     // SCENT. Some things do not need to see you. Every so often it simply knows, and turns towards you.
     if (s.scent && this.state !== 'hunt' && (this.nose = (this.nose ?? s.scent) - dt) <= 0) { this.nose = s.scent * (0.8 + this.rnd() * 0.4); if (!player.hidden && p[1] > -20) { events.push({ type: 'hear', at: [...this.head] }); this.state = 'search'; this.seek(p); this.hides = []; this.idle = null; this.wait = 2; this.think = 0; } }
     // LISTEN. Hard slaps and flaps carry; slow, gentle movement does not.

@@ -7,13 +7,14 @@ import { clamp, smoothstep } from './math.js';
 import { reach } from './map-more.js';
 import { makeLobby } from './lobby.js';
 import { LIFT, cabinSpot } from './lift.js';
+import { dressLower, lowAir } from './below.js';
 
 export const HUB = 7.2, HALL = 1.1, TALL = 2.5;
 // turn = which way round the lobby (degrees), hall = length of its tunnel. Worked out so that nothing overlaps.
 const PLACES = { mansion: [1.4, 8.2], caves: [55, 21.7], forest: [105.6, 22.3], pizzeria: [154, 6.7], carnival: [210, 18.4], orchard: [263.7, 5], circus: [312.9, 21.3] };
 /** The areas the lift goes to, and where in the world they are. Far enough out that nothing can be seen from one to another. */
-const FAR = { hospital: [155, 40], harbour: [-185, 30], museum: [20, 215], peak: [-20, -215] };
-const SIZE = { hospital: 21, harbour: 24, museum: 21, peak: 24, mansion: 18, caves: 21, forest: 23.5, pizzeria: 18.5, carnival: 20.5, orchard: 15, circus: 20 };
+const FAR = { hospital: [155, 40], harbour: [-185, 30], museum: [20, 215], peak: [-20, -215], subway: [190, -150], swamp: [-215, 170] };
+const SIZE = { hospital: 21, harbour: 24, museum: 21, peak: 24, subway: 21, swamp: 24, mansion: 18, caves: 21, forest: 23.5, pizzeria: 18.5, carnival: 20.5, orchard: 15, circus: 20 };
 export const ZONES = [...Object.keys(PLACES), ...Object.keys(FAR)];
 const rad = d => (d * Math.PI) / 180;
 /** Lobby walls between the tunnels: [direction in degrees] of each feature. */
@@ -30,7 +31,7 @@ export class World {
       const [turn, hall] = PLACES[id], a = rad(turn), c = Math.cos(a), s = Math.sin(a), [gx, gz] = map.gate, end = HUB + hall, [ex, ez] = from(turn, end);
       return { id, index, map, name: MAP_NAMES[id], turn, yaw: a, c, s, end, at: [ex - (gx * c + gz * s), ez - (-gx * s + gz * c)], size: SIZE[id], long: map.long || 0, dir: from(turn, 1), gate: [ex, ez], open: true };
     });
-    this.near = this.zones.filter(z => !z.lift); this.hub = this.makeHub(); this.lanterns = [...this.hub.lanterns.map(l => ({ p: l.p, power: l.power, color: l.color }))]; for (const z of this.zones) for (const l of z.map.lanterns) this.lanterns.push({ p: this.toWorld(z, l.p), power: l.power, color: l.color });
+    this.near = this.zones.filter(z => !z.lift); this.hub = this.makeHub(); this.lanterns = [...this.hub.lanterns.map(l => ({ p: l.p, power: l.power, color: l.color, spot: [l.p[0], l.p[2]] }))]; for (const z of this.zones) for (const l of z.map.lanterns) this.lanterns.push({ p: this.toWorld(z, l.p), power: l.power, color: l.color, spot: [l.p[0], l.p[2]] });
     this.shopMid = from(SHOP.deg, SHOP.r); this.shopDir = from(SHOP.deg, 1); this.sill = from(LIFT.deg, HUB); this.solid = this.solid.bind(this);
   }
   toWorld(z, p) { return [z.at[0] + p[0] * z.c + p[2] * z.s, p[1], z.at[1] - p[0] * z.s + p[2] * z.c]; }
@@ -57,7 +58,8 @@ export class World {
   hallAt(p) { for (const q of this.near) { const u = p[0] * q.dir[0] + p[2] * q.dir[1], v = Math.abs(p[0] * q.dir[1] - p[2] * q.dir[0]); if (u > HUB - 0.5 && u < q.end + 0.5 && v < HALL + 0.3) return { zone: q, t: clamp((u - HUB) / (q.end - HUB), 0, 1) }; } return null; }
 
   /** Light, mist and ceiling height where you are, blending smoothly through the tunnels. */
-  air(p) {
+  air(p) { const a = this.fairAir(p); return this.low ? lowAir(a) : a; }
+  fairAir(p) {
     const hub = { outside: 0, ambient: 0.8, fog: 0.012, ceiling: 3.6, warm: 1 }, of = q => ({ outside: q.map.indoor ? 0 : 1, ambient: q.map.ambient, fog: q.map.fog, ceiling: q.map.ceiling }), zone = this.zoneAt(p); if (zone) return of(zone);
     const hall = this.hallAt(p); if (!hall) return hub; const t = smoothstep(0.25, 1, hall.t), b = of(hall.zone), mix = k => hub[k] + (b[k] - hub[k]) * t; return { outside: mix('outside'), ambient: mix('ambient'), fog: mix('fog'), ceiling: 2.4, warm: 1 - t };
   }
@@ -67,6 +69,8 @@ export class World {
   /** Is a point within an area's grounds, or `more` metres outside them? */
   inside(q, p, more = 0) { const l = this.toLocal(q, p); return reach(l[0], l[2], q.long) < q.size + more; }
 
+  /** What hangs and lies about in the lower lobby. Built only for its looks: see below.js. */
+  makeLower() { const k = dressLower(new MapKit(), { HUB, from, turns: this.near.map(z => z.turn) }); return { id: 'lower', kit: k, lanterns: [], pears: [], hides: [], distance: (x, y, z) => this.hub.distance(x, y, z), solid: (x, y, z) => this.hub.distance(x, y, z), ground: () => 0, indoor: true, ambient: 0.05, fog: 0.05, mirror: null }; }
   makeHub() {
     const k = makeLobby(this.near, { HUB, HALL, TALL, SPOTS, SHOP, from });
     return { id: 'hub', name: 'Lobby', kit: k, lanterns: k.lanterns, pears: k.pears, hides: [], distance: (x, y, z) => k.distance(x, y, z), solid: (x, y, z) => k.distance(x, y, z), ground: () => 0, indoor: true, ambient: 0.8, fog: 0.012, mirror: null };

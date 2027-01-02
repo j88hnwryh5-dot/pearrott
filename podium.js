@@ -11,7 +11,7 @@ const F = 'ui-rounded, system-ui, sans-serif', rad = d => (d * Math.PI) / 180, f
 const TEXT = {
   free: { name: 'REGULAR', about: 'A DIFFERENT MONSTER IN EVERY MAP' }, hunt: { name: 'BE THE MONSTER', about: 'ONE HUNTS, EVERYBODY ELSE HIDES' },
   imposter: { name: 'IMPOSTER', about: 'ONE OF YOU IS A SHAPESHIFTER' }, sandbox: { name: 'SANDBOX', about: 'BUILD, FLY AND MESS ABOUT' },
-  infect: { name: 'INFECTION', about: 'CAUGHT BIRDS BECOME MONSTERS' }, hot: { name: 'HOT PEAR', about: 'PASS IT ON BEFORE IT BLOWS' }, rush: { name: 'PEAR RUSH', about: 'GRAB GOLD PEARS. SOMETHING HUNTS YOU' },
+  infect: { name: 'INFECTION', about: 'CAUGHT BIRDS BECOME MONSTERS' }, hot: { name: 'HOT PEAR', about: 'PASS IT ON BEFORE IT BLOWS' }, dark: { name: 'LIGHTS OUT', about: 'PITCH DARK. ONLY YOUR FLASHLIGHT' }, freeze: { name: 'FREEZE TAG', about: 'THAW YOUR FROZEN FRIENDS' }, rush: { name: 'PEAR RUSH', about: 'GRAB GOLD PEARS. SOMETHING HUNTS YOU' },
 };
 
 /** A plain shape spun round an upright line. */

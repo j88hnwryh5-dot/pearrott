@@ -9,15 +9,19 @@ export const SPECIAL = {
   slam: { reach: [0, 4], wind: 0.95, lock: 0.3, after: 0.85, rest: 5, event: 'slam' },
   needle: { reach: [0, 2.5], wind: 0.8, lock: 0.15, after: 0.8, rest: 9, event: 'jab' },
   hook: { reach: [2, 8], wind: 0.95, lock: 0.3, after: 1.4, rest: 7, event: 'hook' },
+  web: { reach: [1.9, 10], wind: 0.82, lock: 0.22, after: 0.6, rest: 7, event: 'web' },
+  saw: { first: 1, reach: [0, 3.4], wind: 0.82, lock: 0.12, after: 1.15, rest: 4, event: 'saw' },
+  flame: { reach: [0, 6], wind: 0.95, lock: 0.3, after: 1.5, rest: 5.5, event: 'flame' },
+  bees: { reach: [1.5, 13], wind: 1.1, lock: 0.1, after: 0.9, rest: 11, event: 'bees' },
   scythe: { reach: [0, 2.9], wind: 0.8, lock: 0.2, after: 0.9, rest: 5, event: 'reap' },
 };
 /** Everything a tool can do to somebody. These are also the only ones another player's headset may announce. */
-export const EFFECTS = ['shot', 'flip', 'plunge', 'slam', 'jab', 'hook', 'reap'];
-export const SHOT = { far: 20, wide: 0.34 }, SLAM = { far: 4.4 }, JAB = { far: 2.9, sleep: 6 }, REAP = { far: 3.1, wide: 0.35 }, PULL = { time: 1.5, speed: 5.2, flaps: 0.42 };
+export const EFFECTS = ['shot', 'flip', 'plunge', 'slam', 'jab', 'hook', 'reap', 'web', 'saw', 'flame', 'bees'];
+export const SHOT = { far: 20, wide: 0.34 }, SLAM = { far: 4.4 }, JAB = { far: 2.9, sleep: 6 }, REAP = { far: 3.1, wide: 0.35 }, WEB = { far: 11, wide: 0.62, time: 4, shakes: 7 }, SAW = { far: 3 }, FLAME = { far: 6.2, wide: 0.7, time: 1.15, burns: 9 }, BEES = { time: 9, speed: 2.9, sting: 0.45 }, PULL = { time: 1.5, speed: 5.2, flaps: 0.42 };
 
 /** Every frame while it is awake. Returns true while it stands still to use its tool. h = the Hunter. */
 export function wield(h, dt, player, dist, events) {
-  const k = SPECIAL[h.s.special]; if (!k) return false; h.recharge = Math.max((h.recharge ?? 2.5) - dt, 0); const p = player.head;
+  const k = SPECIAL[h.s.special]; if (!k) return false; h.recharge = Math.max((h.recharge ?? k.first ?? 2.5) - dt, 0); const p = player.head;
   if (h.cast < 0) { h.charge = -1; if (h.state !== 'hunt' || !h.sees || player.hidden || h.recharge > 0 || h.attack >= 0 || h.stretch > 0.6 || h.climbing || dist < k.reach[0] || dist > k.reach[1]) return false; h.cast = 0; h.mark = [...p]; events.push({ type: 'wind', kind: h.s.special, at: [...h.head], who: player.id }); }
   const was = h.cast; h.cast += dt; if (h.cast < k.wind - k.lock && h.sees) h.mark = [...p]; h.charge = h.cast < k.wind ? h.cast / k.wind : Math.min(1 + (h.cast - k.wind) / k.after, 2);
   if (was < k.wind && h.cast >= k.wind) events.push({ type: k.event, at: muzzle(h), to: [...h.mark], who: player.id });

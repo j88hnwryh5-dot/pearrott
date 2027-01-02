@@ -26,7 +26,7 @@ export const MODS = [
   { id: 'callMonster', page: 1, name: 'CALL THE MONSTER', monsters: true },
   { id: 'callMimic', page: 1, name: 'CALL THE MIMIC', monsters: true },
   { id: 'banish', page: 1, name: 'SEND BOTH AWAY', monsters: true },
-  ...['hub:LOBBY', 'orchard:ORCHARD', 'circus:CIRCUS', 'pizzeria:PIZZERIA', 'mansion:MANSION', 'forest:FOREST', 'carnival:CARNIVAL', 'caves:CAVES', 'hospital:HOSPITAL', 'harbour:HARBOUR', 'museum:MUSEUM', 'peak:PEAK'].map(s => ({ id: 'go-' + s.split(':')[0], page: 2, name: s.split(':')[1], place: s.split(':')[0] })),
+  ...['hub:LOBBY', 'low:LOWER LOBBY', 'orchard:ORCHARD', 'circus:CIRCUS', 'pizzeria:PIZZERIA', 'mansion:MANSION', 'forest:FOREST', 'carnival:CARNIVAL', 'caves:CAVES', 'hospital:HOSPITAL', 'harbour:HARBOUR', 'museum:MUSEUM', 'peak:PEAK', 'subway:SUBWAY', 'swamp:SWAMP'].map(s => ({ id: 'go-' + s.split(':')[0], page: 2, name: s.split(':')[1], place: s.split(':')[0] })),
   { id: 'bright', page: 3, name: 'LIGHTS ON', values: [false, true] },
   { id: 'coins', page: 3, name: 'GET 1000 COINS' },
   { id: 'wardrobe', page: 3, name: 'UNLOCK ALL COSMETICS' },

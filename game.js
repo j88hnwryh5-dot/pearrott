@@ -34,7 +34,7 @@ export class Game {
     if (this.phase === 'caught') { if ((this.pause -= dt) <= 0) { this.phase = 'play'; this.calm = s.wakeAfterCatch; events.push({ type: 'resume' }); } return events; }
     // Holding still makes you much harder to spot.
     const moved = this.last ? Math.hypot(...p.map((v, i) => v - this.last[i])) / dt : 0; this.last = [...p]; this.stillness = moved > 0.35 || this.noise > 0.15 ? Math.max(this.stillness - dt * 3, 0) : Math.min(this.stillness + dt / 1.5, 1);
-    this.haunt(dt, p, events); const mine = { id: me.id, head: p, look: me.look, noise: this.noise, hands: me.hands, stillness: this.stillness, hidden: !!me.hidden }, all = [this.unseen ? NOBODY : mine, ...others.map(o => ({ ...o, noise: o.loud || 0, stillness: o.still || 0 }))]; if (me.pears) this.pears(me.pears, p, events);
+    this.haunt(dt, p, events); const mine = { id: me.id, head: p, look: me.look, noise: this.noise, hands: me.hands, stillness: this.stillness, lit: me.lit, hidden: !!me.hidden }, all = [this.unseen ? NOBODY : mine, ...others.map(o => ({ ...o, noise: o.loud || 0, stillness: o.still || 0 }))]; if (me.pears) this.pears(me.pears, p, events);
     if (this.mimic) for (const e of this.mimic.update(dt, all, s.enabled ? h : null)) { if (e.type === 'catch') { if (this.mimic.target.id === mine.id && !this.safe) return this.catch('mimic', events); continue; } events.push(e); }
     if (!s.enabled) return events;
 

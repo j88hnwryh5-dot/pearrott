@@ -1,5 +1,6 @@
 // What a gun, a spatula, a plunger and a hammer do to you, and what everybody sees and hears. Each headset decides for
 // itself whether IT was hit, so a slow connection never shoots you round a corner.
+import { WildHazards } from './hazards-wild.js';
 import { Wounds, missBy, SHOT, SLAM, PULL, JAB, REAP } from './specials.js';
 
 const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), WARN = { gun: 'IT IS AIMING AT YOU\nMOVE!', plunge: 'IT IS AIMING AT YOU\nMOVE!', slam: 'IT RAISES THE HAMMER\nGET OFF THE GROUND!', hook: 'HE SWINGS THE HOOK\nMOVE!', scythe: 'THE SCYTHE IS UP\nBACK AWAY!', needle: 'THE NEEDLE!\nBACK AWAY!' };
@@ -9,7 +10,7 @@ export class Hazards {
     this.g = g; this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.wounds = new Wounds(); this.grace = 0; this.dazed = 0; this.sleep = 0; this.pull = null; this.told = {}; const glow = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
     const stick = (r, mat) => { const pos = [], idx = []; for (let i = 0; i < 6; i++) { const a = i * 1.0472; pos.push(Math.cos(a) * r, Math.sin(a) * r, 0, Math.cos(a) * r, Math.sin(a) * r, 1); const b = ((i + 1) % 6) * 2; idx.push(i * 2, b, i * 2 + 1, i * 2 + 1, b, b + 1); } const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); q.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1)); const m = new THREE.Mesh(q, mat); m.frustumCulled = false; m.visible = false; g.scene.add(m); return m; };
     this.beam = stick(0.006, glow(0xff2a14, 0.7)); this.tracer = stick(0.014, glow(0xffc46a, 1)); this.rope = stick(0.012, new THREE.MeshBasicMaterial({ color: 0x3a2415 })); this.flash = this.ball(0.16, glow(0xffb050, 1)); this.cup = this.ball(0.11, new THREE.MeshBasicMaterial({ color: 0x6b140e }));
-    const N = 48, at = [], turn = []; for (let i = 0; i <= N; i++) { const a = (i / N) * 6.28319; for (const r of [0.8, 1]) at.push(Math.cos(a) * r, 0, Math.sin(a) * r); if (i < N) turn.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3); } const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(new Float32Array(at), 3)); q.setIndex(new THREE.BufferAttribute(new Uint16Array(turn), 1)); this.wave = new THREE.Mesh(q, new THREE.MeshBasicMaterial({ color: 0xd9b98a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); this.wave.frustumCulled = false; this.wave.visible = false; g.scene.add(this.wave); this.waveT = this.tracerT = 0;
+    const N = 48, at = [], turn = []; for (let i = 0; i <= N; i++) { const a = (i / N) * 6.28319; for (const r of [0.8, 1]) at.push(Math.cos(a) * r, 0, Math.sin(a) * r); if (i < N) turn.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3); } const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(new Float32Array(at), 3)); q.setIndex(new THREE.BufferAttribute(new Uint16Array(turn), 1)); this.wave = new THREE.Mesh(q, new THREE.MeshBasicMaterial({ color: 0xd9b98a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); this.wave.frustumCulled = false; this.wave.visible = false; g.scene.add(this.wave); this.waveT = this.tracerT = 0; this.wild = new WildHazards(this);
   }
   ball(r, mat) { const pos = [0, r, 0], idx = [], N = 8; for (let j = 1; j < 4; j++) for (let i = 0; i < N; i++) { const v = j / 4 * 3.14159, a = i / N * 6.28319; pos.push(Math.sin(v) * Math.cos(a) * r, Math.cos(v) * r, Math.sin(v) * Math.sin(a) * r); } pos.push(0, -r, 0); const at = (j, i) => 1 + (j - 1) * N + (i % N); for (let i = 0; i < N; i++) { idx.push(0, at(1, i + 1), at(1, i)); for (let j = 1; j < 3; j++) idx.push(at(j, i), at(j, i + 1), at(j + 1, i), at(j + 1, i), at(j, i + 1), at(j + 1, i + 1)); idx.push(at(3, i), at(3, i + 1), pos.length / 3 - 1); } const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); q.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1)); const m = new THREE.Mesh(q, mat); m.frustumCulled = false; m.visible = false; this.g.scene.add(m); return m; }
   line(m, a, b) { const d = far(a, b); m.visible = d > 0.05; m.position.set(...a); m.quaternion.setFromEuler(this.e.set(-Math.asin((b[1] - a[1]) / (d || 1)), Math.atan2(b[0] - a[0], b[2] - a[2]), 0)); m.scale.set(1, 1, d); }
@@ -19,6 +20,7 @@ export class Hazards {
 
   /** Something happened. a and b are in the world: where it came from, and where it was pointed. who = who it was meant for. by = the player who did it, or 0. */
   happen(type, { a, b, who = 0, by = 0, kind = '', hurt = true }) {
+    if (this.wild.happen(type, { a, b, who, by, kind, hurt })) return;
     const g = this.g, s = g.sound, me = g.body.head, mine = who === 0 || who === g.modes.me || !g.net.online, near = Math.max(0, 1 - far(a, me) / 14), play = (n, o) => s && s.play(n, o);
     if (type === 'wind') { if (kind === 'gun') play('reload', { at: a, level: 1.6 }); if (kind === 'slam') play('creak', { at: a, level: 1.4, rate: 1.3 }); if (kind === 'plunge') play('spring', { at: a, level: 1.2, rate: 0.8 }); if (kind === 'hook') play('whoosh', { at: a, level: 1.2, rate: 0.6 }); if (kind === 'scythe') play('scratch', { at: a, level: 1.4, rate: 0.7 }); if (kind === 'needle') play('squish', { at: a, level: 1, rate: 1.8 }); if (mine && WARN[kind] && !by && this.open(0)) { g.xr.pulse(0, 0.5, 120); g.xr.pulse(1, 0.5, 120); if ((this.told[kind] = (this.told[kind] || 0) + 1) < 4) g.modes.hud.say(WARN[kind], 1.3, '#ff7a62'); } return; }
     if (type === 'shot') {
@@ -41,8 +43,10 @@ export class Hazards {
   }
   get open2() { return this.g.scare < 0; }
 
+  chase(id) { this.wild.chase(id); }
   /** h = the monster where you are, with its body, or null. */
   update(dt, h, body) {
+    this.wild.update(dt);
     const g = this.g, b = g.body, me = b.head; this.grace = Math.max(this.grace - dt, 0); this.flipped = Math.max((this.flipped || 0) - dt, 0); this.wounds.update(dt); this.dazed = Math.max(this.dazed - dt, 0); this.sleep = Math.max(this.sleep - dt, 0); if (!g.zone) this.pull = null;
     if (this.tracerT > 0) { this.tracerT -= dt; this.tracer.material.opacity = Math.max(this.tracerT / 0.14, 0); this.flash.scale.setScalar(1.5 - this.tracerT * 5); this.flash.material.opacity = Math.max(this.tracerT / 0.14, 0); if (this.tracerT <= 0) this.tracer.visible = this.flash.visible = false; }
     if (this.waveT > 0) { this.waveT -= dt; const t = 1 - this.waveT / 0.5; this.wave.scale.set(0.3 + t * SLAM.far, 1, 0.3 + t * SLAM.far); this.wave.material.opacity = Math.max((1 - t) * 0.5, 0); if (this.waveT <= 0) this.wave.visible = false; }

@@ -11,7 +11,7 @@ const GLOW = 0.5;
 const FIRE = 337, BOOKS = 130, SOFA = 182, NEST = 246;
 
 /** The game podiums. */
-export const PODIUMS = [{ mode: 'free', deg: 139, r: 3.75, ring: 'leaf' }, { mode: 'hunt', deg: 67.6, r: 4.5, ring: 'coral' }, { mode: 'imposter', deg: 287, r: 3.6, ring: 'sky' }, { mode: 'sandbox', deg: 246, r: 3.6, ring: 'butter' }, { mode: 'infect', deg: 28, r: 3.5, ring: 'sage' }, { mode: 'hot', deg: 337, r: 3.4, ring: 'coral' }, { mode: 'rush', deg: 182, r: 3.75, ring: 'butter' }], PODIUM = { top: 0.52, desk: 0.56, low: 0.37 };
+export const PODIUMS = [{ mode: 'free', deg: 139, r: 3.75, ring: 'leaf' }, { mode: 'hunt', deg: 67.6, r: 4.5, ring: 'coral' }, { mode: 'imposter', deg: 287, r: 3.6, ring: 'sky' }, { mode: 'sandbox', deg: 246, r: 3.6, ring: 'butter' }, { mode: 'infect', deg: 28, r: 3.5, ring: 'sage' }, { mode: 'hot', deg: 337, r: 3.4, ring: 'coral' }, { mode: 'rush', deg: 182, r: 3.75, ring: 'butter' }, { mode: 'freeze', deg: 92.6, r: 4.5, ring: 'sky' }, { mode: 'dark', deg: 214, r: 3.4, ring: 'coral' }], PODIUM = { top: 0.52, desk: 0.56, low: 0.37 };
 /** The quest board, above the books. */
 export const QUEST_WALL = { deg: BOOKS, y: 2.12 };
 /** Where the toys are. toys.js makes the parts that move. */
