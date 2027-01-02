@@ -14,6 +14,9 @@ An online VR horror game for Meta Quest 3S. No legs, no mercy.
 ## The lobby
 - **Computer:** rooms, public servers, name, colour, turning, monsters, sound, comfort, games, voice, graphics, players and mods. The blue arrows change page.
 - **Shop:** try cosmetics on the model and buy them with PEAR COINS.
+- **Podiums:** one each for REGULAR, BE THE MONSTER, IMPOSTER and SANDBOX. Touch PLAY on the desk in front. MAP picks where the match is.
+- **Toys:** pear hoop, swinging targets, trampoline, and a plush monster to punch. Pears go back to their trays by themselves.
+- **Quest board:** three quests a day, the same three for everybody, and a bonus for finishing all three. All of them can be done alone.
 - **Coins:** 100 a day, 30 for escaping a chase, 15 for hitting a monster with a pear, 10 for every 30 seconds out in the areas.
 
 ## Your own server
@@ -29,14 +32,29 @@ The free server sleeps after 15 quiet minutes and takes about a minute to wake. 
 With the server running, everything except voices goes through it. Without it, players connect directly to each other using [PeerJS](https://peerjs.com) and its free matchmaking server, which some home and school networks block. The computer's ROOM page says which one you are using. Everybody in a room needs the same one. Up to 8 players share a room. On direct connections, and whenever voice chat is on, players in the same room can technically find out each other's internet address. Saves are kept by the browser on each headset: clearing its data erases them.
 
 ## Game modes
-The room's host starts them on the computer's GAME page.
+The room's host starts them at the podiums in the lobby, or on the computer's GAME page. If somebody else presses PLAY, the host is told.
+
+**Back to regular:** press PLAY on the REGULAR podium, hold Y for about two seconds, press the blue panel where you start in a map (twice), or use the computer. When the host does it the match ends for everybody; anybody else just leaves.
+- **Regular**: explore the maps. Each visit to a map picks a random monster, never the same one twice running in that map. The computer's MONSTERS page can fix it to one kind.
 - **Be the Monster** (2+ players): one player hunts the rest for 5 minutes, after 20 seconds to hide. Birds have two hearts, and wings tire after about 7 seconds in the air.
 - **Imposter** (3+): one secret shapeshifter. X changes shape. Squeeze a body to report it, or press CALL A MEETING where you start (once each). A tie votes nobody out. Birds also win after 8 minutes.
 - **Sandbox** (1+, private or offline): Y opens the menu with a BUILD page. Trigger places a shape, B removes the one you point at. 120 shapes at most; they are not saved.
 
-Monsters (shop, MONSTER tab): The Monster leaps with A, The Blind One sees only noise but kills with one touch, The Reaper has a scythe arm and vanishes for 6 seconds with A. Duck for real to squeeze into low places. With bare hands, hold both fists together instead of pressing A or X.
+Monsters (shop, MONSTER tab): The Monster leaps with A, The Blind One sees only noise but kills with one touch, The Reaper has a scythe arm and vanishes for 6 seconds with A. The Scarecrow is fast but cannot move while a bird looks at it, and The Rotten One hops with A. Duck for real to squeeze into low places. With bare hands, hold both fists together instead of pressing A or X.
 
 If the host leaves, the match ends. The host's headset is the referee, so a cheating host could cheat.
+
+## Monsters in regular play
+| Monster | How to survive |
+|---|---|
+| The Monster | Stare to stop it, but not for long |
+| The Blind One | It cannot see. Be quiet |
+| The Reaper | It turns invisible. Listen for whispers |
+| The Scarecrow | It only moves when nobody is looking |
+| The Rotten One | It hops. Move while it gathers itself |
+| The Mimic | It copies a bird |
+
+**Dens:** six hiding places in every map (wardrobes, lockers, crates, booths, hollow stumps and rocks), closed by a curtain. Get in while it cannot see you and stay quiet. If it saw you go in, or hears you, it drags you out.
 
 ## Voice chat
 Off until you turn it on. NEARBY reaches about 20 metres; WHOLE ROOM reaches everyone. The browser asks for the microphone once. If it cannot ask while you are in VR, leave VR and pull the trigger again. Two people only connect when both have it on, and they connect directly, like a video call. During a match it is always NEARBY, except in meetings. Ghosts are heard only by ghosts. Hiding a player on the PLAYERS page also silences them.
@@ -77,7 +95,10 @@ GORE can be turned off on the computer's COMFORT page. Public servers only ever 
 | `settings.js` | Every number worth changing, including each difficulty |
 | `world.js` | The lobby, the tunnels, and where each area sits |
 | `level.js`, `map-*.js`, `mapkit.js`, `nav.js` | The areas, their building pieces, and where enemies can walk. `map-more.js` holds the far half of each map |
-| `blind.js` | The Blind One's model |
+| `blind.js`, `shapes-new.js` | Models for the Blind One, the Scarecrow, the Rotten One and the podium figures |
+| `kinds.js`, `roam.js` | How each monster behaves, and drawing the ones that are not the original |
+| `map-dens.js` | Hiding places |
+| `podium.js`, `toys.js`, `quests.js` | The lobby's podiums, toys and daily quests |
 | `worker.js` | Builds areas in the background while you play |
 | `net.js`, `players.js`, `puppets.js` | Online rooms, other players, shared monsters |
 | `owner.js`, `grip.js`, `gore.js`, `photos.js` | Owner page, grabbing rules, gore, surface photos |

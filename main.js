@@ -13,7 +13,13 @@ import { Avatar } from './avatar.js';
 import { Sound, fetchSounds } from './sound.js';
 import { makeHorizon, ComfortTunnel } from './extras.js';
 import { Game, tuned, danger } from './game.js';
-import { HunterBody } from './hunterbody.js';
+import { Wardrobe } from './roam.js';
+import { giveParts } from './beasts.js';
+import { KINDS, KIND, cleanWhich, roll } from './kinds.js';
+import { denAt } from './map-dens.js';
+import { Podiums } from './podium.js';
+import { Toys } from './toys.js';
+import { QUEST_WALL } from './lobby.js';
 import { MimicBody } from './mimicbody.js';
 import { Fade } from './fade.js';
 import { XRInput } from './input.js';
@@ -21,7 +27,7 @@ import { Save } from './save.js';
 import { Net } from './net.js';
 import { Server } from './relay.js';
 import { Computer } from './computer.js';
-import { ComputerDesk, Shop, Board } from './board.js';
+import { ComputerDesk, Shop, Board, QuestBoard } from './board.js';
 import { Mods } from './mods.js';
 import { Modes } from './modes.js';
 import { Voice } from './voice.js';
@@ -69,11 +75,12 @@ AFRAME.registerComponent('pearrot-game', {
     // Machines in the lobby
     this.computer = new Computer(this.save, this.net, what => this.changed(what)); this.desk = new ComputerDesk(this.hubGroup, this.computer); this.shop = new Shop(this.hubGroup, this.save, this.lamp, () => this.changed('look')); this.signs();
     this.mods = this.computer.mods = new Mods(this.save, this.net, (id, mod) => this.modAction(id, mod)); this.menu = new ModMenu(scene, this.mods);
-    this.hunterBody = new HunterBody(scene); this.mimicBody = new MimicBody(scene, this.lamp); this.scare = -1; this.zone = null; this.game = null;
+    this.bodies = new Wardrobe(scene); this.hunterBody = this.bodies.get('hunter'); this.was = {}; /* what lived in each area last time */ this.mimicBody = new MimicBody(scene, this.lamp); this.scare = -1; this.zone = null; this.game = null;
     this.xr = new XRInput(SETTINGS); this.rig = $('rig').object3D; this.camera = $('camera').object3D; this.tunnel = new ComfortTunnel(this.camera, SETTINGS.comfort); this.fade = new Fade(this.camera); this.mode = 'menu'; this.pose = { head: [0, 0.6, 0], headQuat: new THREE.Quaternion(), velocity: [0, 0, 0], hands: [0, 1].map(() => ({ pos: [0, 0, 0], quat: new THREE.Quaternion(), grip: 0, visible: false })) };
     this.q = new THREE.Quaternion(); this.axis = new THREE.Vector3(); this.q2 = new THREE.Quaternion(); this.changed('turn'); this.changed('comfort'); this.setQuality(); this.tips = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.009, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd070, fog: false })); m.visible = false; scene.add(m); return m; });
     this.el.addEventListener('exit-vr', () => { this.mode = 'menu'; this.save.write(); this.net.leave(); this.voice.set(0); if (this.sound) this.sound.context.suspend(); this.wait(); }); addEventListener('pagehide', () => { this.save.write(); this.net.leave(); });
     this.voice = this.computer.voice = new Voice(this.net); this.modes = this.computer.modes = new Modes(this); this.mods.owner = new Owner(this);
+    this.podiums = new Podiums(this, this.hubGroup); this.toys = new Toys(this, this.hubGroup); this.questBoard = new QuestBoard(this.hubGroup, this.save, QUEST_WALL); if (this.figures) this.give(this.figures);
     await lobby; this.ready = true; for (const e of ['click', 'keydown']) addEventListener(e, () => this.go());
     const now = navigator.userActivation && navigator.userActivation.isActive, app = 'getDigitalGoodsService' in window; this.wait(); if (now || app) this.go(); // pressed while loading, or opened as an installed app: straight in
   },
@@ -96,10 +103,12 @@ AFRAME.registerComponent('pearrot-game', {
 
   /** Builds the lobby, then every area, in the background while you play. Resolves when the lobby is ready. */
   grow() {
-    const world = this.world, order = ['hub', 'mansion', 'orchard', 'pizzeria', 'circus', 'carnival', 'caves', 'forest']; let next = 0;
+    const world = this.world, order = ['hub', 'body-figures', 'body-scare', 'mansion', 'body-rotten', 'body-reaper', 'body-blind', 'orchard', 'pizzeria', 'circus', 'carnival', 'caves', 'forest']; let next = 0;
     return new Promise((done, bad) => { const start = () => { const k = new Worker('./worker.js', { type: 'module' }), go = () => { if (next < order.length) k.postMessage({ id: order[next++], cell: SETTINGS.graphics.worldCell, version: window.PEARROT_VERSION }); else k.postMessage({ done: true }); };
-      k.onerror = e => { const err = new Error(e.message || 'The world could not be built'); this.ready ? console.error(err) : bad(err); }; k.onmessage = ({ data: d }) => { if (d.error) { const e = new Error(d.error); this.ready ? console.error(e) : bad(e); return go(); } if (d.progress !== undefined) { if (d.id === 'hub') $('bar').style.width = Math.round(d.progress * 100) + '%'; return; } this.place(d); if (d.id === 'hub') { done(); start(); } go(); }; go(); }; start(); }); // a second worker joins in once the lobby is done
+      k.onerror = e => { const err = new Error(e.message || 'The world could not be built'); this.ready ? console.error(err) : bad(err); }; k.onmessage = ({ data: d }) => { if (d.error) { const e = new Error(d.error); this.ready ? console.error(e) : bad(e); return go(); } if (d.progress !== undefined) { if (d.id === 'hub') $('bar').style.width = Math.round(d.progress * 100) + '%'; return; } if (d.meshes) this.give(d); else this.place(d); if (d.id === 'hub') { done(); start(); } go(); }; go(); }; start(); }); // a second worker joins in once the lobby is done
   },
+  /** A monster's body or the carved figures have been built. */
+  give(d) { const kind = d.id.slice(5); if (kind !== 'figures') return giveParts(kind, d.meshes); if (!this.toys) { this.figures = d; return; } this.podiums.figures(d.meshes); this.toys.plush(d.meshes.plush); },
   /** An area has been built: put it in the world and open its tunnel. */
   place({ id, made, nav }) {
     const z = this.world.zones.find(q => q.id === id), group = z ? this.groups[z.index] : this.hubGroup, fixed = (mesh, material) => { const m = new THREE.Mesh(toGeometry(mesh), material); m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m); return m; };
@@ -121,7 +130,7 @@ AFRAME.registerComponent('pearrot-game', {
     const o = this.save.data.settings; if (what === 'look') { this.avatar.dress(this.save.look); this.net.send({ t: 'look', look: this.save.look }); } if (what === 'turn') this.xr.turning = { kind: o.turn, amount: o.turnAmount }; if (what === 'sound' && this.sound) this.sound.master.gain.value = (o.volume / 9) * SETTINGS.sound.volume * 1.15; if (what === 'comfort') this.tunnel.calm = o.narrow ? SETTINGS.comfort.calmView : 0; if (what === 'graphics') this.setQuality(); if (what === 'rules') { this.net.send({ t: 'rules', rules: { level: o.level, which: o.which } }); this.zone = undefined; }
   },
   /** Difficulty and monsters: the host's choice when you are online. */
-  theRules() { const o = this.save.data.settings, r = this.net.online && !this.net.host && this.net.roomRules; return r && SETTINGS.difficulty[r.level] && ['both', 'monster', 'mimic', 'none'].includes(r.which) ? r : { level: o.level, which: o.which }; },
+  theRules() { const o = this.save.data.settings, r = this.net.online && !this.net.host && this.net.roomRules; return r && SETTINGS.difficulty[r.level] && typeof r.which === 'string' ? { level: r.level, which: cleanWhich(r.which) } : { level: o.level, which: o.which }; },
 
   /** Browsers only allow sound to begin from a real button press. */
   startSound() {
@@ -182,7 +191,7 @@ AFRAME.registerComponent('pearrot-game', {
     const fresh = this.save.fresh.splice(0); if (fresh.length && this.modes) this.toast = { n: (this.toast && this.toast.t > 0 ? this.toast.n : 0) + fresh.reduce((a, q) => a + q.n, 0), why: fresh[fresh.length - 1].why, t: 2.6 }; if (this.toast && this.toast.t > 0) { this.toast.t -= dt; }
     const held = pose.hands.map(h => { this.axis.set(0, -0.055, -0.045).applyQuaternion(h.quat); return { pos: h.pos, grab: [h.pos[0] + this.axis.x, h.pos[1] + this.axis.y, h.pos[2] + this.axis.z], grip: h.grip, active: h.visible }; }), bumps = this.pears.step(dt, held);
     b.hands.forEach((h, i) => { if (h.impact > 0.5) this.xr.pulse(i, 0.15 + h.impact * 0.14, 35); else if (bumps[i]) this.xr.pulse(i, 0.25, 20); else if (beat > 0.2) this.xr.pulse(i, Math.min(beat * 0.16, 0.5), 18); });
-    const airborne = b.airTime > 0.08, motion = { velocity: b.velocity, glide: b.flight.glide, flap: beat, airborne }, s = this.sound; if (s) { b.hands.forEach((h, i) => { if (h.impact > 0.5) s.touch(i ? 1 : -1, h.impact); if (bumps[i]) s.grab(i ? 1 : -1); }); s.update(dt, motion); }
+    if (b.flight.glide > 0.4) { this.glided = (this.glided || 0) + Math.hypot(b.velocity[0], b.velocity[2]) * dt; if (this.glided > 2) { this.quest('glide', this.glided); this.glided = 0; } } const airborne = b.airTime > 0.08, motion = { velocity: b.velocity, glide: b.flight.glide, flap: beat, airborne }, s = this.sound; if (s) { b.hands.forEach((h, i) => { if (h.impact > 0.5) s.touch(i ? 1 : -1, h.impact); if (bumps[i]) s.grab(i ? 1 : -1); }); s.update(dt, motion); }
     this.pears.list.forEach((p, i) => { const m = this.pearMeshes[i], spin = Math.hypot(...p.spin); m.visible = this.pearZone[i] < 0 ? this.hubGroup.visible || p.heldBy >= 0 : gap(p.pos, b.head) < 26 && world.zones[this.pearZone[i]].open; if (!m.visible) return; m.position.set(...p.pos); if (p.heldBy >= 0) m.quaternion.slerp(pose.hands[p.heldBy].quat, 0.3); else if (spin > 0.05) m.quaternion.premultiply(this.q.setFromAxisAngle(this.axis.set(p.spin[0] / spin, p.spin[1] / spin, p.spin[2] / spin), Math.min(spin * dt, 0.5))); });
     const loud = Math.max(Math.max(...b.hands.map(h => h.impact)) > 1 ? Math.max(...b.hands.map(h => h.impact)) / 5 : 0, beat * 0.45); this.lamp.update(b.head, dt); this.avatar.update(dt, pose); this.sky.update(this.time, b.head);
     const heard = Math.max(loud, Math.min(this.voice.level * 5, 0.9)); this.modes.update(dt); this.machines(dt); this.online(dt, heard); this.runGame(dt, pose, heard); // your voice makes noise too: monsters can hear it
@@ -191,9 +200,9 @@ AFRAME.registerComponent('pearrot-game', {
 
   /** The computer and the shop: pressed with the tips of your wings. */
   machines(dt) {
-    const h = this.body.head, close = d => { const [x, z] = from(SPOTS[d], HUB - 0.6); return Math.hypot(h[0] - x, h[2] - z); }, c = close('computer'), p = close('shop'), any = Math.min(c, p) < 2.3 || this.mods.open || this.modes.wantTips, tips = this.pose.hands.map((q, i) => { const m = this.tips[i]; m.visible = any && q.visible; if (!m.visible) return null; this.axis.set(0, 0, -0.1).applyQuaternion(q.quat); m.position.set(q.pos[0] + this.axis.x, q.pos[1] + this.axis.y, q.pos[2] + this.axis.z); return [m.position.x, m.position.y, m.position.z]; }), click = hand => { this.xr.pulse(hand, 0.5, 25); if (this.sound) this.sound.play('soft', { level: 0.5, rate: 2.2, pan: hand ? 0.4 : -0.4 }); };
-    this.computer.rules = this.theRules(); if (Math.hypot(h[0], h[2]) < HUB + 6) { this.desk.update(dt, c < 2.3 ? tips : [null, null], click); this.shop.update(dt, p < 2.3 ? tips : [null, null], click, true); }
-    this.menu.update(dt, h, this.pose.hands[0], tips[1], this.body.arms, click); if (this.mods.open) this.tips[0].visible = any && Math.min(c, p) < 2.3 && this.pose.hands[0].visible;
+    const h = this.body.head, close = d => { const [x, z] = from(SPOTS[d], HUB - 0.6); return Math.hypot(h[0] - x, h[2] - z); }, c = close('computer'), p = close('shop'), any = Math.min(c, p) < 2.3 || (Math.hypot(h[0], h[2]) < HUB && this.podiums.near(h)) || this.mods.open || this.modes.wantTips, tips = this.pose.hands.map((q, i) => { const m = this.tips[i]; m.visible = any && q.visible; if (!m.visible) return null; this.axis.set(0, 0, -0.1).applyQuaternion(q.quat); m.position.set(q.pos[0] + this.axis.x, q.pos[1] + this.axis.y, q.pos[2] + this.axis.z); return [m.position.x, m.position.y, m.position.z]; }), click = hand => { this.xr.pulse(hand, 0.5, 25); if (this.sound) this.sound.play('soft', { level: 0.5, rate: 2.2, pan: hand ? 0.4 : -0.4 }); };
+    this.computer.rules = this.theRules(); if (Math.hypot(h[0], h[2]) < HUB + 6) { this.desk.update(dt, c < 2.3 ? tips : [null, null], click); this.shop.update(dt, p < 2.3 ? tips : [null, null], click, true); this.podiums.update(dt, h, tips, click); this.questBoard.update(dt); } this.toys.update(dt);
+    this.menu.update(dt, h, this.pose.hands[0], tips[1], this.body.arms, click); if (this.mods.open) this.tips[0].visible = any && (Math.min(c, p) < 2.3 || this.podiums.near(h)) && this.pose.hands[0].visible;
   },
 
   /** Sends where you are, and draws everyone else where they are. */
@@ -219,26 +228,42 @@ AFRAME.registerComponent('pearrot-game', {
 
   /** Runs the monsters in the area you are in, or follows along if another player's headset is running them. */
   runGame(dt, pose, loud) {
-    const net = this.net, world = this.world, head = this.body.head, s = this.sound, zone = this.scare >= 0 ? this.zone : world.zoneAt(head); if (zone !== this.zone) { if (this.chasedBy && this.zone && !zone && this.scare < 0) this.reward('escape'); this.zone = zone; this.game = null; this.chasedBy = false; if (zone && !this.modes.playing && this.scare < 0 && this.named !== zone) { this.named = zone; this.modes.hud.say(`${zone.name.toUpperCase()}\n${PLACE[zone.id]}`, 3.6, '#f3c77c'); } if (!zone) this.named = null; }
+    const net = this.net, world = this.world, head = this.body.head, s = this.sound, zone = this.scare >= 0 ? this.zone : world.zoneAt(head); if (zone !== this.zone) { if (this.chasedBy && this.zone && !zone && this.scare < 0) this.reward('escape'); this.zone = zone; this.game = null; this.chasedBy = false; this.introduced = false; this.denTime = 0; if (zone && !this.modes.playing) this.quest('visit', 1, zone.id); if (zone && !this.modes.playing && this.scare < 0 && this.named !== zone) { this.named = zone; this.modes.hud.say(`${zone.name.toUpperCase()}\n${PLACE[zone.id]}`, 3.6, '#f3c77c'); } if (!zone) this.named = null; }
     let h = null, m = null; this.chased = false; const run = zone && zone.open && (!net.online || this.ownerOf(zone.index) === net.me), v = this.axis.set(0, 0, -1).applyQuaternion(pose.headQuat), look = [v.x, v.y, v.z]; if (zone && !this.scareOn()) {
       const local = p => world.toLocal(zone, p), hands = pose.hands.map(q => (q.visible ? local(q.pos) : null)), moving = this.pears.list.filter((p, i) => this.pearZone[i] === zone.index && p.heldBy < 0 && !p.carried && p.still < 0.3), copies = moving.map(p => ({ heldBy: -1, pos: local(p.pos), vel: world.turnLocal(zone, p.vel), from: p })), impacts = this.pears.impacts.filter(i => world.zoneAt(i.pos) === zone).map(i => ({ pos: local(i.pos), speed: i.speed }));
+      const den = this.modes.beastly(this.modes.me) ? -1 : denAt(zone.map, local(head)); this.den = den;
       if (run) {
-        if (!this.game) { const r = this.modes.rules(this.theRules()), t = tuned(SETTINGS, r.level, r.which); this.called = false; this.game = new Game(zone.map.solid, t.hunter, t.mimic, zone.map); if (this.game.mimic) this.game.mimic.borrow = () => this.borrow(zone.index); } const others = []; for (const [id, o] of this.others) if (o.zone === zone.index && o.seen && !this.modes.beastly(id) && !this.modes.isGhost(id)) others.push({ id, head: local(o.pose.head), look: world.turnLocal(zone, o.look), loud: o.loud, hands: o.pose.hands.map(q => local(q.pos)) });
-        if (this.modes.sandbox && !this.called) { this.game.calm = Math.max(this.game.calm, 99); if (this.game.mimic && !this.game.mimic.here) this.game.mimic.back = 99; } const kin = this.modes.beastly(this.modes.me) || this.modes.isGhost(this.modes.me) || this.modes.falling > 0; /* they leave their own kind alone */ this.game.safe = this.mods.get('safe') || kin; this.game.unseen = this.mods.get('unseen') || kin; this.game.frozen = this.mods.get('freeze'); const was = copies.map(c => c.vel), events = this.game.update(dt, { id: net.me, head: local(head), look: world.turnLocal(zone, look), loud, hands, pears: { list: copies, impacts } }, others); copies.forEach((c, i) => { if (c.vel !== was[i]) c.from.vel = world.turnWorld(zone, c.vel); }); h = this.game.hunter; m = this.game.mimic; for (const e of events) { this.react(e, zone, true); if (e.type !== 'caught' && e.type !== 'resume' && e.type !== 'omen') this.sendEvents.push(e); }
+        if (!this.game) { const t = this.cast(zone); this.called = false; this.game = new Game(zone.map.solid, t.hunter, t.mimic, zone.map); if (this.game.mimic) this.game.mimic.borrow = () => this.borrow(zone.index); } const others = []; for (const [id, o] of this.others) if (o.zone === zone.index && o.seen && !this.modes.beastly(id) && !this.modes.isGhost(id)) others.push({ id, hidden: denAt(zone.map, local(o.pose.head)) >= 0, head: local(o.pose.head), look: world.turnLocal(zone, o.look), loud: o.loud, hands: o.pose.hands.map(q => local(q.pos)) });
+        if (this.modes.sandbox && !this.called) { this.game.calm = Math.max(this.game.calm, 99); if (this.game.mimic && !this.game.mimic.here) this.game.mimic.back = 99; } const kin = this.modes.beastly(this.modes.me) || this.modes.isGhost(this.modes.me) || this.modes.falling > 0; /* they leave their own kind alone */ this.game.safe = this.mods.get('safe') || kin; this.game.unseen = this.mods.get('unseen') || kin; this.game.frozen = this.mods.get('freeze'); const was = copies.map(c => c.vel), events = this.game.update(dt, { id: net.me, hidden: den >= 0, head: local(head), look: world.turnLocal(zone, look), loud, hands, pears: { list: copies, impacts } }, others); copies.forEach((c, i) => { if (c.vel !== was[i]) c.from.vel = world.turnWorld(zone, c.vel); }); h = this.game.hunter; m = this.game.mimic; for (const e of events) { this.react(e, zone, true); if (e.type !== 'caught' && e.type !== 'resume' && e.type !== 'omen') this.sendEvents.push(e); }
         if (net.online && (this.monClock += dt) > 0.085) { this.monClock = 0; if (others.length || (this.others.size && !net.room.open)) net.send({ t: 'mon', z: zone.index, h: packHunter(h), m: m ? packMimic(m) : null, k: m ? m.guise : null, ev: this.sendEvents.map(e => ({ type: e.type, kind: e.kind, at: e.at && e.at.map(n => Math.round(n * 100) / 100), who: e.who, speed: e.speed })) }); this.sendEvents = []; }
       } else if (zone.open) {
         this.game = null; const p = this.puppets[zone.index], me = local(head); h = p.hunter.update(dt); m = p.mimic.update(dt); for (const c of copies) if (c.from.mine > 0 && Math.hypot(...c.vel) > 2.5) { const act = h.hittable && h.gap(c.pos, 0.12, true) < 0 ? 'hitH' : m.here && m.gapTo3(c.pos) < 0.07 ? 'hitM' : ''; if (act) { net.send({ t: 'act', a: act, z: zone.index, v: c.vel }); c.from.vel = c.from.vel.map(q => q * -0.25); this.reward('hit'); } }
-        if (this.mods.get('safe') || this.modes.beastly(this.modes.me) || this.modes.isGhost(this.modes.me) || this.modes.falling > 0) { /* nothing can catch you */ } else if (h.state === 'hunt' && h.touches(me) && h.clear(h.head, me)) this.react({ type: 'caught', by: 'hunter' }, zone, false); else if (m.state === 'attack' && m.reveal >= 1 && m.gap(me) < 0 && m.clear(m.head, me)) this.react({ type: 'caught', by: 'mimic' }, zone, false);
+        if (this.mods.get('safe') || this.modes.beastly(this.modes.me) || this.modes.isGhost(this.modes.me) || this.modes.falling > 0) { /* nothing can catch you */ } else if (h.state === 'hunt' && (den < 0 || h.knows) && (den < 0 ? h.touches(me) && h.clear(h.head, me) : gap(h.pos, me) < 1.7 && (this.drag = (this.drag || 0) + dt) > 0.7)) this.react({ type: 'caught', by: 'hunter' }, zone, false); else if (m.state === 'attack' && m.reveal >= 1 && m.gap(me) < 0 && m.clear(m.head, me)) this.react({ type: 'caught', by: 'mimic' }, zone, false);
       }
       this.chased = !!(h && h.state === 'hunt' && (!net.online || gap(h.pos, local(head)) < 12)) || !!(m && m.state === 'attack'); this.stay = (this.stay || 0) + dt; if (this.stay > 30) { this.stay = 0; this.reward('time'); } // braving it pays, slowly
-    }
-    for (const b of [this.hunterBody, this.mimicBody]) if (zone) { b.group.position.set(zone.at[0], 0, zone.at[1]); b.group.rotation.set(0, zone.yaw, 0); }
-    if (this.scare >= 0) this.playScare(dt, pose, zone); else { const me = zone ? world.toLocal(zone, head) : null; if (h) this.hunterBody.update(dt, h, me); else this.hunterBody.group.visible = false; if (m && m.here) { this.mimicBody.update(dt, m, me); if (s) s.footfalls({ here: true, vel: m.vel, reveal: m.reveal, hands: m.hands.map(q => ({ touching: q.touching, pos: world.toWorld(zone, q.pos) })) }); } else this.mimicBody.group.visible = false; }
-    this.menu.mark(this.mods.get('markers') && zone && this.scare < 0 ? [h && h.state !== 'buried' ? world.toWorld(zone, h.head) : null, m && m.here ? world.toWorld(zone, m.head) : null] : [null, null], head);
+      this.hideAway(dt, h, m, local(head)); if (!this.modes.playing) this.quest('outside', dt, zone.id);
+    } else this.den = -1;
+    const kind = (h && h.kind) || 'hunter', body = this.scare >= 0 ? this.scarer : this.bodies.only(h ? kind : ''); this.hunterBody = this.bodies.get(kind); for (const b of [body, this.mimicBody]) if (zone && b) { b.group.position.set(zone.at[0], 0, zone.at[1]); b.group.rotation.set(0, zone.yaw, 0); }
+    if (this.scare >= 0) this.playScare(dt, pose, zone); else { const me = zone ? world.toLocal(zone, head) : null; if (h) this.hunterBody.update(dt, h, me); if (m && m.here) { this.mimicBody.update(dt, m, me); if (s) s.footfalls({ here: true, vel: m.vel, reveal: m.reveal, hands: m.hands.map(q => ({ touching: q.touching, pos: world.toWorld(zone, q.pos) })) }); } else this.mimicBody.group.visible = false; }
+    this.menu.mark(this.mods.get('markers') && zone && this.scare < 0 ? [h && h.state !== 'buried' && h.pos[1] > -3 ? world.toWorld(zone, h.head) : null, m && m.here ? world.toWorld(zone, m.head) : null] : [null, null], head);
     const risk = this.mods.get('bright') ? 0 : zone && h && this.scare < 0 ? danger(world.toLocal(zone, head), h, m) : 0, dim = (1 - risk * (0.72 + 0.1 * Math.sin(this.time * 4.5))) * ((this.modes.haunt && this.modes.haunt.light) ?? 1) * (1 - 0.93 * (this.game && !this.mods.get('bright') ? this.game.dark : 0)); worldTime.value = this.time; setGlow(lanternLight.value, this.glowing && !this.modes.blindNow); lanternLight.value += (dim - lanternLight.value) * (1 - Math.exp(-5 * dt)); // dims slowly: never a fast flash
     if (s) { const up = this.camUp || (this.camUp = new THREE.Vector3()); s.listen(head, this.axis.set(0, 0, -1).applyQuaternion(pose.headQuat), up.set(0, 1, 0).applyQuaternion(pose.headQuat)); s.dread(dt, risk, h && h.state !== 'buried' && zone ? world.toWorld(zone, h.head) : null, h ? h.frozen : false, world.air(head).warm || 0); }
     this.fade.update(dt);
   },
+  /** Chooses who lives in an area this time, and mixes their numbers. Returns { hunter, mimic } for a new Game. */
+  cast(zone) {
+    const r = this.modes.rules(this.theRules()), old = this.puppets[zone.index].hunter, fresh = old.age < 2 && old.body.s && old.body.s.kind; let kind = cleanWhich(r.which), which = kind;
+    if (kind === 'random') { kind = fresh || roll(Math.random, this.bodies.ready(KINDS), this.was[zone.id]); which = kind === 'mimic' ? 'mimic' : r.guest || Math.random() < 0.2 ? 'both' : 'monster'; } else if (kind !== 'mimic' && kind !== 'none') which = 'monster'; this.was[zone.id] = kind; // one time in five the Mimic has slipped in as well
+    return tuned(SETTINGS, r.level, which, KINDS.includes(kind) ? kind : 'hunter');
+  },
+  /** Something a daily quest might be counting. */
+  quest(on, n = 1, what = '') { this.save.quest(on, n, what); for (const q of this.save.finished.splice(0)) { this.modes.hud.say(`${q.all ? 'ALL QUESTS DONE!' : 'QUEST DONE!'}\n${q.text}   +${q.pay}`, 4.5, '#b9e07c'); if (this.sound) this.sound.play('strings', { level: 0.25, rate: 2 }); this.xr.pulse(0, 0.6, 200); this.xr.pulse(1, 0.6, 200); } },
+  /** In a den. Hiding while something prowls nearby counts once for each time you climb in. */
+  hideAway(dt, h, m, at) {
+    const inside = this.den >= 0, near = h && h.hittable && ['hunt', 'search', 'stalk'].includes(h.state) && !h.knows && gap(h.pos, at) < 7; if (!inside) { this.denTime = 0; this.drag = 0; this.wasDen = false; return; } if (!this.wasDen) { this.wasDen = true; this.xr.pulse(0, 0.3, 60); this.xr.pulse(1, 0.3, 60); if (this.sound) this.sound.play('cloth', { level: 0.6 }); } if (near && !h.sees) { const was = this.denTime || 0; this.denTime = was + dt; if (was < 3 && this.denTime >= 3) this.quest('hide'); }
+  },
+  /** A line for the strip at the bottom of your view while you hide. */
+  get hiding() { const h = this.game ? this.game.hunter : this.zone && this.puppets[this.zone.index].hunter.body; return this.den >= 0 && this.scare < 0 ? (h && h.knows ? 'IT KNOWS YOU ARE IN THERE!' : 'HIDDEN. STAY QUIET') : ''; },
   // ---- Mod menu ----
   jetPush(hands) { const yaw = this.q.setFromAxisAngle(this.axis.set(0, 1, 0), this.body.yaw); return hands.map(h => { if (!h.tracked || h.grip < 0.15) return null; const v = this.axis.set(0, 0, -1).applyQuaternion(h.quat).applyQuaternion(yaw); return [v.x * h.grip, v.y * h.grip, v.z * h.grip]; }); },
   /** The things a mod cannot do by itself. Returns a message for the menu. */
@@ -247,8 +272,8 @@ AFRAME.registerComponent('pearrot-game', {
     if (id.startsWith('build-')) { const r = this.modes.tools(id); this.mods.tool = this.modes.tool; return r; } if (id.startsWith('call')) this.called = true; if (id === 'banish') this.called = false;
     if (this.net.online && zone && this.ownerOf(zone.index) !== this.net.me) return 'ANOTHER PLAYER RUNS THEM HERE'; if (id === 'check') return ''; if (!zone || !g) return 'GO INTO AN AREA FIRST';
     if (id === 'banish') { g.hunter.bury(); g.calm = 120; if (g.mimic) g.mimic.leave(120); this.chasedBy = false; return 'GONE FOR TWO MINUTES'; }
-    if (id === 'callMonster') { if (!g.s.enabled) return 'TURNED OFF ON THE COMPUTER'; if (this.mods.get('freeze')) return 'UNFREEZE THEM FIRST'; g.hunter.bury(); g.calm = 0; return 'IT IS COMING'; }
-    if (id === 'callMimic') { if (!g.mimic) return 'TURNED OFF ON THE COMPUTER'; if (this.mods.get('freeze')) return 'UNFREEZE THEM FIRST'; g.mimic.leave(0); return 'SOMEONE IS COMING'; } return '';
+    if (id === 'callMonster') { if (this.theRules().which === 'none') return 'TURNED OFF ON THE COMPUTER'; if (this.mods.get('freeze')) return 'UNFREEZE THEM FIRST'; const r = this.theRules(), k = KINDS.includes(r.which) ? r.which : roll(() => Math.random() * 0.999, this.bodies.ready(KINDS), g.hunter.kind), kind = k === 'mimic' ? 'hunter' : k; g.swap(tuned(SETTINGS, r.level, 'monster', kind).hunter); g.calm = 0; this.introduced = false; return KIND[kind].name + ' IS COMING'; }
+    if (id === 'callMimic') { if (this.theRules().which === 'none') return 'TURNED OFF ON THE COMPUTER'; if (this.mods.get('freeze')) return 'UNFREEZE THEM FIRST'; g.invite(tuned(SETTINGS, this.theRules().level, 'mimic').mimic); g.mimic.borrow = () => this.borrow(zone.index); return 'SOMEONE IS COMING'; } return '';
   },
   goTo(id) {
     if (this.scare >= 0) return ''; const z = this.world.zones.find(q => q.id === id); if (id !== 'hub' && (!z || !z.open)) return 'STILL BEING BUILT. TRY AGAIN SOON'; if (!z) this.respawn(this.xr.head, this.xr.headQuat);
@@ -263,10 +288,14 @@ AFRAME.registerComponent('pearrot-game', {
     const s = this.sound, net = this.net, good = Array.isArray(event.at) && event.at.length === 3 && event.at.every(Number.isFinite), e = { ...event, at: good ? this.world.toWorld(zone, event.at) : undefined }, shake = (power, ms) => { this.xr.pulse(0, power, ms); this.xr.pulse(1, power, ms); }, scary = this.save.data.settings.jumpscare;
     if (e.type === 'caught') { this.scare = 0; this.scarer = e.by === 'mimic' ? this.mimicBody : this.hunterBody; (e.by === 'mimic' ? this.hunterBody : this.mimicBody).group.visible = false; this.fade.to(scary ? 0.94 : 1, scary ? 0.12 : 0.35); shake(1, 700); this.save.data.stats.caught++; this.chasedBy = false; net.send({ t: 'act', a: e.by === 'mimic' ? 'caughtM' : 'caughtH', z: zone.index, v: [0, 0, 0] }); if (s) { if (scary) s.caught(); else s.play('groan', { level: 0.5 }); } return; }
     const me = !net.online || e.who === undefined || e.who === net.me; if (e.type === 'spot' && me) { shake(0.7, 180); this.chasedBy = true; } if (e.type === 'mimicScream') { shake(0.7, 180); this.chasedBy = true; } if ((e.type === 'lose' && me) || e.type === 'mimicFlee') { if (this.chasedBy) this.reward('escape'); this.chasedBy = false; } if ((e.type === 'hurt' || e.type === 'mimicHurt') && mine) this.reward('hit');
+    const kind = (this.hunterBody && this.hunterBody.kind) || 'hunter', who = this.game ? this.game.hunter.kind : this.puppets[zone.index].hunter.body.kind || kind; if (e.type === 'wake' && !this.introduced && this.modes.v.p === 'idle') { this.introduced = true; this.modes.hud.say(`${KIND[who].name}\n${KIND[who].tip}`, 6, '#ff8a70'); this.quest('meet', 1, who); } if (e.type === 'reveal') this.quest('meet', 1, 'mimic'); if (e.type === 'found' && this.den >= 0) { shake(1, 250); this.chasedBy = true; } if (e.type === 'stomp' && e.at && gap(e.at, this.body.head) < 7) shake(0.35 * (1 - gap(e.at, this.body.head) / 8), 50);
     if (!s || (!e.at && e.type !== 'blackout')) return;
+      if (e.type === 'found') { s.play('scratch', { at: e.at, level: 1.6 }); s.play('growl', { at: e.at, level: 1.6, rate: 1.2 }); }
+      if (e.type === 'stomp') { s.play('boom', { at: e.at, level: 0.9, rate: 1.4 }); s.play('cloth', { at: e.at, level: 0.8, rate: 0.6 }); }
+      if (e.type === 'veil') s.play('whisper', { at: e.at, level: 1.5 });
       if (e.type === 'wake') { s.play('howl', { at: e.at, level: 1.6 }); s.play('bones', { at: e.at, level: 1.2, delay: 0.6 }); }
       if (e.type === 'sink') s.play('groan', { at: e.at, level: 1.2, rate: 0.8 });
-      if (e.type === 'step') s.step(e.at);
+      if (e.type === 'step' && who !== 'reaper' && who !== 'rotten') s.step(e.at);
       if (e.type === 'hear') s.play('growl', { at: e.at, level: 0.9 });
       if (e.type === 'freeze') s.play('bones', { at: e.at, level: 1 });
       if (e.type === 'spot') { s.play('growl', { at: e.at, level: 2, rate: 0.9 }); s.play('strings', { level: 0.5 }); }
@@ -285,7 +314,7 @@ AFRAME.registerComponent('pearrot-game', {
       if (e.type === 'blackout') s.play('boom', { level: 0.35, rate: 0.7 });
   },
   /** PEAR COINS. */
-  reward(why) { const [n, text] = { escape: [30, 'ESCAPED'], hit: [15, 'GOOD THROW'], time: [10, 'STILL ALIVE'] }[why], st = this.save.data.stats; this.save.earn(n, text); if (why === 'escape') st.escapes++; if (why === 'hit') st.hits++; },
+  reward(why) { if (why !== 'time') this.quest(why); const [n, text] = { escape: [30, 'ESCAPED'], hit: [15, 'GOOD THROW'], time: [10, 'STILL ALIVE'] }[why], st = this.save.data.stats; this.save.earn(n, text); if (why === 'escape') st.escapes++; if (why === 'hit') st.hits++; },
 
   /** The area goes dark, it bursts into your face, a hard cut to black, then you wake up in the lobby. */
   playScare(dt, pose, zone) {

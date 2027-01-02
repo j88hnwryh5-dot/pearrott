@@ -27,5 +27,7 @@ export const FORMS = [
   { id: 'hunter', slot: 'form', name: 'THE MONSTER', price: 0, rank: 'CLASSIC', about: 'POWER: A LONG LEAP' },
   { id: 'blind', slot: 'form', name: 'THE BLIND ONE', price: 1500, rank: 'EPIC', about: 'CANNOT SEE. ONE TOUCH KILLS' },
   { id: 'reaper', slot: 'form', name: 'THE REAPER', price: 2500, rank: 'LEGENDARY', about: 'SCYTHE ARM. CAN TURN INVISIBLE' },
+  { id: 'scare', slot: 'form', name: 'THE SCARECROW', price: 1800, rank: 'EPIC', about: 'VERY FAST. STUCK WHILE A BIRD LOOKS' },
+  { id: 'rotten', slot: 'form', name: 'THE ROTTEN ONE', price: 2200, rank: 'LEGENDARY', about: 'POWER: A GIANT BOUNCE' },
 ];
 export const FORM_NAMES = Object.fromEntries(FORMS.map(f => [f.id, f.name]));

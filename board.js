@@ -5,6 +5,8 @@ import { ITEMS, FORMS, SLOTS as CLOTHES } from './items.js';
 import { from, HUB, SPOTS } from './world.js';
 import { Avatar } from './avatar.js';
 import { makeBeast } from './beasts.js';
+import { BUILD } from './build.js';
+import { BONUS } from './quests.js';
 const SLOTS = [...CLOTHES, 'monster'];
 
 export const FONT = '"SF Mono", Menlo, Consolas, "Roboto Mono", monospace', RANKS = { CLASSIC: '#b9d77a', COMMON: '#d6ded0', RARE: '#78bdf0', EPIC: '#c795f2', LEGENDARY: '#ffc14d' };
@@ -36,13 +38,25 @@ export class Board {
   round(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); g.fill(); }
 }
 
+/** Today's three quests, on the lobby wall. */
+export class QuestBoard {
+  constructor(parent, save, { deg, y }) {
+    this.save = save; const B = (this.board = new Board(parent, { deg, r: HUB - 0.115, y, w: 1.74, h: 0.86, px: 560 })); B.draw = (g, k) => {
+      const list = save.quests, W = B.canvas.width; g.fillStyle = '#f4e8c8'; g.fillRect(0, 0, W, B.canvas.height); g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = '#5b3a1e'; g.font = `800 ${0.1 * k}px ui-rounded, system-ui, sans-serif`; g.fillText('DAILY QUESTS', W / 2, 0.085 * k);
+      list.forEach((q, i) => { const y = (0.165 + i * 0.2) * k; g.fillStyle = q.done ? '#cfe0a8' : '#fff7e2'; this.round(g, 0.05 * k, y, 1.64 * k, 0.175 * k, 0.03 * k); g.textAlign = 'left'; g.fillStyle = '#4a3220'; g.font = `700 ${0.062 * k}px ui-rounded, system-ui, sans-serif`; g.fillText(q.text, 0.09 * k, y + 0.06 * k, 1.27 * k); g.textAlign = 'right'; g.fillStyle = '#b9651b'; g.fillText(q.done ? 'DONE!' : '+' + q.pay, 1.65 * k, y + 0.06 * k, 0.28 * k); g.fillStyle = '#e2d3ae'; this.round(g, 0.09 * k, y + 0.112 * k, 1.56 * k, 0.034 * k, 0.017 * k); const w = Math.max((1.56 * q.now) / q.n, q.now ? 0.04 : 0); g.fillStyle = q.done ? '#5f9a2c' : '#e08a2e'; if (w) this.round(g, 0.09 * k, y + 0.112 * k, w * k, 0.034 * k, 0.017 * k); });
+      g.textAlign = 'center'; g.fillStyle = '#7a5a3a'; g.font = `700 ${0.05 * k}px ui-rounded, system-ui, sans-serif`; g.fillText(list.every(q => q.done) ? 'ALL DONE! COME BACK TOMORROW' : `DO ALL THREE FOR ${BONUS} MORE PEAR COINS`, W / 2, 0.8 * k, 1.6 * k); }; B.paint(); this.wait = 0;
+  }
+  round(g, x, y, w, h, r) { this.board.round(g, x, y, w, h, Math.min(r, w / 2)); }
+  update(dt) { if ((this.wait -= dt) > 0) return; this.wait = 0.7; const now = JSON.stringify(this.save.data.quests); if (now !== this.last) { this.last = now; this.board.paint(); } }
+}
+
 export class ComputerDesk {
   constructor(parent, computer) {
     this.computer = computer; const deg = SPOTS.computer; this.screen = new Board(parent, { deg, r: HUB - 0.465, y: 0.99, w: 1.12, h: 0.7, px: 1000 }); const K = (this.keys = new Board(parent, { deg, r: HUB - 0.73, y: 0.475, w: 1.19, h: 0.4, tilt: 0.95, px: 900 })), u = 0.078, gap = 0.083;
     KEYS.forEach((row, j) => [...row].forEach((c, i) => K.button(c, 0.02 + i * gap + j * 0.012, 0.02 + j * 0.093, u, 0.082, c))); K.button('DEL', 0.02 + 9 * gap + 0.024, 0.206, 0.078, 0.082, 'DEL', '#6b2b25'); K.button('ENTER', 0.02 + 7 * gap + 0.036, 0.299, 0.16, 0.082, 'ENTER', '#3f6b2f');
     [1, 2, 3].forEach(i => K.button('OPT' + i, 0.945, 0.02 + (i - 1) * 0.093, 0.1, 0.082, 'OPT ' + i, '#7a5420')); [['UP', '▲'], ['DOWN', '▼']].forEach(([id, t], i) => K.button(id, 1.07, 0.02 + i * 0.093, 0.1, 0.082, t, '#2f5d78'));
     K.draw = (g, k) => { g.fillStyle = '#10181b'; g.fillRect(0, 0, K.canvas.width, K.canvas.height); for (const b of K.buttons) K.drawButton(g, k, b, b.label.length > 2 ? 0.026 : 0.036); }; K.paint();
-    const S = this.screen; S.draw = (g, k) => { const s = computer.screen(), W = S.canvas.width, Q = S.canvas.height; g.fillStyle = '#06120d'; g.fillRect(0, 0, W, Q); g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = `700 ${0.03 * k}px ${FONT}`; s.pages.forEach((p, i) => { const y = (0.045 + i * 0.051) * k; if (i === s.page) { g.fillStyle = '#9be35a'; g.fillRect(0.015 * k, y - 0.025 * k, 0.235 * k, 0.049 * k); } g.fillStyle = i === s.page ? '#06120d' : '#5f9a48'; g.fillText(p, 0.03 * k, y); }); g.fillStyle = '#24452a'; g.fillRect(0.265 * k, 0.03 * k, 0.004 * k, Q - 0.06 * k);
+    const S = this.screen; S.draw = (g, k) => { const s = computer.screen(), W = S.canvas.width, Q = S.canvas.height; g.fillStyle = '#06120d'; g.fillRect(0, 0, W, Q); g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = `700 ${0.03 * k}px ${FONT}`; s.pages.forEach((p, i) => { const y = (0.04 + i * 0.0478) * k; if (i === s.page) { g.fillStyle = '#9be35a'; g.fillRect(0.015 * k, y - 0.0235 * k, 0.235 * k, 0.046 * k); } g.fillStyle = i === s.page ? '#06120d' : '#5f9a48'; g.fillText(p, 0.03 * k, y); }); g.fillStyle = '#24452a'; g.fillRect(0.265 * k, 0.03 * k, 0.004 * k, Q - 0.06 * k);
       g.fillStyle = '#a9f06a'; g.font = `600 ${0.037 * k}px ${FONT}`; s.lines.forEach((l, i) => g.fillText(l, 0.295 * k, (0.062 + i * 0.056) * k, 0.805 * k)); if (s.foot) { g.fillStyle = '#ffb763'; g.fillText(s.foot, 0.295 * k, 0.655 * k, 0.805 * k); } g.fillStyle = 'rgba(0,0,0,.16)'; for (let y = 0; y < Q; y += 5) g.fillRect(0, y, W, 2); }; S.paint(); this.wait = 0;
   }
   update(dt, tips, pressed) { this.keys.update(dt); for (const p of this.keys.touch(tips)) { this.computer.key(p.id); pressed(p.hand); this.wait = 0; } if ((this.wait -= dt) <= 0) { this.wait = 0.5; const now = JSON.stringify(this.computer.screen()); if (now !== this.last) { this.last = now; this.screen.paint(); } } }
@@ -66,7 +80,7 @@ export class Shop {
     this.board.update(dt); for (const p of this.board.touch(tips)) { this.press(p.id); pressed(p.hand); } const d = this.save.data; if (d.coins !== this.coins) { this.coins = d.coins; this.board.paint(); } if (!near) return;
     this.spin += dt; const p = this.pose, turn = this.face + Math.sin(this.spin * 0.5) * 0.9, c = Math.cos(turn), s = Math.sin(turn); p.headQuat.setFromEuler(this.e.set(0.02, turn, Math.sin(this.spin * 0.8) * 0.05)); p.head = [this.stand[0], this.stand[1] + Math.sin(this.spin * 1.6) * 0.008, this.stand[2]]; p.hands.forEach((h, i) => { const q = i ? 1 : -1, x = q * 0.36, z = -0.16; h.pos = [p.head[0] + x * c + z * s, p.head[1] - 0.3 + Math.sin(this.spin * 1.6 + i) * 0.015, p.head[2] - x * s + z * c]; h.quat.setFromEuler(this.e.set(-0.3, turn - q * 0.5, -q * 0.5)); });
     const it = this.item, form = it.slot === 'form' ? it.id : ''; this.model.off = !!form; if (this.shown !== form) { if (this.beast) this.beast.remove(); this.shown = form; this.beast = form ? makeBeast(this.parent, form) : null; if (this.beast) { this.beast.group.position.set(this.stand[0], 0.2, this.stand[2]); this.beast.group.scale.setScalar(0.46); } }
-    if (this.beast) { const P = this.small || (this.small = { head: [0, 0, 0], headQuat: p.headQuat, velocity: [0, 0, 0], hands: [0, 1].map(() => ({ pos: [0, 0, 0], quat: new THREE.Quaternion(), grip: 0.15, visible: true })) }), eye = form === 'hunter' ? 1.15 : form === 'blind' ? 1.5 : 1.45; P.headQuat = p.headQuat; P.head = [0, eye, 0]; P.hands.forEach((h, i) => { const q = i ? 1 : -1, blade = form === 'reaper' && i, x = q * (form === 'hunter' ? 0.55 : 0.5), z = form === 'hunter' ? -0.45 : -0.35; h.pos = [x * c + z * s, form === 'hunter' ? 0.05 : (blade ? 1.05 : 0.75) + Math.sin(this.spin * 1.4 + i) * 0.03, -x * s + z * c]; h.quat.setFromEuler(this.e.set(blade ? 1.25 : -0.9, turn, 0)); }); this.beast.update(dt, P, {}); }
+    if (this.beast) { const P = this.small || (this.small = { head: [0, 0, 0], headQuat: p.headQuat, velocity: [0, 0, 0], hands: [0, 1].map(() => ({ pos: [0, 0, 0], quat: new THREE.Quaternion(), grip: 0.15, visible: true })) }), eye = BUILD[form].eye; P.headQuat = p.headQuat; P.head = [0, eye, 0]; P.hands.forEach((h, i) => { const q = i ? 1 : -1, blade = form === 'reaper' && i, x = q * (form === 'hunter' ? 0.55 : 0.5), z = form === 'hunter' ? -0.45 : -0.35; h.pos = [x * c + z * s, form === 'hunter' ? 0.05 : (blade ? 1.05 : 0.75) + Math.sin(this.spin * 1.4 + i) * 0.03, -x * s + z * c]; h.quat.setFromEuler(this.e.set(blade ? 1.25 : -0.9, turn, 0)); }); this.beast.update(dt, P, {}); }
     this.model.dress({ c: d.colour, w: form ? d.worn : { ...d.worn, [it.slot]: it.id } }); this.model.update(dt, p);
   }
 }

@@ -1,8 +1,8 @@
 // The OWNER page of the mod menu: throwing people out, banning them, and becoming a monster outside a match.
-import { FORM_NAMES } from './items.js';
+import { FORMS, FORM_NAMES } from './items.js';
 import { Haunt } from './haunt.js';
 
-const SHAPES = ['', 'hunter', 'blind', 'reaper'];
+const SHAPES = ['', ...FORMS.map(f => f.id)];
 export class Owner {
   /** g = the game component in main.js. */
   constructor(g) { this.g = g; this.haunt = new Haunt(g); this.pick = 0; this.ban = 0; this.sure = 0; }

@@ -3,6 +3,8 @@ import { loadMap, useMap } from './level.js';
 import { buildScenery } from './scenery.js';
 import { World } from './world.js';
 import { Store } from './store.js';
+import { rawParts } from './beasts.js';
+import { figureParts } from './shapes-new.js';
 
 let world = null, store;
 /** Hands the area over without copying it. */
@@ -13,6 +15,7 @@ function send(id, { made, nav }, saved) {
 onmessage = async ({ data: { id, cell, version, done } }) => {
   if (done) { if (store) await store.settled(); return close(); } // never stop halfway through saving
   try {
+    if (id.startsWith('body-')) { const meshes = id === 'body-figures' ? figureParts() : rawParts(id.slice(5)), keep = []; for (const m of Object.values(meshes)) for (const v of Object.values(m)) if (v && v.buffer && !keep.includes(v.buffer)) keep.push(v.buffer); return postMessage({ id, meshes }, keep); } // monsters and carved figures: quick to make, so they are not kept
     if (store === undefined) store = await Store.open(version);
     const key = `${id}@${cell}`, kept = store && await store.get(key); if (kept && kept.made && kept.made.tiles) return send(id, kept, true);
     world = world || new World(); const zone = world.zones.find(z => z.id === id), map = id === 'hub' ? world.hub : zone.map; useMap(map);

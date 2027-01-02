@@ -3,6 +3,7 @@ import { noise, makeRandom } from './math.js';
 import { Nav } from './nav.js';
 import { reach, spotIn } from './map-more.js';
 import { orchard } from './map-orchard.js';
+import { addDens } from './map-dens.js';
 import { pizzeria, mansion } from './map-indoor.js';
 import { circus, carnival } from './map-fair.js';
 import { forest, caves } from './map-wild.js';
@@ -22,6 +23,7 @@ export function makeMap(id) {
     if (m.grass) m.grassSpots = () => { const rnd = makeRandom(11), out = []; for (let t = 0; out.length < m.grass.count && t < m.grass.count * 8; t++) { const [x, z] = spotIn(rnd, m.grass.radius, m.long || 0), y = m.ground(x, z); if (z > m.gate[1] - 1 && Math.abs(x - m.gate[0]) < 1.4) continue; if (noise(x * 0.6, y, z * 0.6) + rnd() * 0.35 < 0.52 || k.distance(x, y + 0.2, z) < 0.13) continue; let roof = y + 0.3; while (roof < y + 3.2 && k.distance(x, roof, z) > 0.1) roof += 0.25; if (roof < y + 3.2) continue; // nothing grows indoors
       out.push([x, y - 0.02, z, 0.1 + rnd() * 0.17, rnd() * 6.283, rnd()]); } return out; };
   }
+  addDens(m);
   m.getNav = () => m.nav.nodes ? m.nav : (m.nav = new Nav(m.navRadius ? (x, y, z) => Math.min(m.solid(x, y, z), m.navRadius + 0.4 - reach(x, z, m.long)) : m.solid, m.nav));
   return m;
 }

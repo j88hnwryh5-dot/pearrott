@@ -6,6 +6,7 @@ import { toGeometry, worldMaterial } from './materials.js';
 import { BUILD } from './build.js';
 import { finish, steel, HunterBody } from './hunterbody.js';
 import { blindParts, JAW, CHEEK, THROAT } from './blind.js';
+import { scareParts, rottenParts, SCARE_JAW, ROTTEN_JAW } from './shapes-new.js';
 
 const H = Math.hypot, INK = [0.3, 0.02, 0.025], RED = [0.2, 0.05, 0.05], PALE = [0.36, 0.25, 0.22], DARK = [0.03, 0.008, 0.01], BONE = [0.5, 0.46, 0.38], ROBE = [0.075, 0.075, 0.085], FADED = [0.19, 0.185, 0.2];
 export { BUILD } from './build.js';
@@ -41,31 +42,41 @@ function reaperScythe() { // replaces the right hand: bone fused to an old haft,
 }
 
 const dress = (m, skin, shine) => { m.kind.fill(shine * 0.45); m.skin.fill(skin); return m; };
-const store = {}, parts = form => store[form] || (store[form] = Object.fromEntries(Object.entries(form === 'blind'
-  ? blindParts()
-  : { ...reaperHood(), torso: dress(reaperRobe(), 9, 0.05), upper: rod(0.6, 0.021, 0.036, boneRod), fore: rod(0.6, 0.019, 0.034, boneRod), left: clawHand(5, 0.3, boneRod), right: reaperScythe() }).map(([k, m]) => [k, toGeometry(m)])));
+/** The raw shapes of a monster. worker.js makes these in the background, so that meeting one never freezes your view. */
+export const rawParts = form => (form === 'blind' ? blindParts() : form === 'scare' ? scareParts() : form === 'rotten' ? rottenParts() : { ...reaperHood(), torso: dress(reaperRobe(), 9, 0.05), upper: rod(0.6, 0.021, 0.036, boneRod), fore: rod(0.6, 0.019, 0.034, boneRod), left: clawHand(5, 0.3, boneRod), right: reaperScythe() });
+const store = {}, parts = form => store[form] || (store[form] = Object.fromEntries(Object.entries(rawParts(form)).map(([k, m]) => [k, toGeometry(m)])));
+export const giveParts = (form, meshes) => { if (!store[form]) store[form] = Object.fromEntries(Object.entries(meshes).map(([k, m]) => [k, toGeometry(m)])); };
+export const bodyReady = form => form === 'hunter' || !!store[form];
+/** hinge, rest, wide = the jaw; L = length of each arm piece; down, back = where the body hangs from the eyes; hang = how much it swings; shoulder, wrist = where the arms join. */
+const FRAME = {
+  blind: { hinge: JAW, rest: 0.16, wide: 0.5, L: 0.66, G: 0.66, down: 0.5, back: 0.13, hang: 0.25, shoulder: [0.235, 0.02], wrist: 0.2, restless: 0.12 },
+  reaper: { hinge: HINGE, rest: 0.03, wide: 0.42, L: 0.6, G: 0.6, down: 0.24, back: 0.13, hang: 1, shoulder: [0.19, -0.04], wrist: 0.12, restless: 0 },
+  scare: { hinge: SCARE_JAW, rest: 0.03, wide: 0.75, L: 0.6, G: 0.6, down: 0.31, back: 0.1, hang: 0.3, shoulder: [0.27, 0], wrist: 0.06, restless: 0.05 },
+  rotten: { hinge: ROTTEN_JAW, rest: 0.05, wide: 0.5, L: 0.5, G: 0.5, down: 0.66, back: 0.1, hang: 0.3, shoulder: [0.42, 0.36], wrist: 0.04, restless: 0.03 },
+};
 
 /** A player-driven monster. Everything follows your real head and hands. */
 class Beast {
   constructor(scene, form) {
     this.form = form; const g = parts(form), skin = (this.skin = worldMaterial({ light: { value: 1 } })); skin.transparent = true; this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group); const add = k => { const m = new THREE.Mesh(g[k], skin); m.castShadow = true; m.frustumCulled = false; this.group.add(m); return m; };
-    this.head = add('head'); this.jaw = add('jaw'); this.hinge = form === 'blind' ? JAW : HINGE; this.rest = form === 'blind' ? 0.16 : 0.03; this.wide = form === 'blind' ? 0.5 : 0.42; this.open = 0; this.cords = g.cord ? [-1, 1].map(side => ({ side, m: add('cord') })) : []; this.neck = g.neck ? add('neck') : null; this.torso = add('torso'); this.arms = [-1, 1].map(side => ({ side, upper: add('upper'), fore: add('fore'), end: add(side > 0 && g.right ? 'right' : 'left') })); this.L = form === 'blind' ? 0.66 : 0.6; this.legs = g.thigh ? [-1, 1].map(side => ({ side, thigh: add('thigh'), shin: add('shin'), foot: add('foot'), at: null, from: null, t: 1 })) : [];
+    this.head = add('head'); this.jaw = add('jaw'); const F = (this.frame = FRAME[form]); this.hinge = F.hinge; this.rest = F.rest; this.wide = F.wide; this.open = 0; this.pole = g.pole ? add('pole') : null; this.cords = g.cord ? [-1, 1].map(side => ({ side, m: add('cord') })) : []; this.neck = g.neck ? add('neck') : null; this.torso = add('torso'); this.arms = [-1, 1].map(side => ({ side, upper: add('upper'), fore: add('fore'), end: add(side > 0 && g.right ? 'right' : 'left') })); this.L = F.L; this.legs = g.thigh ? [-1, 1].map(side => ({ side, thigh: add('thigh'), shin: add('shin'), foot: add('foot'), at: null, from: null, t: 1 })) : [];
     this.v = Array.from({ length: 10 }, () => new THREE.Vector3()); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.m = new THREE.Matrix4(); this.yaw = 0; this.time = 0; this.sway = [0, 0];
   }
   /** self = it is you, so your own head is hidden. fade = 1 solid, 0 gone. ground(x, y, z) = height of the floor below a point. */
   update(dt, pose, { self = false, fade = 1, ground = null } = {}) {
-    this.time += dt; this.group.visible = fade > 0.02; if (!this.group.visible) return; this.skin.opacity = fade; this.skin.depthWrite = fade > 0.6; const [f, a, b, c, pole, sh] = this.v, T = this.time, blind = this.form === 'blind', hp = pose.head; for (const m of [this.head, this.jaw, this.neck, ...this.cords.map(q => q.m)]) if (m) m.visible = !self;
+    this.time += dt; this.group.visible = fade > 0.02; if (!this.group.visible) return; this.skin.opacity = fade; this.skin.depthWrite = fade > 0.6; const [f, a, b, c, pole, sh] = this.v, T = this.time, F = this.frame, blind = this.form === 'blind', hp = pose.head; for (const m of [this.head, this.jaw, this.neck, ...this.cords.map(q => q.m)]) if (m) m.visible = !self;
     f.set(0, 0, -1).applyQuaternion(pose.headQuat); if (Math.abs(f.y) > 0.8) f.set(0, f.y > 0 ? -1 : 1, 0).applyQuaternion(pose.headQuat); let turn = Math.atan2(-f.x, -f.z) - this.yaw; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); this.yaw += turn * (1 - Math.exp(-6 * dt)); const s = Math.sin(this.yaw), k = Math.cos(this.yaw), v = pose.velocity, fast = -(v[0] * s + v[2] * k), ease = 1 - Math.exp(-4 * dt);
     this.sway[0] += (clamp(fast * 0.09, -0.45, 0.45) - this.sway[0]) * ease; this.sway[1] += (clamp((v[0] * k - v[2] * s) * 0.07, -0.3, 0.3) - this.sway[1]) * ease;
-    this.head.position.set(...hp).add(a.set(0, 0, 0.1).applyQuaternion(pose.headQuat)); this.head.quaternion.copy(pose.headQuat).multiply(this.q.setFromEuler(this.e.set(0, 0, blind ? Math.sin(T * 1.3) * 0.12 + (Math.sin(T * 7.1) > 0.97 ? 0.3 : 0) : 0.03)));
+    this.head.position.set(...hp).add(a.set(0, 0, 0.1).applyQuaternion(pose.headQuat)); this.head.quaternion.copy(pose.headQuat).multiply(this.q.setFromEuler(this.e.set(0, 0, blind ? Math.sin(T * 1.3) * 0.12 + (Math.sin(T * 7.1) > 0.97 ? 0.3 : 0) : pose.still ? 0.12 : Math.sin(T * 1.9) * F.restless + 0.03)));
     const say = pose.mouth || 0, yawn = blind ? Math.max(0, Math.sin(T * 0.9) - 0.6) * 0.5 : 0; this.open += (Math.max(say, yawn) - this.open) * (1 - Math.exp(-22 * dt)); this.jaw.position.set(...this.hinge).applyQuaternion(this.head.quaternion).add(this.head.position); this.jaw.quaternion.copy(this.head.quaternion).multiply(this.q.setFromAxisAngle(c.set(1, 0, 0), -this.rest - this.open * this.wide + Math.sin(T * 1.7) * 0.015)); for (const q of this.cords) this.span(q.m, a.set(CHEEK.up[0] * q.side, CHEEK.up[1], CHEEK.up[2]).applyQuaternion(this.head.quaternion).add(this.head.position), b.set((CHEEK.down[0] - JAW[0]) * q.side, CHEEK.down[1] - JAW[1], CHEEK.down[2] - JAW[2]).applyQuaternion(this.jaw.quaternion).add(this.jaw.position), 1, sh.set(q.side, 0, 0.3).applyQuaternion(this.head.quaternion));
-    const down = blind ? 0.5 : 0.24, hang = blind ? 0.25 : 1; this.torso.position.set(hp[0] + s * (self ? 0.24 : 0.13), hp[1] - down, hp[2] + k * (self ? 0.24 : 0.13)); this.torso.quaternion.setFromEuler(this.e.set(-this.sway[0] * hang + Math.sin(T * 1.1) * 0.02, this.yaw, -this.sway[1] * hang + Math.sin(T * 0.8) * 0.02));
+    const down = F.down, hang = F.hang, back = self ? 0.24 : F.back; this.torso.position.set(hp[0] + s * back, hp[1] - down, hp[2] + k * back); this.torso.quaternion.setFromEuler(this.e.set(-this.sway[0] * hang + Math.sin(T * 1.1) * 0.02, this.yaw, -this.sway[1] * hang + Math.sin(T * 0.8) * 0.02));
     if (this.neck) this.span(this.neck, a.set(0, 0.05, 0.05).applyQuaternion(this.torso.quaternion).add(this.torso.position), b.set(0, -0.07, 0.075).applyQuaternion(this.head.quaternion).add(this.head.position), THROAT, sh.set(s, 0.3, k));
     this.arms.forEach((arm, i) => {
-      const h = pose.hands[i], show = h.visible, side = arm.side; for (const p of [arm.upper, arm.fore, arm.end]) p.visible = show; if (!show) return; sh.set(side * (blind ? 0.235 : 0.19), blind ? 0.02 : -0.04, 0).applyQuaternion(this.torso.quaternion).add(this.torso.position);
-      const scythe = side > 0 && this.form === 'reaper'; a.set(0, 0, scythe ? 0.0 : blind ? 0.2 : 0.12).applyQuaternion(h.quat).add(b.set(...h.pos)); this.bend(arm.upper, arm.fore, sh, a, pole.set(side * k + s * 0.5, -0.15, -side * s + k * 0.5), this.L, this.L);
+      const h = pose.hands[i], show = h.visible, side = arm.side; for (const p of [arm.upper, arm.fore, arm.end]) p.visible = show; if (!show) return; sh.set(side * F.shoulder[0], F.shoulder[1], 0).applyQuaternion(this.torso.quaternion).add(this.torso.position);
+      const scythe = side > 0 && this.form === 'reaper'; a.set(0, 0, scythe ? 0.0 : F.wrist).applyQuaternion(h.quat).add(b.set(...h.pos)); this.bend(arm.upper, arm.fore, sh, a, pole.set(side * k + s * 0.5, -0.15, -side * s + k * 0.5), this.L, this.L);
       arm.end.position.copy(a); arm.end.quaternion.copy(h.quat); if (!scythe) arm.end.quaternion.multiply(this.q.setFromAxisAngle(c.set(1, 0, 0), -h.grip * 0.7)); arm.end.scale.set(scythe ? 1 : side, 1, 1);
     });
+    if (this.pole) { const low = ground ? ground(hp[0], hp[1] - 0.4, hp[2]) : hp[1] - BUILD[this.form].eye; a.set(0, -0.6, 0).applyQuaternion(this.torso.quaternion).add(this.torso.position); b.set(a.x, Math.min(low - 0.03, a.y - 0.05), a.z); this.span(this.pole, a, b, 1, sh.set(s, 0, k)); } // one wooden leg, as long as it needs to be
     this.legs.forEach((leg, i) => { // long thin legs that step to keep up
       const side = leg.side, gy = ground ? ground(hp[0], hp[1] - 0.4, hp[2]) : hp[1] - BUILD[this.form].eye; sh.set(side * 0.05, -0.56, 0.02).applyQuaternion(this.torso.quaternion).add(this.torso.position); const wx = hp[0] + k * side * 0.17 + s * 0.24 + v[0] * 0.16, wz = hp[2] - s * side * 0.17 + k * 0.24 + v[2] * 0.16; if (!leg.at || H(leg.at[0] - wx, leg.at[2] - wz) > 2.5) { leg.at = [wx, gy, wz]; leg.t = 1; }
       if (leg.t >= 1 && H(leg.at[0] - wx, leg.at[2] - wz) > 0.3 && this.legs[1 - i].t >= 1) { leg.from = [...leg.at]; leg.t = 0; } if (leg.t < 1) { leg.t = Math.min(leg.t + dt * 4.2, 1); const u = leg.t * leg.t * (3 - 2 * leg.t); leg.at[0] = leg.from[0] + (wx - leg.from[0]) * u; leg.at[2] = leg.from[2] + (wz - leg.from[2]) * u; } leg.at[1] += (gy - leg.at[1]) * (1 - Math.exp(-12 * dt)); const lift = leg.t < 1 ? Math.sin(leg.t * 3.14) * 0.22 : 0;

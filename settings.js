@@ -35,6 +35,7 @@ export const SETTINGS = {
   },
   hunter: {
     enabled: true,          // false = explore in peace
+    statue: 'stalk',        // it freezes while you look at it, until it loses patience
     firstWake: 25,          // seconds of calm at the start
     wakeAfterCatch: 14,
     stalkSpeed: 1.1, searchSpeed: 1.7, huntSpeed: 2.1,

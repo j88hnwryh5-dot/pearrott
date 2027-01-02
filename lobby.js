@@ -9,6 +9,13 @@ const GLOW = 0.5;
 /** Where each corner is, in degrees round the room. They sit between the tunnels. */
 const FIRE = 80, BOOKS = 130, SOFA = 182, NEST = 237;
 
+/** The game podiums. */
+export const PODIUMS = [{ mode: 'free', deg: 139, r: 3.75, ring: 'leaf' }, { mode: 'hunt', deg: 80, r: 3.6, ring: 'coral' }, { mode: 'imposter', deg: 287, r: 3.6, ring: 'sky' }, { mode: 'sandbox', deg: 228.5, r: 3.75, ring: 'butter' }], PODIUM = { top: 0.52, desk: 0.56, low: 0.37 };
+/** The quest board, above the books. */
+export const QUEST_WALL = { deg: BOOKS, y: 2.12 };
+/** Where the toys are. toys.js makes the parts that move. */
+export const TOYS = { hoop: { deg: NEST + 7, out: 0.5, y: 1.72 }, tramp: { r: 0.78, h: 0.17 }, bag: { deg: BOOKS - 9, r: 5.3, high: 3.75, long: 2.95 }, targets: [[-0.95, 1.45, 0.16], [0.05, 1.85, 0.22], [1.0, 1.5, 0.16]].map(([side, y, slide]) => ({ deg: SOFA, r: 5.95, side, y, slide, drop: 1.5 })), trays: [[166, 4.15], [198, 4.15]] };
+
 export function makeLobby(zones, { HUB: R, HALL, TALL, SPOTS, from }) {
   const k = new MapKit(), rnd = makeRandom(11);
   const at = (deg, r, y, side = 0) => { const [x, z] = from(deg, r, side); return [x, y, z]; };
@@ -16,9 +23,9 @@ export function makeLobby(zones, { HUB: R, HALL, TALL, SPOTS, from }) {
   const light = (p, power, cord = null, more = {}) => { k.lamp(p, power * GLOW, cord); Object.assign(k.lanterns[k.lanterns.length - 1], { color: SOFT, ...more }); };
   const shellAngle = deg => { const [x, z] = from(deg, 1); return Math.atan2(z, x); };
 
-  room(); zones.forEach(tunnel); mirror(); computer(); shop(); fireplace(); books(); sofa(); nest(); lights();
+  room(); zones.forEach(tunnel); mirror(); computer(); shop(); fireplace(); books(); sofa(); nest(); hoop(); trampoline(); PODIUMS.forEach(podium); lights();
   for (const d of [41, 277, 299.5]) plant(at(d, R - 0.5, 0), 0.75);
-  k.pears = [118, 148, 205, 250].map((d, i) => { const [x, z] = from(d, 3.6); return [x, z, 0.1 + i * 0.01]; }); return k;
+  k.pears = TOYS.trays.flatMap(([d, r]) => { const [x, z] = from(d, r); k.disc([x, 0.06, z], 0.34, 0.12, { mat: 'honey' }); k.disc([x, 0.118, z], 0.27, 0.015, { mat: 'sage' }); return [0.4, 2, 3.5, 5].map(a => [x + Math.cos(a) * 0.15, z + Math.sin(a) * 0.15, 0.215]); }); /* two trays of pears to throw */ return k;
 
   function room() {
     k.disc([0, -0.1, 0], R + 0.5, 0.2, { mat: 'oak' });
@@ -61,8 +68,7 @@ export function makeLobby(zones, { HUB: R, HALL, TALL, SPOTS, from }) {
   function books() {
     const B = BOOKS, w = 2.3; for (const y of [0.06, 0.5, 0.94, 1.38]) face(B, R - 0.3, y, [w, 0.05, 0.34], { mat: 'honey' }); for (const s of [-1, 1]) face(B, R - 0.3, 0.7, [0.06, 1.42, 0.36], { side: s * w / 2, mat: 'honey' }); face(B, R - 0.3, 0.7, [0.05, 1.36, 0.32], { mat: 'honey' }); face(B, R - 0.15, 0.7, [w, 1.4, 0.04], { mat: 'oat' });
     for (const y of [0.2, 0.64, 1.08]) face(B, R - 0.33, y, [w - 0.1, 0.24, 0.18], { unseen: true }); const colours = ['coral', 'sky', 'butter', 'sage', 'oat', 'clay', 'teal']; for (const y of [0.085, 0.525, 0.965]) for (const [lo, hi] of [[-1.08, -0.06], [0.06, 1.08]]) { let x = lo; const stop = hi - rnd() * 0.3; while (x < stop - 0.07) { const t = 0.035 + rnd() * 0.035, h = 0.22 + rnd() * 0.12; face(B, R - 0.33, y + h / 2, [t, h, 0.2], { side: x + t / 2, mat: colours[Math.floor(rnd() * colours.length)], round: 0.003, ghost: true }); x += t + 0.004; } }
-    sprig(at(B, R - 0.32, 1.66, -0.8), 0.6); k.vase(...[at(B, R - 0.32, 0, -0.8)].flatMap(p => [p[0], p[2]]), 1.405, 0.28, 'clay'); k.ball(at(B, R - 0.34, 1.52, 0.2), 0.12, { mat: 'butter' }); picture(B, R - 0.06, 2.1, 0.62, 0.5, 'sky', -0.45); picture(B, R - 0.06, 2.05, 0.46, 0.6, 'coral', 0.45);
-    pouf(at(B, 5.6, 0, -0.5), 'sage', 0.46); pouf(at(B, 5.5, 0, 0.65), 'butter', 0.36);
+    sprig(at(B, R - 0.32, 1.66, -0.8), 0.6); k.vase(...[at(B, R - 0.32, 0, -0.8)].flatMap(p => [p[0], p[2]]), 1.405, 0.28, 'clay'); k.ball(at(B, R - 0.34, 1.52, 0.2), 0.12, { mat: 'butter' }); face(B, R - 0.07, 2.12, [1.86, 0.98, 0.06], { mat: 'honey', round: 0.02 }); // the quest board hangs here
   }
   function sofa() {
     const S = SOFA, [x, , z] = at(S, R - 0.65, 0); k.sofa(x, z, rad(S) + Math.PI, 2.2, 'sky'); // it faces into the room
@@ -74,7 +80,21 @@ export function makeLobby(zones, { HUB: R, HALL, TALL, SPOTS, from }) {
   /** A heap of bean bags under a glowing window. */
   function nest() {
     const N = NEST; k.disc(at(N, 5.7, 0.008), 1.3, 0.02, { mat: 'sage', ghost: true }); k.disc(at(N, 5.7, 0.014), 1.17, 0.02, { mat: 'oat', ghost: true }); for (const [r, s, mat, q] of [[6.3, -0.8, 'coral', 0.55], [6.35, 0.45, 'butter', 0.6], [5.45, -0.15, 'sky', 0.48]]) pouf(at(N, r, 0, s), mat, q);
-    window_(N, 1.9); plant(at(N, R - 0.5, 0, 1.4), 1.05); plant(at(N, R - 0.45, 0, -1.55), 0.7);
+    plant(at(N, R - 0.5, 0, 1.4), 1.05); plant(at(N, R - 0.45, 0, -1.55), 0.7);
+  }
+  function hoop() {
+    const { deg, out, y } = TOYS.hoop, c = at(deg, R - out, y), r = 0.2; face(deg, R - 0.13, y + 0.2, [0.95, 0.72, 0.06], { mat: 'oat', round: 0.02 }); face(deg, R - 0.165, y + 0.13, [0.42, 0.03, 0.02], { mat: 'coral', ghost: true }); for (const s of [-1, 1]) face(deg, R - 0.165, y + 0.0 + 0.0, [0.03, 0.26, 0.02], { side: s * 0.2, mat: 'coral', ghost: true });
+    k.sweep(Array.from({ length: 13 }, (_, i) => [c[0] + Math.cos(i * 0.5236) * r, y, c[2] + Math.sin(i * 0.5236) * r]), Array(13).fill(0.013), { mat: 'coral', ghost: true, per: 2, sides: 7 }); k.bar(at(deg, R - 0.16, y), at(deg, R - out + r, y), 0.018, 0.018, { mat: 'coral', ghost: true });
+    for (let i = 0; i < 10; i++) for (const s of [-1, 1]) { const a = (i / 10) * 6.28319, b = a + s * 0.63; k.bar([c[0] + Math.cos(a) * r, y, c[2] + Math.sin(a) * r], [c[0] + Math.cos(b) * r * 0.62, y - 0.3, c[2] + Math.sin(b) * r * 0.62], 0.005, 0.005, { mat: 'oat', ghost: true, sides: 4 }); }
+  }
+  function trampoline() { const { r, h } = TOYS.tramp; k.disc([0, h / 2, 0], r, h, { mat: 'sky' }); k.disc([0, h + 0.004, 0], r - 0.13, 0.02, { mat: 'black', ghost: true }); for (let i = 0; i < 24; i++) { const a = (i / 24) * 6.28319; k.bar([Math.cos(a) * (r - 0.14), h + 0.014, Math.sin(a) * (r - 0.14)], [Math.cos(a) * (r - 0.05), h + 0.006, Math.sin(a) * (r - 0.05)], 0.007, 0.007, { mat: 'steel', ghost: true, sides: 4 }); } }
+  /** A tree stump with roots, a ring of glowing mushrooms, a little lectern for the buttons and a sign behind. */
+  function podium({ deg, r, ring }) {
+    const c = at(deg, r, 0), t = PODIUM.top; k.turned(c, [[0.5, -0.05], [0.42, 0.05], [0.36, 0.16], [0.345, t - 0.06], [0.36, t - 0.02], [0.35, t]], { mat: 'bark' }); k.disc([c[0], t, c[2]], 0.345, 0.02, { mat: 'oak' }); k.disc([c[0], t + 0.014, c[2]], 0.262, 0.03, { mat: 'copper' }); k.disc([c[0], t + 0.024, c[2]], 0.225, 0.026, { mat: ring });
+    for (let i = 0; i < 7; i++) { const a = i * 0.9 + deg, C = Math.cos(a), S = Math.sin(a); k.sweep([[c[0] + C * 0.3, 0.22, c[2] + S * 0.3], [c[0] + C * 0.42, 0.08, c[2] + S * 0.42], [c[0] + C * 0.56, 0.015, c[2] + S * 0.56]], [0.07, 0.055, 0.02], { mat: 'bark', ghost: true, per: 3 }); }
+    for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.28319 + 0.3, q = 0.315, x = c[0] + Math.cos(a) * q, z = c[2] + Math.sin(a) * q, h = 0.035 + (i % 3) * 0.012; k.bar([x, t, z], [x, t + h, z], 0.006, 0.005, { mat: 'oat', ghost: true, sides: 5 }); k.ball([x, t + h + 0.004, z], [0.02, 0.013, 0.02], { mat: i % 2 ? 'bulb' : ring, ghost: true }); } // little mushrooms
+    face(deg, r - PODIUM.desk, PODIUM.low / 2 - 0.03, [0.13, PODIUM.low - 0.06, 0.1], { mat: 'oak' }); face(deg, r - PODIUM.desk + 0.012, PODIUM.low - 0.02, [0.62, 0.035, 0.39], { mat: 'honey', pitch: 0.72, ghost: true, round: 0.014 });
+    for (const s of [-1, 1]) { const p = at(deg, r + 0.34, 0, s * 0.42); k.bar([p[0], 0, p[2]], [p[0], 1.42, p[2]], 0.022, 0.018, { mat: 'oak', sides: 7 }); } face(deg, r + 0.34, 1.3, [1.08, 0.26, 0.05], { mat: 'honey', round: 0.02 });
   }
   /** Soft lamps, and a string of little bulbs all the way round. */
   function lights() {

@@ -3,7 +3,7 @@
 import { clamp, makeRandom } from './math.js';
 
 export const RULES = { hide: 20, hunt: 300, roles: 8, imposter: 480, meeting: 50, verdict: 7, end: 11, guard: 2.5, hearts: 2, firstKill: 15, killRest: 15, veil: 6, veilRest: 16, needed: { hunt: 2, imposter: 3, sandbox: 1 } };
-export const MODES = ['hunt', 'imposter', 'sandbox'], MODE_NAMES = { free: 'FREE PLAY', hunt: 'BE THE MONSTER', imposter: 'IMPOSTER', sandbox: 'SANDBOX' };
+export const MODES = ['hunt', 'imposter', 'sandbox'], MODE_NAMES = { free: 'REGULAR', hunt: 'BE THE MONSTER', imposter: 'IMPOSTER', sandbox: 'SANDBOX' };
 const PHASES = ['idle', 'hide', 'roles', 'play', 'meeting', 'verdict', 'end'];
 const empty = () => ({ m: 'free', p: 'idle', t: 0, z: 0, w: [], d: [], x: 0, s: 0, v: 0, h: {}, c: [], k: '', b: 0, o: 0, r: 0, g: '', n: 0, l: [] });
 // m mode, p phase, t seconds left, z area, w who is playing, d dead, x the monster (only when everyone may know), s who is in monster shape,

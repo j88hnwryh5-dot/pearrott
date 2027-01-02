@@ -61,7 +61,7 @@ export class Mimic {
 
     // NOTICE. It only knows about people it has really seen, and it forgets them.
     const same = this.target && players.find(q => q.id === this.target.id); this.target = this.state === 'attack' && same ? same : this.chooseTarget(players); // the same person, where they are NOW
-    const t = this.target, p = t.head, d = dist3(p, this.head), ahead = (-Math.sin(this.face) * (p[0] - this.head[0]) - Math.cos(this.face) * (p[2] - this.head[2])) / (Math.hypot(p[0] - this.head[0], p[2] - this.head[2]) || 1), sees = d < 15 && (ahead > 0.1 || d < 2) && this.clear(this.head, p), watched = this.watchedBy(t); this.sees = sees;
+    const t = this.target, p = t.head, d = dist3(p, this.head), ahead = (-Math.sin(this.face) * (p[0] - this.head[0]) - Math.cos(this.face) * (p[2] - this.head[2])) / (Math.hypot(p[0] - this.head[0], p[2] - this.head[2]) || 1), sees = d < 15 && (ahead > 0.1 || d < 2) && !t.hidden && this.clear(this.head, p), watched = this.watchedBy(t); this.sees = sees;
     if (sees) { this.memory = { at: [...p], t: 0 }; this.met += dt; } else if (this.memory && (this.memory.t += dt) > s.memory) this.memory = null;
     this.stared = watched && d < 7 ? this.stared + dt : Math.max(this.stared - dt, 0); this.suspicion = Math.max(this.suspicion - dt * 0.03, 0);
     const hunted = hunter && hunter.hittable && dist3(hunter.pos, this.head) < 9 && (hunter.state === 'hunt' || dist3(hunter.pos, this.head) < 4.5);

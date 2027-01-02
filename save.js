@@ -3,6 +3,8 @@
 import { clamp } from './math.js';
 import { isOwnerKey } from './grip.js';
 import { ITEMS, FORMS, SLOTS, byId as clothes } from './items.js';
+import { cleanQuests, count, listOf, BONUS } from './quests.js';
+import { cleanWhich } from './kinds.js';
 
 const byId = { ...clothes, ...Object.fromEntries(FORMS.map(f => [f.id, f])) };
 export const cleanForm = f => (FORMS.some(q => q.id === f) ? f : 'hunter');
@@ -16,14 +18,14 @@ export function cleanWear(w) { const out = {}; for (const s of SLOTS) { const i 
 export const PRICES_OK = ITEMS.every(i => i.price >= 0);
 
 const madeUp = () => Array.from({ length: 16 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
-const fresh = () => ({ name: 'PEAR' + (1000 + Math.floor(Math.random() * 9000)), colour: [4, 6, 2], coins: 200, owned: ['leaf'], worn: { head: 'leaf' }, form: 'hunter', day: 0, mods: false, key: '', device: madeUp(), bans: [], settings: { turn: 'snap', turnAmount: 4, volume: 8, jumpscare: true, narrow: true, level: 'normal', which: 'both', graphics: 'high', voice: 0, gore: true }, stats: { escapes: 0, caught: 0, hits: 0, metres: 0 } });
+const fresh = () => ({ name: 'PEAR' + (1000 + Math.floor(Math.random() * 9000)), colour: [4, 6, 2], coins: 200, owned: ['leaf'], worn: { head: 'leaf' }, form: 'hunter', day: 0, quests: null, mods: false, key: '', device: madeUp(), bans: [], settings: { turn: 'snap', turnAmount: 4, volume: 8, jumpscare: true, narrow: true, level: 'normal', which: 'random', graphics: 'high', voice: 0, gore: true }, stats: { escapes: 0, caught: 0, hits: 0, metres: 0 } });
 
 export class Save {
-  constructor(store = globalThis.localStorage) { this.store = store; this.working = true; this.data = this.load(); this.write(); this.dirty = false; this.wait = 0; this.news = []; this.fresh = []; this.daily(); }
+  constructor(store = globalThis.localStorage) { this.store = store; this.working = true; this.data = this.load(); this.write(); this.dirty = false; this.wait = 0; this.news = []; this.fresh = []; this.finished = []; this.daily(); }
   load() {
     const d = fresh(); try { const raw = JSON.parse(this.store.getItem(KEY)); if (!raw) return d; // every field is checked, so a damaged save can never break the game
-      d.name = cleanName(raw.name) || d.name; d.colour = cleanColour(raw.colour); d.coins = clamp(Math.floor(+raw.coins) || 0, 0, 1e7); d.owned = ['leaf', ...new Set((raw.owned || []).filter(i => byId[i] && i !== 'leaf'))]; const w = cleanWear(raw.worn); d.worn = {}; for (const s in w) if (d.owned.includes(w[s])) d.worn[s] = w[s]; if (!d.worn.head) d.worn.head = 'leaf'; d.day = +raw.day || 0; d.key = isOwnerKey(raw.key) ? raw.key : ''; d.mods = raw.mods === true && !!d.key; /* older saves: type the code once more */ if (/^[a-z0-9]{16}$/.test(raw.device)) d.device = raw.device; d.bans = (Array.isArray(raw.bans) ? raw.bans : []).filter(b => b && /^[a-z0-9]{16}$/.test(b.d)).slice(0, 60).map(b => ({ d: b.d, n: cleanName(b.n) || 'PEAR' })); d.form = cleanForm(raw.form); if (d.form !== 'hunter' && !d.owned.includes(d.form)) d.form = 'hunter';
-      for (const k in d.settings) if (raw.settings && typeof raw.settings[k] === typeof d.settings[k]) d.settings[k] = raw.settings[k]; for (const k in d.stats) d.stats[k] = Math.max(0, +(raw.stats || {})[k] || 0); if (!['low', 'medium', 'high', 'ultra'].includes(d.settings.graphics)) d.settings.graphics = 'high'; d.settings.volume = clamp(d.settings.volume, 0, 9); d.settings.voice = clamp(d.settings.voice | 0, 0, 2); d.settings.turnAmount = clamp(d.settings.turnAmount, 1, 9); } catch (e) { /* no save yet, or unreadable: start fresh */ } return d;
+      d.name = cleanName(raw.name) || d.name; d.colour = cleanColour(raw.colour); d.coins = clamp(Math.floor(+raw.coins) || 0, 0, 1e7); d.owned = ['leaf', ...new Set((raw.owned || []).filter(i => byId[i] && i !== 'leaf'))]; const w = cleanWear(raw.worn); d.worn = {}; for (const s in w) if (d.owned.includes(w[s])) d.worn[s] = w[s]; if (!d.worn.head) d.worn.head = 'leaf'; d.day = +raw.day || 0; d.quests = raw.quests && typeof raw.quests === 'object' ? raw.quests : null; d.key = isOwnerKey(raw.key) ? raw.key : ''; d.mods = raw.mods === true && !!d.key; /* older saves: type the code once more */ if (/^[a-z0-9]{16}$/.test(raw.device)) d.device = raw.device; d.bans = (Array.isArray(raw.bans) ? raw.bans : []).filter(b => b && /^[a-z0-9]{16}$/.test(b.d)).slice(0, 60).map(b => ({ d: b.d, n: cleanName(b.n) || 'PEAR' })); d.form = cleanForm(raw.form); if (d.form !== 'hunter' && !d.owned.includes(d.form)) d.form = 'hunter';
+      for (const k in d.settings) if (raw.settings && typeof raw.settings[k] === typeof d.settings[k]) d.settings[k] = raw.settings[k]; for (const k in d.stats) d.stats[k] = Math.max(0, +(raw.stats || {})[k] || 0); if (!['low', 'medium', 'high', 'ultra'].includes(d.settings.graphics)) d.settings.graphics = 'high'; d.settings.which = cleanWhich(d.settings.which); d.settings.volume = clamp(d.settings.volume, 0, 9); d.settings.voice = clamp(d.settings.voice | 0, 0, 2); d.settings.turnAmount = clamp(d.settings.turnAmount, 1, 9); } catch (e) { /* no save yet, or unreadable: start fresh */ } return d;
   }
   write() { try { this.store.setItem(KEY, JSON.stringify(this.data)); this.working = true; } catch (e) { this.working = false; } this.dirty = false; this.wait = 0; }
   /** Saves small changes every few seconds; important ones are written at once. */
@@ -31,7 +33,11 @@ export class Save {
 
   earn(n, why) { this.data.coins = Math.min(this.data.coins + n, 1e7); this.news.push({ n, why }); this.fresh.push({ n, why }); this.dirty = true; }
   /** A present the first time you play each day. */
-  daily(now = Date.now()) { const today = Math.floor(now / DAY); if (today > this.data.day) { this.data.day = today; this.earn(100, 'DAILY GIFT'); this.write(); return true; } return false; }
+  daily(now = Date.now()) { const today = Math.floor(now / DAY); this.data.quests = cleanQuests(this.data.quests, today); if (today > this.data.day) { this.data.day = today; this.earn(100, 'DAILY GIFT'); this.write(); return true; } return false; }
+  /** Today's quests: see quests.js. */
+  get quests() { return listOf(this.data.quests); }
+  /** Something a quest might be counting has happened. Finished quests pay at once and are listed in this.finished. */
+  quest(on, n = 1, what = '') { const q = this.data.quests, before = this.quests.filter(x => x.done).length, done = count(q, on, n, what); this.dirty = true; if (!done.length) return; for (const d of done) { this.earn(d.pay, 'QUEST DONE'); this.finished.push(d); } if (before + done.length === this.quests.length) { this.earn(BONUS, 'ALL QUESTS DONE'); this.finished.push({ text: 'ALL OF TODAYS QUESTS', pay: BONUS, all: true }); } this.write(); }
   owns(id) { return id === 'hunter' || this.data.owned.includes(id); }
   buy(id) { const i = byId[id]; if (!i || this.owns(id)) return 'owned'; if (this.data.coins < i.price) return 'poor'; this.data.coins -= i.price; this.data.owned.push(id); if (i.slot === 'form') this.data.form = id; else this.data.worn[i.slot] = id; this.write(); return 'bought'; }
   wear(id) { const i = byId[id]; if (!i || !this.owns(id)) return false; if (i.slot === 'form') { this.data.form = id; this.write(); return true; } if (this.data.worn[i.slot] === id) { if (i.slot === 'head' && id === 'leaf') return true; delete this.data.worn[i.slot]; if (i.slot === 'head') this.data.worn.head = 'leaf'; } else this.data.worn[i.slot] = id; this.write(); return true; }

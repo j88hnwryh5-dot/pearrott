@@ -28,7 +28,7 @@ export const MODS = [
   { id: 'bright', page: 3, name: 'LIGHTS ON', values: [false, true] },
   { id: 'coins', page: 3, name: 'GET 1000 COINS' },
   { id: 'wardrobe', page: 3, name: 'UNLOCK ALL COSMETICS' },
-  { id: 'monsters', page: 3, name: 'UNLOCK BOTH MONSTERS' },
+  { id: 'monsters', page: 3, name: 'UNLOCK ALL MONSTERS' },
   ...Object.entries(SHAPES).map(([k, s]) => ({ id: 'build-' + k, page: 4, name: s.name })),
   { id: 'build-clear', page: 4, name: 'CLEAR ALL' },
   ...['pick', 'form', 'kick', 'ban', 'banned', 'pardon', 'sounds', 'haunt', 'doll'].map(k => ({ id: 'own-' + k, page: 5, name: '', owner: true })), // named by owner.js
