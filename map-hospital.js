@@ -1,5 +1,6 @@
 // HOSPITAL: Saint Bosc's, closed for forty years. Two wards, an operating theatre, a pharmacy, an X-ray room, a morgue
 // and a boiler room, round a loop of corridors. Distances in metres. You arrive by lift at +Z.
+import { asylum } from './map-far.js';
 import { MapKit } from './mapkit.js';
 import { furnish, webs, scatter } from './furnish.js';
 import { cabin } from './lift.js';
@@ -22,7 +23,7 @@ export function hospital() {
 
   // ---- Shell ----
   k.slab(-13.2, -24.2, 13.2, 12.1, 0, { mat: 'lino', t: 0.3 }); k.slab(-13.2, -24.2, 13.2, 12.1, H + 0.24, { mat: 'ceiling' }); for (const [a, b, c, d, m] of [[-13, -15, -2, -6, 'ceramic'], [-13, -24, 0, -18, 'ceramic'], [0, -24, 13, -18, 'concrete'], [-13, 4, -6, 12, 'carpet']]) k.slab(a, b, c, d, 0.006, { mat: m, t: 0.02 });
-  wall(-13, 12, 13, 12, [[13, 1.7, 2.25]]); wall(13, 12, 13, -24); wall(13, -24, -13, -24, [], 'ceramic', 'ceramic'); wall(-13, -24, -13, 12);
+  wall(-13, 12, 13, 12, [[13, 1.7, 2.25]]); wall(13, 12, 13, -24); wall(13, -24, -13, -24, [[5.5, 1.5, 2.25], [16, 1.5, 2.25]], 'ceramic', 'ceramic'); wall(-13, -24, -13, 12);
   wall(-6, 4, -6, 12, [[4, 1.3, 2.25]]); wall(6, 4, 6, 12, [[5, 1.3, 2.25]]); wall(-13, 4, 13, 4, [[2, 0.95, 0.95], [13, 3, 2.5], [24, 0.95, 0.95]]);
   wall(-2, 4, -2, -3, [[3, 1.5, 2.25]]); wall(2, 4, 2, -3, [[3.5, 1.5, 2.25]]); wall(-13, -3, -2, -3, [[3, 1.5, 2.25]]); wall(2, -3, 13, -3, [[8, 1.5, 2.25]]);
   wall(-2, -6, -2, -15, [[5, 1.5, 2.25]], 'ceramic', 'ceramic'); wall(2, -6, 2, -15, [[7, 1.4, 2.25]]); wall(-13, -6, -2, -6, [[4, 1.9, 2.25]], 'ceramic', 'ceramic'); wall(2, -6, 13, -6, [[4, 1.4, 2.25]]); wall(2, -10.5, 13, -10.5, [[9.5, 0.95, 0.95]]);
@@ -86,5 +87,6 @@ export function hospital() {
   scatter(k, [[-1.5, 0, 9.2], [1.2, 0, 6], [0.3, 0, -0.5], [-0.4, 0, -7], [0.8, 0, -13.8], [-5, 0, -4.4], [7, 0, -4.6], [-9, 0, -16.8], [5.5, 0, -16.4], [-10.4, 0, 6.4], [-9, 0, 9.8], [8, 0, -12], [6, 0, -7], [-10, 0, 1], [9.5, 0, 0.5], [3, 0, -21.8], [-3, 0, -19.6]]);
   k.pears = [[0.6, 9.6, 0.3], [-0.6, 10, 0.3], [3.3, 8.5, 0.3], [-9, 5.3, 0.3], [9.6, 10.4, 0.3], [-9.6, 0.5, 0.3], [9.8, -1, 0.3], [0.4, -4.5, 0.3], [-10.4, -10.4, 0.3], [6.4, -9.9, 0.3], [9.6, -13.9, 0.3], [0, -16.5, 0.3], [-7.2, -22.6, 0.3], [6.4, -20.4, 0.3]];
   k.hides = [[-10.8, 0, 9], [11.6, 0, 6.8], [-11, 0, 0.6], [11.2, 0, 0.2], [-12, 0, -4.4], [11.6, 0, -4], [-4.2, 0, -12.6], [11.6, 0, -9.6], [9.8, 0, -12.2], [-11.2, 0, -16.6], [11.4, 0, -16.6], [-2.2, 0, -21.4], [9.4, 0, -21.4]];
-  return { id: 'hospital', long: 12, name: 'Hospital', kit: k, lift: true, spawn: { x: 0, z: 10, yaw: 0 }, gate: [0, 12], box: [[-13.1, -0.5, -24.1], [13.1, 3.2, 14.3]], nav: { min: [-13, -0.5, -24], max: [13, 2.4, 12] }, indoor: true, ceiling: 2.6, ambient: 0.62, fog: 0.045 };
+  asylum(k, wall, tube);
+  return { id: 'hospital', long: 26, name: 'Hospital', kit: k, lift: true, spawn: { x: 0, z: 10, yaw: 0 }, gate: [0, 12], box: [[-13.1, -0.5, -38.1], [13.1, 3.2, 14.3]], nav: { min: [-13, -0.5, -38], max: [13, 2.4, 12] }, indoor: true, ceiling: 2.6, ambient: 0.62, fog: 0.045 };
 }

@@ -111,6 +111,17 @@ Limits: there is no central server, so a ban only works in rooms where an owner 
 As the Hunter, reach out slowly and squeeze to grab a bird. Grab with the other claw as well and pull your hands apart. Swinging an open claw only cuts. The Reaper grabs with the left hand, then swings the scythe. The Blind One kills by touch. A grabbed bird has 3.5 seconds to shake its arms and get away.
 GORE can be turned off on the computer's COMFORT page. Public servers only ever show feathers, because strangers of any age may be there.
 
+## Weapons, arms, punches and kill scenes
+- Playing as a monster: **A uses the weapon**. B is the second power of the nurse (charge), the fisherman (find birds) and the Reaper (vanish). Bare hands: hold both fists together briefly for A, longer for B.
+- **Tear an arm off:** squeeze on a wing and yank. The bird lives with one arm and cannot fly or glide. It grows back in the lobby, or when the match ends. Losing the second arm as well kills.
+- **Head and spine:** one claw on the head, one on the body, pull apart. Both claws on the same part tears the bird in half, as before.
+- **Punching another bird** opens a wound that closes after 45 seconds. It never does any damage.
+- Blood only shows in private rooms and offline, and only with GORE on. Public servers get feathers.
+- When a monster catches you, it lifts you up and kills you with its own weapon (`kill.js`). Turn JUMPSCARES off for a plain fade.
+
+## Roller coaster
+In the carnival. The train waits 14 seconds at the station: stand next to a car and squeeze to sit down. A jumps off. Nothing can catch you on the ride. The view turns with the track but never tips or rolls. Everybody in a room sees the same train.
+
 ## Files
 | File | What it does |
 |---|---|

@@ -1,6 +1,7 @@
 // Online rooms. Players meet through the PEARROT server when it is running (relay.js). Without it they connect
 // directly to each other (WebRTC), and PeerJS's free matchmaking server helps them find each other. One player in each room, the host, passes messages between the rest.
 // If the host leaves, somebody else in the room takes over within a few seconds.
+import { EFFECTS } from './specials.js';
 import { cleanLook, cleanForm } from './save.js';
 import { clamp } from './math.js';
 import { cleanMic } from './voice.js';
@@ -14,7 +15,7 @@ export const MAX_PLAYERS = 8, SERVERS = 8;
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no O, 0, I or 1: they look alike
 export const randomCode = (n = 5) => Array.from({ length: n }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
 export const cleanCode = c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-const numbers = (a, n, far = 200) => (Array.isArray(a) && a.length === n && a.every(v => Number.isFinite(v)) ? a.map(v => clamp(v, -far, far)) : null);
+const numbers = (a, n, far = 320) => (Array.isArray(a) && a.length === n && a.every(v => Number.isFinite(v)) ? a.map(v => clamp(v, -far, far)) : null);
 /** A random number your headset made up for itself, so a room can recognise it again. */
 export const cleanDevice = d => (typeof d === 'string' && /^[a-z0-9]{16}$/.test(d) ? d : '');
 export const cleanBans = l => (Array.isArray(l) ? l : []).slice(0, 60).map(b => ({ d: cleanDevice(b && b.d), n: String((b && b.n) || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12) || 'PEAR' })).filter(b => b.d);
@@ -137,12 +138,13 @@ export class Net {
     if (m.t === 'own') { if (this.host) this.own(id, m); return; } if (m.t === 'admin') { if (this.host) { const say = this.judge(id, String(m.a), m.who); if (this.links.has(id)) this.tell(id, { t: 'say', s: say }); } return; }
     if (m.t === 'owners' || m.t === 'banned' || m.t === 'say' || m.t === 'hold' || m.t === 'torn' || m.t === 'hurt') { // only the host may say these
       if (this.host || id !== this.hostId) return; if (m.t === 'owners') { this.owners = new Set((Array.isArray(m.l) ? m.l : []).slice(0, 8).map(n => n | 0)); this.events.push({ t: 'owners' }); } if (m.t === 'banned') { const [b] = cleanBans([m.b]); if (b) this.events.push({ t: 'banned', b }); } if (m.t === 'say') this.events.push({ t: 'say', s: String(m.s).toUpperCase().replace(/[^A-Z0-9 .,']/g, '').slice(0, 50) });
-      if (m.t === 'hold') this.events.push({ t: 'hold', by: m.by | 0, who: m.who | 0 }); if (m.t === 'hurt') this.events.push({ t: 'hurt', who: m.who | 0 }); if (m.t === 'torn') { const at = numbers(m.at, 3), dir = numbers(m.dir, 3, 1); if (at && dir) this.events.push({ t: 'torn', who: m.who | 0, by: m.by | 0, at, dir, how: m.how === 'cut' ? 'cut' : 'rip' }); } return;
+      if (m.t === 'hold') this.events.push({ t: 'hold', by: m.by | 0, who: m.who | 0 }); if (m.t === 'hurt') this.events.push({ t: 'hurt', who: m.who | 0 }); if (m.t === 'torn') { const at = numbers(m.at, 3), dir = numbers(m.dir, 3, 1); if (at && dir) this.events.push({ t: 'torn', who: m.who | 0, by: m.by | 0, at, dir, how: ['cut', 'spine', 'arm0', 'arm1'].includes(m.how) ? m.how : 'rip' }); } return;
     }
+    if (m.t === 'clock') { if (!this.host && id === this.hostId && Number.isFinite(m.v)) this.events.push({ t: 'clock', v: m.v }); return; }
     if (m.t === 'game' || m.t === 'role') { if (!this.host && id === this.hostId) this.events.push(m.t === 'game' ? { t: 'game', v: m.v } : { t: 'role', r: m.r === 'shifter' ? 'shifter' : 'bird' }); return; } // only the host referees
     if (m.t === 'play') { if (this.host) this.events.push({ t: 'play', id, a: String(m.a).slice(0, 8), who: m.who | 0 }); return; }
     if (m.t === 'morph') { if (!this.owners.has(id) || !this.room || this.room.open) return; m = { t: 'morph', f: cleanForm(m.f), on: m.on ? 1 : 0, v: m.v ? 1 : 0 }; this.events.push({ ...m, id }); } else if (m.t === 'spook') { m = cleanTrick(m); if (!m || !this.owners.has(id) || !this.room || this.room.open) return; this.events.push({ ...m, id }); } else if (m.t === 'mic') { const p = this.players.get(id); if (!p) return; p.mic = cleanMic(m); m = { t: 'mic', ...p.mic }; } else if (m.t === 'blk') { const b = m.a === 1 ? cleanBlock(m.b) : null; if (m.a === 1 && !b) return; this.events.push({ t: 'blk', id, a: m.a | 0, b, n: m.n | 0 }); } else
-    if (m.t === 'look') { const p = this.players.get(id); if (p) { p.look = cleanLook(m.look); this.events.push({ t: 'look', id }); } } else if (m.t === 'mon') { if (!Number.isInteger(m.z)) return; this.events.push({ t: 'mon', id, z: m.z, h: numbers(m.h, 32), m: numbers(m.m, 24), k: m.k ? cleanLook(m.k) : null, ev: Array.isArray(m.ev) ? m.ev.slice(0, 12) : [] }); } else if (m.t === 'fx') { const v = numbers(m.v, 6); if (!v || !['shot', 'flip', 'plunge', 'slam'].includes(m.k)) return; m = { t: 'fx', k: m.k, v, who: m.who | 0 }; this.events.push({ ...m, id }); } else if (m.t === 'pear') { const v = numbers(m.v, 8); if (v) this.events.push({ t: 'pear', id, v }); } else if (m.t === 'act') this.events.push({ t: 'act', id, a: String(m.a).slice(0, 12), z: m.z | 0, v: numbers(m.v, 3) }); else return;
+    if (m.t === 'look') { const p = this.players.get(id); if (p) { p.look = cleanLook(m.look); this.events.push({ t: 'look', id }); } } else if (m.t === 'mon') { if (!Number.isInteger(m.z)) return; this.events.push({ t: 'mon', id, z: m.z, h: numbers(m.h, 32), m: numbers(m.m, 24), k: m.k ? cleanLook(m.k) : null, ev: Array.isArray(m.ev) ? m.ev.slice(0, 12) : [] }); } else if (m.t === 'fx') { const v = numbers(m.v, 6); if (!v || !EFFECTS.includes(m.k)) return; m = { t: 'fx', k: m.k, v, who: m.who | 0 }; this.events.push({ ...m, id }); } else if (m.t === 'limb') { m = { t: 'limb', v: m.v & 3 }; this.events.push({ ...m, id }); } else if (m.t === 'punch') { const at = numbers(m.at, 3); if (!at || !(m.p >= 0 && m.p < 4)) return; m = { t: 'punch', who: m.who | 0, p: m.p | 0, at }; this.events.push({ ...m, id }); } else if (m.t === 'pear') { const v = numbers(m.v, 8); if (v) this.events.push({ t: 'pear', id, v }); } else if (m.t === 'act') this.events.push({ t: 'act', id, a: String(m.a).slice(0, 12), z: m.z | 0, v: numbers(m.v, 3) }); else return;
     if (this.host) this.toAll({ ...m, from }, from);
   }
   take(id, s) { const p = this.players.get(id), v = numbers(s, 24); if (p && v) { p.state = v; p.fresh = true; } }

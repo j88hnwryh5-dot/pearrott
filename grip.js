@@ -26,6 +26,8 @@ export class Wild {
   constructor() { this.hearts = {}; }
   /** Returns 'hurt', 'dead' or ''. */
   hit(who, form) { const h = this.hearts[who] || (this.hearts[who] = { n: 2, guard: 0, t: 0 }); if (h.guard > 0) return ''; h.guard = GRIP.guard; h.t = GRIP.heal; h.n = form === 'blind' ? 0 : h.n - 1; if (h.n > 0) return 'hurt'; this.fell(who); return 'dead'; }
+  /** Nothing more for a moment: it has just lost an arm. */
+  spare(who) { const h = this.hearts[who] || (this.hearts[who] = { n: 2, guard: 0, t: 0 }); h.guard = GRIP.guard; h.t = Math.max(h.t, GRIP.heal); }
   /** A little peace after waking up in the lobby. */
   fell(who) { this.hearts[who] = { n: 2, guard: 5, t: 6 }; }
   safe(who) { return !!(this.hearts[who] && this.hearts[who].guard > 0); }

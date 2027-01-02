@@ -7,8 +7,13 @@ export const SPECIAL = {
   flip: { reach: [0, 1.75], wind: 0.34, lock: 0.1, after: 0.7, rest: 7, event: 'flip' },
   plunge: { reach: [2.2, 9], wind: 0.85, lock: 0.25, after: 1.3, rest: 6, event: 'plunge' },
   slam: { reach: [0, 4], wind: 0.95, lock: 0.3, after: 0.85, rest: 5, event: 'slam' },
+  needle: { reach: [0, 2.5], wind: 0.8, lock: 0.15, after: 0.8, rest: 9, event: 'jab' },
+  hook: { reach: [2, 8], wind: 0.95, lock: 0.3, after: 1.4, rest: 7, event: 'hook' },
+  scythe: { reach: [0, 2.9], wind: 0.8, lock: 0.2, after: 0.9, rest: 5, event: 'reap' },
 };
-export const SHOT = { far: 20, wide: 0.34 }, SLAM = { far: 4.4 }, PULL = { time: 1.5, speed: 5.2, flaps: 0.42 };
+/** Everything a tool can do to somebody. These are also the only ones another player's headset may announce. */
+export const EFFECTS = ['shot', 'flip', 'plunge', 'slam', 'jab', 'hook', 'reap'];
+export const SHOT = { far: 20, wide: 0.34 }, SLAM = { far: 4.4 }, JAB = { far: 2.9, sleep: 6 }, REAP = { far: 3.1, wide: 0.35 }, PULL = { time: 1.5, speed: 5.2, flaps: 0.42 };
 
 /** Every frame while it is awake. Returns true while it stands still to use its tool. h = the Hunter. */
 export function wield(h, dt, player, dist, events) {

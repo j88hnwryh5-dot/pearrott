@@ -175,7 +175,7 @@ export class Hunter {
     if (this.state === 'search' && this.hides.length) { this.goal = [...this.hides.shift()]; this.peek = 1; }
     else {
       const r = this.rnd(), a = this.rnd() * 6.283, near = this.state === 'search' ? [this.pos[0], this.nav.nodes[this.here].y, this.pos[2], 3.5] : r < 0.5 ? [p[0], p[1] - 0.5, p[2], 5] : null;
-      if (near) this.goal = this.nav.point(this.nav.nearest(near[0] + Math.cos(a) * near[3], near[1], near[2] + Math.sin(a) * near[3])); else if (r < 0.7 && this.map.hides.length) { this.goal = [...this.map.hides[Math.floor(this.rnd() * this.map.hides.length)]]; this.peek = 1; } else this.goal = this.nav.point(this.nav.random(this.rnd));
+      if (near) this.goal = this.nav.point(this.nav.nearest(near[0] + Math.cos(a) * near[3], near[1], near[2] + Math.sin(a) * near[3])); else if (r < 0.7 && this.map.hides.length) { const all = this.map.hides, close = all.filter(h => Math.hypot(h[0] - this.pos[0], h[2] - this.pos[2]) < 14), list = close.length ? close : all; this.goal = [...list[Math.floor(this.rnd() * list.length)]]; this.peek = 1; } // somewhere it can get to before it gives up else this.goal = this.nav.point(this.nav.random(this.rnd));
     } this.think = 0;
   }
 

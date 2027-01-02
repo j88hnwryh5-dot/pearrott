@@ -1,4 +1,5 @@
 // PIZZERIA and MANSION. Distances in metres; x is left-right, z is front-back.
+import { partyHall, winterGarden } from './map-far.js';
 import { MapKit } from './mapkit.js';
 import { arcade, ballroom } from './map-more.js';
 
@@ -37,8 +38,8 @@ export function pizzeria() {
   for (const [x, z, s] of [[11.3, -9, -1], [11.3, -7.2, -1], [5, -9, 1], [11.3, -5, -1]]) { k.box([x, 1, z], [0.9, 2, 1.2], { mat: 'metal' }); for (const q of [-1, 1]) { k.box([x + s * 0.46, 1.02, z + q * 0.285], [0.05, 1.84, 0.54], { mat: 'steel', ghost: true }); k.bar([x + s * 0.53, 0.85, z + q * 0.07], [x + s * 0.53, 1.3, z + q * 0.07], 0.016, 0.016, { mat: 'black', ghost: true }); } } for (const z of [-8.6, -6.6]) { k.bar([8, 3.2, z], [8, 2.3, z], 0.02, 0.02, { mat: 'steel' }); k.sweep([[8, 2.3, z], [8.07, 2.2, z], [8, 2.12, z], [7.94, 2.18, z]], [0.014, 0.014, 0.012, 0.006], { mat: 'steel', ghost: true }); k.turned([8, 1.1, z], [[0.03, 0], [0.13, 0.12], [0.22, 0.4], [0.2, 0.68], [0.11, 0.9], [0.05, 1.03]], { mat: 'leather' }); for (const s of [-1, 1]) for (let i = 0; i < 4; i++) k.sweep([[8 + s * 0.02, 1.68 - i * 0.1, z + 0.21], [8 + s * 0.12, 1.66 - i * 0.1, z + 0.17], [8 + s * 0.2, 1.62 - i * 0.1, z + 0.05]], [0.014, 0.016, 0.01], { mat: 'cream', ghost: true, per: 3 }); }
   for (const [x, z, p] of [[-8, 4, 3.4], [-2, 4.5, 3.6], [8, 4, 3.4], [-8, -2.5, 1.8], [4, -2.5, 2], [-8.5, -7, 2], [-0.5, -7, 2.4], [8, -6.9, 1.8]]) k.lamp([x, 2.45, z], p, 0.55); k.lamp([-3, 1, -10.9], 0.7); k.lamp([-12.8, 1, 2], 0.7);
   k.pears = [[-1, 8, 0.2], [1, 8, 0.2], [-3, 5, 0.2], [-9, 2, 0.9], [7.5, 4.6, 1.1], [8.5, 4.6, 1.1], [-8, -6, 0.2], [8, -2.5, 0.2], [-0.5, -6, 0.9], [-10, -2.5, 0.2]]; k.hides = [[-11, 0, -7], [-6.5, 0, -8], [2.5, 0, -8.5], [9.5, 0, -8.5], [9.8, 0, 6.3], [-10.5, 0, 8.3], [5, 0, 8], [-3.5, 0, -5]];
-  arcade(k);
-  return { id: 'pizzeria', long: 14, name: 'Pizzeria', kit: k, spawn: { x: 1, z: 8.6, yaw: 0.5 }, gate: [1, 10.12], box: [[-13.7, -0.5, -25.6], [12.2, 3.4, 10.2]], nav: { min: [-14, -0.5, -26], max: [12, 2.6, 10] }, indoor: true, ceiling: 2.6, ambient: 0.5, fog: 0.05 };
+  arcade(k); partyHall(k);
+  return { id: 'pizzeria', long: 28, name: 'Pizzeria', kit: k, spawn: { x: 1, z: 8.6, yaw: 0.5 }, gate: [1, 10.12], box: [[-13.7, -0.5, -39.6], [12.2, 3.4, 10.2]], nav: { min: [-14, -0.5, -40], max: [12, 2.6, 10] }, indoor: true, ceiling: 2.6, ambient: 0.5, fog: 0.05 };
 }
 
 /** Huge abandoned house: grand hall with twin staircases, eight rooms on two floors, and hidden passages. */
@@ -87,6 +88,6 @@ export function mansion() {
   const sconce = (x, y, z, nx, nz) => { k.ball([x, y - 0.12, z], [0.07 + Math.abs(nz) * 0.02, 0.11, 0.07 + Math.abs(nx) * 0.02], { mat: 'gold', ghost: true }); k.sweep([[x, y - 0.14, z], [x + nx * 0.14, y - 0.24, z + nz * 0.14], [x + nx * 0.24, y - 0.17, z + nz * 0.24]], [0.016, 0.014, 0.012], { mat: 'gold', ghost: true }); k.turned([x + nx * 0.24, y - 0.2, z + nz * 0.24], [[0.02, 0], [0.06, 0.03]], { mat: 'gold', ghost: true }); k.lamp([x + nx * 0.24, y, z + nz * 0.24], 2.2, 0); };
   for (const [x, z, nx, nz, u] of [[-12.8, 9, 1, 0, 0], [-4.14, 3.6, -1, 0, 0], [-8, -10.82, 0, 1, 0], [-4.14, -3.2, -1, 0, 0], [12.8, -1.2, -1, 0, 0], [7, -10.82, 0, 1, 0], [4.14, 8.6, 1, 0, 0], [8, 3.14, 0, 1, 0], [-3.86, 9.6, 1, 0, 0], [3.86, 9.6, -1, 0, 0], [-3.86, -0.6, 1, 0, 0], [-12.8, 8, 1, 0, 1], [12.8, 8, -1, 0, 1], [-12.8, -7.5, 1, 0, 1], [4.14, -7.5, 1, 0, 1], [-12.8, 0, 1, 0, 1], [12.8, 0, -1, 0, 1]]) sconce(x, 1.85 + u * F, z, nx, nz);
   k.pears = [[1, 8, 0.2], [-1.2, 9, 0.2], [0, 1, 0.2], [-7.3, -2, 1], [-7.3, 5.6, 0.9], [8.5, -4, 1.1], [0, -5, 0.2], [0, 0, F + 0.2], [-8, 5, F + 0.2], [8, -5, F + 0.2], [-1, -5, F + 0.2]]; k.hides = [[-6, 0, 9], [-9, 0, -9.3], [5.3, 0, 9.5], [10.5, 0, -8.5], [-3.2, 0, 2.8], [3.2, 0, 2.8], [-11, 3.4, 7], [11.3, 3.4, 7.5], [-11, 3.4, -7.5], [5, 3.4, -4], [-3, 3.4, -4]];
-  ballroom(k);
-  return { id: 'mansion', long: 16, name: 'Mansion', kit: k, spawn: { x: 0, z: 9.5, yaw: 0 }, gate: [0, 11.17], box: [[-13.2, -0.5, -27.1], [13.2, 7, 11.2]], nav: { min: [-14, -0.5, -28], max: [14, 6.2, 12] }, indoor: true, ceiling: 6.2, ambient: 1.3, fog: 0.045 };
+  ballroom(k); winterGarden(k);
+  return { id: 'mansion', long: 32, name: 'Mansion', kit: k, spawn: { x: 0, z: 9.5, yaw: 0 }, gate: [0, 11.17], box: [[-13.2, -0.5, -43.1], [13.2, 7, 11.2]], nav: { min: [-14, -0.5, -44], max: [14, 6.2, 12] }, indoor: true, ceiling: 6.2, ambient: 1.3, fog: 0.045 };
 }

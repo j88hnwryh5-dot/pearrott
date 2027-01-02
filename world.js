@@ -12,7 +12,7 @@ export const HUB = 7.2, HALL = 1.1, TALL = 2.5;
 // turn = which way round the lobby (degrees), hall = length of its tunnel. Worked out so that nothing overlaps.
 const PLACES = { mansion: [1.4, 8.2], caves: [55, 21.7], forest: [105.6, 22.3], pizzeria: [154, 6.7], carnival: [210, 18.4], orchard: [263.7, 5], circus: [312.9, 21.3] };
 /** The areas the lift goes to, and where in the world they are. Far enough out that nothing can be seen from one to another. */
-const FAR = { hospital: [135, 40], harbour: [-135, 30] };
+const FAR = { hospital: [155, 40], harbour: [-185, 30] };
 const SIZE = { hospital: 21, harbour: 24, mansion: 18, caves: 21, forest: 23.5, pizzeria: 18.5, carnival: 20.5, orchard: 15, circus: 20 };
 export const ZONES = [...Object.keys(PLACES), ...Object.keys(FAR)];
 const rad = d => (d * Math.PI) / 180;

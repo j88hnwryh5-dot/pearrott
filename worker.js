@@ -5,6 +5,8 @@ import { World } from './world.js';
 import { Store } from './store.js';
 import { setLean, lean } from './lean.js';
 import { rawParts } from './beasts.js';
+import { rawTorn } from './gore.js';
+import { rawInsides } from './wounds.js';
 import { figureParts } from './shapes-new.js';
 import { toolFigures } from './shapes-tools.js';
 
@@ -18,7 +20,7 @@ onmessage = async ({ data: { id, cell, version, done, light } }) => {
   setLean(light);
   if (done) { if (store) await store.settled(); return close(); } // never stop halfway through saving
   try {
-    if (id.startsWith('body-')) { const meshes = id === 'body-figures' ? { ...figureParts(), ...toolFigures() } : rawParts(id.slice(5)), keep = []; for (const m of Object.values(meshes)) for (const v of Object.values(m)) if (v && v.buffer && !keep.includes(v.buffer)) keep.push(v.buffer); return postMessage({ id, meshes }, keep); } // monsters and carved figures: quick to make, so they are not kept
+    if (id.startsWith('body-')) { const meshes = id === 'body-figures' ? { ...figureParts(), ...toolFigures() } : id === 'body-torn' ? rawTorn() : id === 'body-insides' ? rawInsides() : rawParts(id.slice(5)), keep = []; for (const m of Object.values(meshes)) for (const v of Object.values(m)) if (v && v.buffer && !keep.includes(v.buffer)) keep.push(v.buffer); return postMessage({ id, meshes }, keep); } // monsters and carved figures: quick to make, so they are not kept
     if (store === undefined) store = await Store.open(version);
     const key = `${id}@${cell}${lean.on ? '~' : ''}`, kept = store && await store.get(key); if (kept && kept.made && kept.made.tiles) return send(id, kept, true);
     world = world || new World(); const zone = world.zones.find(z => z.id === id), map = id === 'hub' ? world.hub : zone.map; useMap(map);

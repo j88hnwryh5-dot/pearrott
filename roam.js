@@ -28,6 +28,9 @@ class Roamer {
     const t = h.charge, k = Math.min(t, 1), done = t > 1 ? Math.min((t - 1) * 5, 1) : 0, to = h.mark || look || [E[0] - s * 3, E[1], E[2] - c * 3], put = (side, up, out) => { at[0] = E[0] + c * side - s * out; at[1] = E[1] + up; at[2] = E[2] - s * side - c * out; }; this.turn = h.yaw; this.pitch = 0;
     if (this.kind === 'gunner' || this.kind === 'plumber') { const kick = t > 1 ? Math.max(1 - (t - 1) * 3, 0) : 0; put(0.24, -0.24 + kick * 0.12, 0.34 - kick * 0.2); const d = [to[0] - at[0], to[1] - 0.12 - at[1], to[2] - at[2]]; this.turn = Math.atan2(-d[0], -d[2]); this.pitch = clamp(Math.atan2(d[1], Math.hypot(d[0], d[2])), -1.2, 1.2) + kick * 0.5; }
     if (this.kind === 'cook') { put(0.3, -0.75 + done * 0.85, 0.2 + k * 0.1 + done * 0.25); this.pitch = -0.75 * k + done * 1.9; }
+    if (this.kind === 'matron') { put(0.28 - done * 0.2, -0.2 + k * 0.12 - done * 0.12, 0.3 - k * 0.3 + done * 0.95); this.pitch = -0.1; } // drawn back, then stabbed forwards
+    if (this.kind === 'drowned') { const u = Math.sin(k * 14) * 0.12 * (1 - done); put(0.34, -0.1 + k * 0.45 + u - done * 0.3, 0.1 + done * 0.6); this.pitch = k * 1.2 - done * 1.3; }
+    if (this.kind === 'reaper') { put(0.55 - done * 1.0, 0.05 - done * 0.3, 0.15 + done * 0.45); this.turn = h.yaw - 1.1 * k + done * 2.3; this.pitch = 0.3 - done * 0.3; } // a wide sweep from its right to its left
     if (this.kind === 'joiner') { put(0.2 - done * 0.15, -0.35 + k * 0.7 - done * 1.25, 0.3 - k * 0.25 + done * 0.5); this.pitch = k * 1.9 - done * 2.7; }
   }
   /** The end of its gun or plunger, in the area's own coordinates. */

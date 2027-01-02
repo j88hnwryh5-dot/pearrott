@@ -1,5 +1,6 @@
 // The orchard hollow. This ONE description drives both the visible mesh and the
 // collision, so what you see is exactly what you can touch.
+import { barn } from './map-far.js';
 import { noise, smin, lerp, smoothstep, limb, roundBox, ellipsoid, mix3, makeRandom } from './math.js';
 import { reach, spotIn } from './map-more.js';
 import { MapKit } from './mapkit.js';
@@ -8,8 +9,8 @@ import { MapKit } from './mapkit.js';
 const kit = new MapKit();
 
 export const MIRROR = { x: -9.3, z: 4.2, width: 1.7, height: 2.05, depth: 3.6 };
-export const BOUNDS = { min: [-14.4, -1, -28.4], max: [14.4, 8.2, 14.4] };
-export const ARENA_RADIUS = 11.6, LONG = 14; // the far side is pulled out 14 m
+export const BOUNDS = { min: [-14.4, -1, -42.4], max: [14.4, 8.2, 14.4] };
+export const ARENA_RADIUS = 11.6, LONG = 28; // the far side is pulled out 28 m
 export const MOON = (() => { const v = [0.5, 0.74, 0.45], l = Math.hypot(...v); return v.map(n => n / l); })();
 export const LANTERNS = [
   { p: [2.35, 1.62, 3.2], power: 3.6 },     // beside the spawn point
@@ -118,6 +119,8 @@ fine = true; for (const [x, z, lx, lz, y] of [[-3.95, -12.3, -3.55, -12.4, 2.15]
   for (const [x0, z0, x1, z1] of [[-9.6, -12.9, -9.5, -20], [9.7, -8.4, 9.6, -15.2]]) { const n = Math.round(Math.hypot(x1 - x0, z1 - z0) / 1.15); for (let i = 0; i <= n; i++) { const t = i / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, lean = (rnd() - 0.5) * 0.35, y = G(x, z); kit.bar([x, y - 0.3, z], [x + lean * 0.5, y + 0.95, z + lean * 0.4], 0.06, 0.05, { mat: 'bark' }); kit.greens.push(['grass', x + 0.1, y - 0.02, z, 0.3, rnd() * 6, rnd()]); if (i < n && rnd() > 0.2) { const zz = z + (z1 - z0) / n, drop = rnd() < 0.3 ? 0.5 : 0; for (const h of [0.4, 0.8]) if (rnd() > 0.15) kit.bar([x, y + h, z], [x + (x1 - x0) / n, G(x, zz) + Math.max(h - (h > 0.5 ? drop : 0), 0.05), zz], 0.03, 0.024, { mat: 'bark', ghost: true, sides: 6 }); } } }
   for (let i = 0; i < 90; i++) { const [x, z] = spotIn(rnd, 10.2, LONG), y = G(x, z), q = rnd(); if (x < -6 && Math.abs(z - MIRROR.z) < 1.6) continue; kit.greens.push(q < 0.45 ? ['litter', x, y, z, 0.7, rnd(), q < 0.25 ? 'autumn' : 'dead', 9] : q < 0.75 ? ['fern', x, y - 0.02, z, 0.3 + rnd() * 0.3, rnd() * 6, rnd()] : ['flowers', x, y - 0.02, z, 0.22, rnd()]); } }
 
+const FAR_SPOTS = barn(kit, groundHeight); LANTERNS.push(...kit.lanterns);
+
 // The mirror is set into a solid outcrop of the cliff, so there is no way round the back.
 add('rock', 0.5, [-11.9, 1.3, 4.2], 4.6, (x, y, z) => roundBox(x, y, z, [-11.9, 1.3, 4.2], [2.55, 2.35, 2.55], 0, 0.5) + (noise(x * 1.1, y * 1.1, z * 1.1) - 0.5) * 0.4);
 
@@ -218,6 +221,6 @@ export function grassSpots(count) {
 /** The first map, in the same form as the others. */
 export function orchard() {
   const on = (x, z) => [x, z, groundHeight(x, z) + 0.4];
-  return { id: 'orchard', long: LONG, name: 'Orchard', parts: kit, mirror: MIRROR, ground: groundHeight, distance: worldDistance, solid: solidDistance, lanterns: LANTERNS, pears: PEAR_SPOTS.map(p => on(...p)), spawn: { x: 0, z: 6, yaw: 0 }, gate: [0, 13.3], hides: [[-6.8, 0, -3], [2.2, 0, -9], [8.8, 0, 0.5], [-5.2, 0, 7.8], [1.6, 0, -4.8], [-7.5, 0, 1.5], [7.6, 0, -4], [7.8, 0, -13.2], [-8, 0, -14.6], [-7.6, 0, -21], [4.4, 0, -22.6], [8, 0, -19.4], [0.2, 0, -15]],
-    sculpt: { min: BOUNDS.min, max: BOUNDS.max, cell: 0.155, field: (x, y, z) => earth(x, y, z, true), color: worldColor, keep: (x, y, z) => y > -0.85 && (reach(x, z, LONG) < 13.9 || (z > 0 && Math.abs(x) < 1.5 && y > -0.2 && y < 2.9) || (x < -9 && Math.abs(z - MIRROR.z) < 1.6 && y < 2.6)) }, grassSpots: () => grassSpots(2000), nav: { min: [-11.5, -1, -25.5], max: [11.5, 2.4, 11.5] }, navRadius: 10.4, ceiling: 9, ambient: 1, fog: 0.042 };
+  return { id: 'orchard', long: LONG, name: 'Orchard', parts: kit, mirror: MIRROR, ground: groundHeight, distance: worldDistance, solid: solidDistance, lanterns: LANTERNS, pears: [...PEAR_SPOTS.map(p => on(...p)), ...FAR_SPOTS.pears], spawn: { x: 0, z: 6, yaw: 0 }, gate: [0, 13.3], hides: [[-6.8, 0, -3], [2.2, 0, -9], [8.8, 0, 0.5], [-5.2, 0, 7.8], [1.6, 0, -4.8], [-7.5, 0, 1.5], [7.6, 0, -4], [7.8, 0, -13.2], [-8, 0, -14.6], [-7.6, 0, -21], [4.4, 0, -22.6], [8, 0, -19.4], [0.2, 0, -15], ...FAR_SPOTS.hides],
+    sculpt: { min: BOUNDS.min, max: BOUNDS.max, cell: 0.155, field: (x, y, z) => earth(x, y, z, true), color: worldColor, keep: (x, y, z) => y > -0.85 && (reach(x, z, LONG) < 13.9 || (z > 0 && Math.abs(x) < 1.5 && y > -0.2 && y < 2.9) || (x < -9 && Math.abs(z - MIRROR.z) < 1.6 && y < 2.6)) }, grassSpots: () => grassSpots(3000), nav: { min: [-11.5, -1, -39.5], max: [11.5, 2.4, 11.5] }, navRadius: 10.4, ceiling: 9, ambient: 1, fog: 0.042 };
 }
