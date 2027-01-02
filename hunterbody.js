@@ -5,7 +5,7 @@
 // It faces -Z. +X is its blade side, -X its ribs and claw side.
 import { smin, limb, ellipsoid, ball, noise, mix3, smoothstep, clamp } from './math.js';
 import { sculpt, paint, lathe, merge } from './sculpt.js';
-import { toGeometry, worldMaterial } from './materials.js';
+import { toGeometry, worldMaterial, stained } from './materials.js';
 
 const BONE = [0.35, 0.325, 0.285], OLD = [0.19, 0.165, 0.145], INK = [0.2, 0.022, 0.022], SKIN = [0.18, 0.14, 0.128], DARK = [0.045, 0.012, 0.012], STEEL = [0.2, 0.215, 0.225], RUST = [0.24, 0.1, 0.045];
 const UPPER = 0.78, FORE = 0.78, BLADE = 0.74, HAND = 0.5;
@@ -145,7 +145,7 @@ let built = null;
 export class HunterBody {
   constructor(scene) {
     const geo = built || (built = Object.fromEntries(Object.entries(hunterParts()).map(([k, m]) => [k, toGeometry(m)]))); // shared by every copy of it
-    const skin = worldMaterial({ light: { value: 1 } }), close = worldMaterial({ light: { value: 2.6 } }); this.skin = skin;
+    const skin = worldMaterial({ light: { value: 1 }, stain: stained }), close = worldMaterial({ light: { value: 2.6 }, stain: stained }); this.skin = skin;
     close.transparent = true; close.fog = false; this.close = close; /* jumpscare skin: drawn over the darkness, lit from within */ this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group);
     const add = k => { const m = new THREE.Mesh(geo[k], skin); m.castShadow = true; m.frustumCulled = false; this.group.add(m); return m; };
     this.head = add('skull'); this.jaw = add('jaw'); this.torso = add('torso'); this.rags = add('rags'); this.neck = add('neck');

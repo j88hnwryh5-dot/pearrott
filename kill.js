@@ -6,9 +6,10 @@ import { clamp, smoothstep } from './math.js';
 
 /** hits = when each blow lands, in seconds. style = what it does with its right hand. far = how far away its eyes are while it holds you. */
 const SCENES = {
-  hunter: { style: 'tear', far: 0.72 }, scare: { style: 'tear', far: 0.74 }, blind: { style: 'tear', far: 0.74 }, rotten: { style: 'tear', far: 1.02 }, mummy: { style: 'tear', far: 0.76 }, doll: { style: 'tear', far: 0.74 }, yeti: { style: 'tear', far: 0.9 }, mimic: { style: 'bite', far: 0.9 },
+  hunter: { style: 'tear', far: 0.72 }, scare: { style: 'tear', far: 0.74 }, blind: { style: 'tear', far: 0.74 }, rotten: { style: 'tear', far: 1.02 }, mummy: { style: 'tear', far: 0.76 }, doll: { style: 'tear', far: 0.74 }, yeti: { style: 'tear', far: 0.9 }, spider: { style: 'tear', far: 0.78 }, mimic: { style: 'bite', far: 0.9 },
   reaper: { style: 'sweep', hits: [1.25, 1.95, 2.55] }, matron: { style: 'stab', hits: [1.15, 1.6, 2.0, 2.45] }, drowned: { style: 'hook', hits: [1.25, 2.3] },
   gunner: { style: 'shoot', hits: [1.55, 2.4] }, cook: { style: 'smash', hits: [1.15, 1.75, 2.35] }, plumber: { style: 'plunge', hits: [1.2, 2.3] }, joiner: { style: 'smash', hits: [1.3, 2.35] },
+  logger: { style: 'sweep', hits: [1.1, 1.5, 1.9, 2.3, 2.6] }, stoker: { style: 'shoot', hits: [1.5, 1.9, 2.3] }, keeper: { style: 'smash', hits: [1.2, 1.8, 2.4] },
 };
 export const LENGTH = 2.95;
 const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), NOISE = { stab: ['squish', 1.6], sweep: ['scratch', 1.3], hook: ['cloth', 0.6], shoot: ['gunshot', 1], smash: ['slam', 1.1], plunge: ['pop', 0.6], tear: ['cloth', 0.5], bite: ['bones', 0.9] };
@@ -64,7 +65,7 @@ export class KillScene {
   /** Something lands. */
   blow(i) {
     const g = this.g, M = g.modes, G = M.gore, last = i === this.hits.length - 1, chest = this.at(0, -0.3, -0.2), style = this.scene.style, s = g.sound, play = (n, o) => s && s.play(n, o), [name, rate] = NOISE[style]; g.xr.pulse(0, 1, last ? 600 : 220); g.xr.pulse(1, 1, last ? 600 : 220); play(name, { level: 1.3, rate }); play('hurt', { level: 0.9, rate: 1.3 + i * 0.12 }); G.plume(chest, 10, g.avatar.geo); if (last) g.fade.to(1, 0.4);
-    if (!M.gory) return; play('squish', { level: 1.5, rate: 0.9 - i * 0.1 }); play('bones', { level: 1.2, rate: 1 - i * 0.12, delay: 0.05 }); const out = [Math.sin(this.yaw) * -1, 0.25, Math.cos(this.yaw) * -1]; G.spray(chest, out, 90, 2.6, 0.8); G.spray(this.at(0, -0.16, -0.42), [0, 0.5, 0], 60, 1.9, 0.9); G.spray(chest, [0, 1, 0], 40, 2, 0.6); this.mess.material.opacity = Math.min(this.mess.material.opacity + (last ? 0.6 : 0.4), 0.95); G.pump(() => (this.on ? [this.at(0, -0.34, -0.22), [out[0] * 0.6, 0.3, out[2] * 0.6]] : null), 1.5, 1);
+    if (!M.gory) return; G.smear(0.2); play('squish', { level: 1.5, rate: 0.9 - i * 0.1 }); play('bones', { level: 1.2, rate: 1 - i * 0.12, delay: 0.05 }); const out = [Math.sin(this.yaw) * -1, 0.25, Math.cos(this.yaw) * -1]; G.spray(chest, out, 90, 2.6, 0.8); G.spray(this.at(0, -0.16, -0.42), [0, 0.5, 0], 60, 1.9, 0.9); G.spray(chest, [0, 1, 0], 40, 2, 0.6); this.mess.material.opacity = Math.min(this.mess.material.opacity + (last ? 0.6 : 0.4), 0.95); G.pump(() => (this.on ? [this.at(0, -0.34, -0.22), [out[0] * 0.6, 0.3, out[2] * 0.6]] : null), 1.5, 1);
     const d = M.hurtOf(M.me); if (d && style === 'tear' && !last) { const k = i; if (!d.lost[k]) { G.arm(g.avatar, [...this.eye], this.yaw, k, true, () => { const h = this.on && this.pose.hands[k ? 0 : 1]; return h ? { pos: h.pos, quat: h.quat } : null; }); d.lost[k] = this.lost[k] = true; } this.front(true); } else if (d) d.open('torso', this.at((i % 2 ? 0.1 : -0.1), -0.33, -0.3));
   }
   end() { if (!this.on) return; this.on = false; this.mess.visible = false; this.mess.material.opacity = 0; this.front(false); const b = this.cast[this.kind]; if (b) b.group.visible = false; else if (this.kind === 'mimic') this.g.mimicBody.endLunge(); this.g.modes.mend(); }

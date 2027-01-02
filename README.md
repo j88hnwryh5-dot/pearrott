@@ -2,22 +2,30 @@
 
 An online VR horror game for Meta Quest 3S. No legs, no mercy.
 
-**Play:** open the GitHub Pages address in the Quest browser and pull the trigger anywhere on the page. You are in the lobby straight away. (Web browsers do not let a page start VR without one press.) The first visit builds the areas; after that they are kept on the headset and load much faster, until the game is updated. Seven areas lead off it by tunnel: Mansion, Caves, Forest, Pizzeria, Carnival, Orchard and Circus. The **lift** goes to four more: the Hospital, the Harbour, the Museum and the Peak. Walk in and touch a button. Each player rides by themselves, and not during a match.
+**Play:** open the GitHub Pages address in the Quest browser and pull the trigger anywhere on the page. You are in the lobby straight away. (Web browsers do not let a page start VR without one press.) The first visit builds the areas; after that they are kept on the headset and load much faster, until the game is updated. Seven areas lead off it by tunnel: Mansion, Caves, Forest, Pizzeria, Carnival, Orchard and Circus. The lift goes to the Hospital, Harbour, Museum, Peak, Subway and Swamp, and down to the LOWER LOBBY. Walk in and touch a button. Each player rides by themselves, and not during a match.
 
 ## Controls
 - **Move:** push off the ground and walls with your hands. Slam both down to jump.
 - **Fly:** spread your arms and flap. Hold them out to glide. Dip a wing to steer.
 - **Turn:** right stick.
 - **Pears:** grip to pick up, swing and let go to throw.
+- **Flashlight:** X turns it on and off (A if you are left-handed). It shines where your wing points; HEAD LIGHT on the CONTROLS page makes it follow your eyes instead. It lasts about 2 minutes and fills up while it is off. Monsters see a bird with a light from further away.
 - **Buttons and keys:** touch them with the tip of your wing (the small gold dot).
 
 ## The lobby
 - **Computer:** rooms, public servers (with the game and map each one is playing), games, quests, profile, name, colour, voice, players, turning, controls, comfort, view, sound, monsters, graphics and mods. The blue arrows change page.
 - **Shop:** its own big round room, between the Caves and the Forest, through the opening with the striped awning. Sixteen stands hold hats, faces, neck things, whole outfits, gloves and effects. Touch something on a stand to see it at the counter, try things on the model and buy them with PEAR COINS. Buying takes two presses. MINE shows everything you own. SPECIAL has effects that float around you. Things marked LIMITED are only sold in certain months, but you keep them for good.
-- **Podiums:** one each for REGULAR, BE THE MONSTER, IMPOSTER, SANDBOX, INFECTION, HOT PEAR and PEAR RUSH. Touch PLAY on the desk in front. MAP picks where the match is.
+- **Podiums:** one each for REGULAR, BE THE MONSTER, IMPOSTER, SANDBOX, INFECTION, HOT PEAR, PEAR RUSH, FREEZE TAG and LIGHTS OUT. Touch PLAY on the desk in front. MAP picks where the match is.
 - **Toys:** pear hoop, swinging targets, trampoline, and a plush monster to punch. Pears go back to their trays by themselves.
 - **Quest board:** three quests a day and three harder ones each week, the same for everybody, with a bonus for all three. Collect what you earned on the shelf under the board, or on the computer's QUESTS page. Anything you forget to collect is paid when the day or week ends. Daily quests can all be done alone; some weekly ones need a game.
 - **Coins:** 100 a day, 30 for escaping a chase, 15 for hitting a monster with a pear, 10 for every 30 seconds out in the areas.
+
+## The lower lobby
+Take the lift to LOWER LOBBY. It is the same lobby and every map again, but mossy, bloody and dark. Only a few lamps still work, faintly, and they flicker. You need your flashlight all the time down there. The lift on that floor goes back up. From the lower lobby the lift also goes to the dark versions of its maps.
+
+Players upstairs and downstairs cannot see or hear each other. The shop and games are only upstairs. Blood down there follows the GORE setting; the moss stays.
+
+**Power cuts:** now and then the lamps in an ordinary map go out for a short time. POWER CUTS on the VIEW page turns that off.
 
 ## Your own server
 `server.js` is the game server. GitHub Pages cannot run it, so it lives on [Render](https://render.com), which has a free plan.
@@ -41,14 +49,20 @@ The room's host starts them at the podiums in the lobby, or on the computer's GA
 - **Infection** (2+): one monster. Everybody it catches becomes a monster too. Birds win if anybody is left after 4 minutes.
 - **Hot Pear** (2+): one bird holds a burning pear. Touch somebody to pass it on before it goes off. Last one standing wins.
 - **Pear Rush** (1+): 3 minutes to grab golden pears while a wild monster hunts you. Being caught costs two pears.
+- **Freeze Tag** (3+): a monster freezes birds into ice. A bird that touches a frozen one thaws it.
+- **Lights Out** (1+): survive 4 minutes on the lower floor of a map with a wild monster. Your flashlight runs down faster, so find the glowing batteries.
 
 ## Monsters with tools
-All four give a warning first. They are in every map in regular play, on the MONSTERS page, and in the shop.
+These all give a warning first. They are in every map in regular play, on the MONSTERS page, and in the shop.
 
 - **The Gunslinger:** a red line shows where his gun points. Move before he fires. Two hits and you are caught; a hit heals after about 20 seconds.
 - **The Fry Cook:** flips you into the air with his spatula before he can catch you. Fly away before you land.
 - **The Plumber:** his plunger sticks to you and pulls you in. Flap hard to tear it off.
 - **The Carpenter:** when he lifts his hammer, get off the ground, or the slam dazes you for a second.
+- **The Spider:** drops on you from the ceiling, and spits webs. Flap hard to shake a web off.
+- **The Lumberjack:** his chainsaw cuts close to him, and he opens hiding places with it. Keep running.
+- **The Stoker:** breathes fire from his arm, and the floor goes on burning. Do not run in a straight line, and keep off the flames.
+- **The Beekeeper:** sends bees after you. Fly fast, or get into water.
 
 When you ARE one of them, A (or both fists together) uses the tool.
 - **Sandbox** (1+, private or offline): Y opens the menu with a BUILD page. Trigger places a shape, B removes the one you point at. 120 shapes at most; they are not saved. FURNITURE has sofas, lamps, trees and more. With nothing chosen, squeeze a shape or a piece of furniture to carry it, and let go while moving to throw it. WORLD changes the light, mist and gravity for everybody, and adds up to five monsters in the area you are standing in.
@@ -82,7 +96,7 @@ The headset has to ask for the microphone once, and it cannot ask inside VR. Pic
 Beaks open with how loud each person is talking, and little feathers fly out. The Mimic moves its mouth too, but no voice comes out.
 
 ## Water
-The harbour, the forest pond and the cave lakes are deep enough to swim in. You float with your eyes just above the surface. Pull your arms through the water to move; look and pull downwards to dive. To climb out, grab the edge. Monsters wade along the bottom, so water is not a safe place. The numbers are under `swim` in `settings.js`.
+The harbour, the swamp, the forest pond and the cave lakes are deep enough to swim in. You float with your eyes just above the surface. Pull your arms through the water to move; look and pull downwards to dive. To climb out, grab the edge. Monsters wade along the bottom, so water is not a safe place. The numbers are under `swim` in `settings.js`.
 
 ## Quest 2
 A Quest 2 starts on LOW by itself. LOW uses simpler models and surfaces, no moving shadows and a closer mist, with exactly the same maps and walls. You can pick another level on the GRAPHICS page; close the page and open it again to finish changing to or from LOW.
@@ -120,6 +134,8 @@ Limits: there is no central server, so a ban only works in rooms where an owner 
 
 ## Tearing birds apart
 As the Hunter, reach out slowly and squeeze to grab a bird. Grab with the other claw as well and pull your hands apart. Swinging an open claw only cuts. The Reaper grabs with the left hand, then swings the scythe. The Blind One kills by touch. A grabbed bird has 3.5 seconds to shake its arms and get away.
+Blood pools spread, run down walls and drip from ceilings. Anyone who treads in it leaves prints, a hurt bird leaves a trail, and the monster that did it stays bloody for a few minutes.
+
 GORE can be turned off on the computer's COMFORT page. Public servers only ever show feathers, because strangers of any age may be there.
 
 ## Weapons, arms, punches and kill scenes
@@ -151,7 +167,11 @@ Turn on LEFT HANDED on the CONTROLS page. The stick, the buttons and the menu ha
 | `plants.js`, `furnish.js`, `map-dress.js` | Grass, leaves and ivy; furniture; and where it all goes |
 | `kinds.js`, `roam.js` | How each monster behaves, and drawing the ones that are not the original |
 | `map-dens.js` | Hiding places |
-| `map-museum.js`, `map-peak.js` | The Museum and the Peak |
+| `map-museum.js`, `map-peak.js`, `map-subway.js`, `map-swamp.js` | The maps you reach by lift |
+| `map-deep.js` | The lower half of the Caves |
+| `below.js` | The lower lobby and the dark versions of the maps |
+| `power.js` | The flashlight, and power cuts |
+| `shapes-wild.js`, `hazards-wild.js` | The Spider, Lumberjack, Stoker and Beekeeper, and their webs, saw, fire and bees |
 | `shapes-more.js` | Models for the Mummy, the Doll and the Yeti |
 | `trails.js` | Effects that float around birds, and the snow on the Peak |
 | `podium.js`, `toys.js`, `quests.js` | The lobby's podiums, toys and daily quests |
